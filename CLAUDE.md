@@ -1,4 +1,4 @@
-# How Neo Keys works
+# How Liquid Deck works
 
 Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and the live glass. The **engine** (Node, `engine/src/`) decides what each button shows and does. They talk over a local WebSocket with messages like `willAppear`, `keyDown` and `setImage`. The engine starts a **helper** (`engine/helper.swift`) that draws texts and symbols and watches the microphone, the sound output and the app in front.
 

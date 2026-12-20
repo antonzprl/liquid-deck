@@ -5,7 +5,7 @@ const T = path.join(process.argv[2], "connect"); fs.rmSync(T, { recursive: true,
 const own = { model: "opus", statusLine: { type: "command", command: "echo \"mine: $(wc -c | tr -d ' ')\"", padding: 1 }, hooks: { Stop: [{ hooks: [{ type: "command", command: "say done" }] }], PreToolUse: [{ matcher: "Bash", hooks: [] }] } };
 let n = 0;
 function home(settings) {
-  const H = path.join(T, "it's home " + ++n), D = path.join(H, "Application Support/Neo Keys"); fs.mkdirSync(path.join(H, ".claude"), { recursive: true });
+  const H = path.join(T, "it's home " + ++n), D = path.join(H, "Application Support/Liquid Deck"); fs.mkdirSync(path.join(H, ".claude"), { recursive: true });
   const file = path.join(H, ".claude/settings.json"); if (settings !== undefined) fs.writeFileSync(file, settings);
   process.env.HOME = H; const c = require("../engine/src/claude")(D, () => {});
   return { c, D, get: () => JSON.parse(fs.readFileSync(file, "utf8")), raw: () => fs.readFileSync(file, "utf8") };

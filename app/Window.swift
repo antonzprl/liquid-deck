@@ -121,7 +121,7 @@ struct Ghost: View {
 extension View { func lifted(_ on: Bool) -> some View { scaleEffect(on ? 1.1 : 1).shadow(color: .black.opacity(on ? 0.35 : 0), radius: 16, y: 10) } }
 
 struct TopBar: View {
-    var body: some View { HStack { Text("Neo Keys").font(.system(size: 15, weight: .semibold)).padding(.leading, 94); Spacer() } }
+    var body: some View { HStack { Text("Liquid Deck").font(.system(size: 15, weight: .semibold)).padding(.leading, 94); Spacer() } }
 }
 /// sits in the window's title bar, which keeps clicks for itself otherwise
 struct TopRight: View {

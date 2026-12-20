@@ -242,7 +242,7 @@ struct ActRow: View {
             if let a = act {
                 if a.kind == "steps" { Steps(s: s, act: a, set: set) } else { ActDetail(s: s, act: a, icon: icon, set: set) }
                 if needsKeys(a) && !s.trusted {
-                    Button("Allow Neo Keys under Accessibility…") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#ff9f0a"))
+                    Button("Allow Liquid Deck under Accessibility…") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#ff9f0a"))
                 }
             }
         }.padding(.bottom, 8)

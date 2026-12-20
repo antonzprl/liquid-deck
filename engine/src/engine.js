@@ -3,9 +3,9 @@ const { spawn, execFile } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
-// The engine of Neo Keys: decides what every button shows and does. The app (Swift) starts it, tells it which buttons
+// The engine of Liquid Deck: decides what every button shows and does. The app (Swift) starts it, tells it which buttons
 // are on the page, and sends key presses; the helper (Swift too) draws texts and symbols and watches the Mac.
-const DATA = process.env.NEO_DATA || path.join(require("os").homedir(), "Library", "Application Support", "Neo Keys");
+const DATA = process.env.NEO_DATA || path.join(require("os").homedir(), "Library", "Application Support", "Liquid Deck");
 
 const args = {};
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -102,7 +102,7 @@ const log = (m) => {
 };
 const sync = (ctx) => { send({ event: "setState", context: ctx, payload: { state: shown() ? 1 : 0 } }); if (!recTimer && !(shown() && helper)) face(ctx, recP > 0 ? LOOK.dictateMorph(recP, recLv) : LOOK.dictateIdle()); if (typeof drawAllBars === "function") drawAllBars(); if (typeof recAnimate === "function") recAnimate(); };
 const LOOK = require("./look");
-const ACTION_EMPTY = "empty", ACTION_CUSTOM = "custom";   // only sent by Neo Keys
+const ACTION_EMPTY = "empty", ACTION_CUSTOM = "custom";   // only sent by Liquid Deck
 const ACTION_CLAUDE = "claudeapp";
 const ACTION_NEWCHAT = "newchat";
 const staticCtx = new Map();   // ctx -> "claude" | "newchat"
@@ -510,7 +510,7 @@ function nextLevel() {
 // The meter is its own little background app next to this file, so macOS asks for the microphone only for it;
 // it talks to us over UDP on localhost, and the dictation detector ignores its process.
 const dgram = require("dgram");
-const METER_APP = path.join(__dirname, "Neo Keys Mic Level.app");
+const METER_APP = path.join(__dirname, "Liquid Deck Mic Level.app");
 let meterSock = null, meterPid = 0, meterPort = 0, meterPeak = -1, meterOk = false, meterWanted = false, meterPing = null;
 function meterSend(msg) { if (meterSock && meterPort) meterSock.send(msg, meterPort, "127.0.0.1"); }
 function startMeter() {
@@ -525,7 +525,7 @@ function startMeter() {
       if (parseInt(pid, 10) !== meterPid) { meterPid = parseInt(pid, 10); if (helper) helper.stdin.write(`exclude ${meterPid}\n`); }
       return;
     }
-    if (t === "denied") { log("meter: microphone access denied (System Settings > Privacy & Security > Microphone > Neo Keys Mic Level)"); stopMeter(); return; }
+    if (t === "denied") { log("meter: microphone access denied (System Settings > Privacy & Security > Microphone > Liquid Deck Mic Level)"); stopMeter(); return; }
     const v = parseFloat(t);
     if (!isNaN(v)) meterPeak = Math.max(meterPeak, v);
   });
@@ -598,7 +598,7 @@ function runShortcut(name) {
       if (!err) return resolve(String(out).trim());
       log("osascript: " + ((serr || err.message || "").trim() || (err.killed ? "timed out" : "failed")));
       // fallback: shortcuts command line tool
-      const file = path.join(os.tmpdir(), "neokeys-" + process.pid + "-" + Date.now() + ".txt");
+      const file = path.join(os.tmpdir(), "liquiddeck-" + process.pid + "-" + Date.now() + ".txt");
       execFile("/usr/bin/shortcuts", ["run", name, "--output-path", file], { timeout: 20000 }, (err2, _o, serr2) => {
         let text = "";
         try { text = fs.readFileSync(file, "utf8").trim(); fs.unlinkSync(file); } catch {}
@@ -697,7 +697,7 @@ let disp = 50;             // what the keys currently show (animated)
 let vAnim = null;           // { from, to, start, dir }
 let volAnimTimer = null, repeatTimer = null, repeatDelay = null, lastUserChange = 0;
 
-// Neo Keys' window draws the glass itself (Apple's real one, live). It gets what lies on the glass as a clear picture, and the glass's size and light
+// Liquid Deck' window draws the glass itself (Apple's real one, live). It gets what lies on the glass as a clear picture, and the glass's size and light
 let mirrorOn = false;
 const mirrorT = new Map(), mirrorSent = new Map();      // ctx -> timer, last contents
 function sendSpec(ctx, seq, w, h, spec) {
@@ -705,7 +705,7 @@ function sendSpec(ctx, seq, w, h, spec) {
   helper.stdin.write(`spec ${seq} ${w} ${h} ${spec}\n`);
   if (mirrorOn) mirrorSoon(ctx);
 }
-// Neo Keys draws all the glass itself, for the Neo and its window: it only needs the glass's state and a clear picture of what lies on it
+// Liquid Deck draws all the glass itself, for the Neo and its window: it only needs the glass's state and a clear picture of what lies on it
 function glassNow(ctx, spec) {
   const bar = barCtx.has(ctx), L = JSON.parse(spec), g = L.find((l) => l.t === "tile") || L.find((l) => l.t === "pill");
   if (g) send({ event: "neoMirror", context: ctx, payload: { glass: g.t === "tile" ? { s: g.s, lit: g.lit, p: g.p1, k: g.k } : { w: g.w, h: g.h, cy: g.cy, lit: g.glow, p: pill.p, lv: volMuted ? 0 : +(disp / 100).toFixed(4) } } });
@@ -1113,7 +1113,7 @@ function ensureSpotServer() {
     const ok = code && spotVerifier ? await spotToken({ grant_type: "authorization_code", code, redirect_uri: SPOT_REDIRECT, code_verifier: spotVerifier }) : false;
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end(ok ? spotPage("Spotify connected", "You can close this tab. Tap the album cover while music plays on your phone to bring it to your Mac.")
-               : spotPage("Spotify login failed", "Go back to Neo Keys and try again."));
+               : spotPage("Spotify login failed", "Go back to Liquid Deck and try again."));
     spotNote = ok ? "" : "failed"; tellApp();
     if (ok) { log("spotify connect: logged in"); pollSpotDevice(); setTimeout(() => { try { spotServer.close(); } catch (_) {} spotServer = null; }, 2000); }
   });
@@ -1435,7 +1435,7 @@ function dictatePress(ctx, only) {          // only: dictate without sending (wh
   // if the mic never comes on, forget the press
   armTimer = setTimeout(() => { if (armed && !sawMic) disarm(); }, 5000);
 }
-// what a button does by itself, when Neo Keys handles press / hold / double press
+// what a button does by itself, when Liquid Deck handles press / hold / double press
 function defaultAction(ctx, what) {
   if (what === "hold") { if (contexts.has(ctx)) dictatePress(ctx, true); else longPress(ctx); return; }
   if (staticCtx.has(ctx)) staticOpen(ctx);

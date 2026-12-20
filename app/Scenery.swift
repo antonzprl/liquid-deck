@@ -1,4 +1,4 @@
-// Draws the built-in wallpapers, so the project contains no pictures by others. Run by ./neo build: NeoKeys --walls <folder>
+// Draws the built-in wallpapers, so the project contains no pictures by others. Run by ./neo build: LiquidDeck --walls <folder>
 import AppKit
 
 enum Scenery {

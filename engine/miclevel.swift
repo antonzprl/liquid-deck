@@ -1,4 +1,4 @@
-// "Neo Keys Mic Level": tiny background app that measures the microphone level for the Infobar waveform.
+// "Liquid Deck Mic Level": tiny background app that measures the microphone level for the Infobar waveform.
 // It is its own app so macOS asks the user for microphone access once.
 // Talks UDP on localhost: sends "pid <pid> <port>", level values "0.123", or "denied";
 // quits when the engine stops sending keep-alives (or sends "q").

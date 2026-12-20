@@ -1,4 +1,4 @@
-// Neo Keys: drives the Stream Deck Neo directly, without Elgato's app.
+// Liquid Deck: drives the Stream Deck Neo directly, without Elgato's app.
 import AppKit
 import ApplicationServices
 import SwiftUI
@@ -11,7 +11,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--glass") { exit(Walls.glass(Co
 let ELGATO = "com.elgato.StreamDeck"
 let ENV = ProcessInfo.processInfo.environment
 let FAKE = ENV["NEO_FAKE"]                                       // test folder: simulated Neo
-let BASE = FAKE ?? NSHomeDirectory() + "/Library/Application Support/Neo Keys"       // everything that is yours
+let BASE = FAKE ?? NSHomeDirectory() + "/Library/Application Support/Liquid Deck"       // everything that is yours
 let logQ = DispatchQueue(label: "log")
 let stamp: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
 func log(_ s: String) {
@@ -151,7 +151,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     @objc func showWindow() {
         if window == nil {
             let w = (FAKE == nil ? NSWindow.self : AwakeWindow.self).init(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 780), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-            w.title = "Neo Keys"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
+            w.title = "Liquid Deck"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
             w.appearance = NSAppearance(named: .darkAqua); w.backgroundColor = .black; w.delegate = self; w.tabbingMode = .disallowed
             w.toolbar = NSToolbar(); w.toolbarStyle = .unified           // puts the three buttons at the height of the top row
             w.contentView = FirstClick(rootView: RootView(s: studio))
@@ -200,8 +200,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             for x in items { if let x { m.addItem(NSMenuItem(title: x.0, action: x.1, keyEquivalent: x.2)) } else { m.addItem(.separator()) } }
             return m
         }
-        _ = menu("Neo Keys", [("About Neo Keys", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), nil, ("Open at Login", #selector(toggleLogin), ""), nil,
-                              ("Hide Neo Keys", #selector(NSApplication.hide(_:)), "h"), nil, ("Quit Neo Keys", #selector(quit), "q")])
+        _ = menu("Liquid Deck", [("About Liquid Deck", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), nil, ("Open at Login", #selector(toggleLogin), ""), nil,
+                              ("Hide Liquid Deck", #selector(NSApplication.hide(_:)), "h"), nil, ("Quit Liquid Deck", #selector(quit), "q")])
         _ = menu("File", [("New Page", #selector(newPage), "n"), ("Save", #selector(saveNow), "s"), nil, ("Close Window", #selector(NSWindow.performClose(_:)), "w")])
         _ = menu("Edit", [("Undo", #selector(undoChange), "z"), nil, ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
         NSApp.windowsMenu = menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
@@ -232,7 +232,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             case .ok(let d): l = d
             case .missing: status = "No Neo connected"; return
             case .busy: status = "Another program is using the Neo"; return
-            case .refused: status = "Not allowed: turn on Neo Keys under Input Monitoring"; return
+            case .refused: status = "Not allowed: turn on Liquid Deck under Input Monitoring"; return
             case .failed(let r): status = String(format: "Could not open the Neo (0x%08x)", UInt32(bitPattern: r)); return
             }
         }
@@ -265,7 +265,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     // ---------- menu ----------
     func makeMenu() {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: "Neo Keys")
+        item.button?.image = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: "Liquid Deck")
         let m = NSMenu(); m.delegate = self; item.menu = m
     }
     func menuNeedsUpdate(_ m: NSMenu) {
@@ -274,7 +274,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             let i = NSMenuItem(title: t, action: a, keyEquivalent: ""); i.target = self; i.tag = tag; i.state = on ? .on : .off
             (menu ?? m).addItem(i)
         }
-        add("Open Neo Keys…", #selector(showWindow))
+        add("Open Liquid Deck…", #selector(showWindow))
         add(status, nil)
         if !AXIsProcessTrusted() { add("Allow Accessibility (for media keys, hotkeys and dictation)…", #selector(openAX)) }
         m.addItem(.separator())
@@ -289,7 +289,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         m.addItem(.separator())
         add("Open at Login", #selector(toggleLogin), on: atLogin)
         if NSWorkspace.shared.urlForApplication(withBundleIdentifier: ELGATO) != nil { add("Switch to Elgato's App", #selector(toElgato)) }
-        add("Quit Neo Keys", #selector(quit))
+        add("Quit Liquid Deck", #selector(quit))
     }
     @objc func pickPage(_ s: NSMenuItem) { deck.go(to: s.tag) }
     @objc func pickBrightness(_ s: NSMenuItem) { studio.brightness = Double(s.tag); studio.setBrightness(s.tag) }

@@ -145,7 +145,7 @@ func smoothRect(_ r: NSRect, _ radius: CGFloat) -> NSBezierPath {
 }
 
 // layers use top-left coordinates
-// Neo Keys asks for keys in the Neo's own 96 pixels: shapes drawn at that size are sharper than a shrunk 144 px picture
+// Liquid Deck asks for keys in the Neo's own 96 pixels: shapes drawn at that size are sharper than a shrunk 144 px picture
 let KEY_PX = Int(ProcessInfo.processInfo.environment["NEO_PX"] ?? "") ?? 144
 func renderSpec(_ json: String, _ W: Int, _ H: Int, px: Int? = nil, clear: Bool = false) -> Data? {
     let PX = px ?? (W == 144 && H == 144 ? KEY_PX : W), k = CGFloat(PX) / CGFloat(W), PH = PX == W ? H : Int((CGFloat(H) * k).rounded())
@@ -499,7 +499,7 @@ func micInUse() -> Bool {
     return err == noErr && running != 0
 }
 
-// the hotkey of Claude's voice input, recorded in Neo Keys: key code and NSEvent modifier flags
+// the hotkey of Claude's voice input, recorded in Liquid Deck: key code and NSEvent modifier flags
 func pressShortcut(_ key: CGKeyCode, _ mods: UInt) {
     let src = CGEventSource(stateID: .hidSystemState)
     let m = NSEvent.ModifierFlags(rawValue: mods)
@@ -723,7 +723,7 @@ func cameraInUse() -> Bool {
     }
     return false
 }
-let mirrorApps = ["Claude", "Droppy", "MediaRemoteUIService", "coreaudiod", "Stream Deck", "Neo Keys", "miclevel", "Siri", "corespeechd", "Control Center", "ControlCenter"]
+let mirrorApps = ["Claude", "Droppy", "MediaRemoteUIService", "coreaudiod", "Stream Deck", "Liquid Deck", "miclevel", "Siri", "corespeechd", "Control Center", "ControlCenter"]
 func micApp() -> String {
     guard let pids = inputPIDs() else { return "" }
     for pid in pids where pid != excludePID {
@@ -823,7 +823,7 @@ DispatchQueue.global().async {
                 }
             }
         } else if line.hasPrefix("mirror ") || line.hasPrefix("mirrorclear ") {
-            // mirror <seq> <w> <h> <json>: the same picture at twice the size, for Neo Keys' window
+            // mirror <seq> <w> <h> <json>: the same picture at twice the size, for Liquid Deck' window
             let parts = line.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
             if parts.count == 5 {
                 let w = Int(parts[2]) ?? 144, h = Int(parts[3]) ?? 144

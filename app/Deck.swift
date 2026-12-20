@@ -195,7 +195,7 @@ final class Deck {
             states[a] = pay["state"] as? Int ?? 0
             if a == "dictate" { lights() }
         case "showAlert": painter.alert(page: p, slot: slot)
-        default: log("engine sent \(e), which Neo Keys does not know")
+        default: log("engine sent \(e), which Liquid Deck does not know")
         }
     }
 }

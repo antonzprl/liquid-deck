@@ -1,8 +1,8 @@
-# Neo Keys
+# Liquid Deck
 
 Liquid Glass for the Elgato Stream Deck Neo. A Mac app that talks to the Neo directly, so Elgato's app is not needed.
 
-![The Neo Keys window](docs/window.png)
+![The Liquid Deck window](docs/window.png)
 
 - **Real Liquid Glass on the keys.** Every button bends the wallpaper behind it, swells when you press it, and can be adjusted: frost, depth, edges, light, color.
 - **Drag and drop.** Pull buttons and Infobars from the library onto the Neo. Everything saves by itself and can be undone.
@@ -20,24 +20,24 @@ Liquid Glass for the Elgato Stream Deck Neo. A Mac app that talks to the Neo dir
 
 ## Install
 
-Download or clone this project, then in its folder:
-
 ```bash
+git clone https://github.com/antonzprl/liquid-deck.git
+cd liquid-deck
 ./neo run
 ```
 
-This builds the app on your Mac (about a minute, the first time) and starts it. After that, open it like any other app from `build/Neo Keys.app`. You can move it to Applications.
+This builds the app on your Mac (about a minute, the first time) and starts it. After that, open it like any other app from `build/Liquid Deck.app`. You can move it to Applications.
 
 macOS asks for two permissions:
 
 | Permission | Why |
 | --- | --- |
-| Input Monitoring | To read the Neo's keys. Nothing works without it. Quit and reopen Neo Keys after allowing it. |
+| Input Monitoring | To read the Neo's keys. Nothing works without it. Quit and reopen Liquid Deck after allowing it. |
 | Accessibility | For media keys, hotkeys, typed text and dictation |
 
 It also asks before it controls Spotify or Shortcuts for the first time, and for the microphone only if you use the Dictate button.
 
-Quit Elgato's app if it runs. Neo Keys steps aside while it is open, because only one program can use the Neo.
+Quit Elgato's app if it runs. Liquid Deck steps aside while it is open, because only one program can use the Neo.
 
 ## Connections
 
@@ -47,11 +47,11 @@ Click **Connections** at the top of the window. Everything there is optional and
 
 1. Open the [Spotify developer dashboard](https://developer.spotify.com/dashboard), create an app and tick Web API.
 2. Add `http://127.0.0.1:47812/callback` as its Redirect URI.
-3. Paste the Client ID into Neo Keys and click Log In.
+3. Paste the Client ID into Liquid Deck and click Log In.
 
-**Claude usage.** Shows your 5-hour and weekly limits. Neo Keys never sees your Claude login: Claude Code passes these numbers to a [status line script](https://code.claude.com/docs/en/statusline), and Neo Keys reads them from there. They update while you use Claude Code in the terminal. If you already have a status line, it stays.
+**Claude usage.** Shows your 5-hour and weekly limits. Liquid Deck never sees your Claude login: Claude Code passes these numbers to a [status line script](https://code.claude.com/docs/en/statusline), and Liquid Deck reads them from there. They update while you use Claude Code in the terminal. If you already have a status line, it stays.
 
-The Claude desktop app doesn't run status lines. For it, you can switch on **Also Check for the Desktop App**. **This uses a little of your limit:** Neo Keys then sends a one-word message to Haiku through Claude Code and reads the limits from the reply. That is about 600 tokens per check, at most every 10 minutes, and only while you use the Claude app or Claude Code is working. A long task that Claude Code does on its own counts too, so it can check while you are away. Normal chats count too, because the limits are for your whole account. To know when, Neo Keys looks at whether the Claude app is in front and when you last typed or clicked, never at what. It is off by default.
+The Claude desktop app doesn't run status lines. For it, you can switch on **Also Check for the Desktop App**. **This uses a little of your limit:** Liquid Deck then sends a one-word message to Haiku through Claude Code and reads the limits from the reply. That is about 600 tokens per check, at most every 10 minutes, and only while you use the Claude app or Claude Code is working. A long task that Claude Code does on its own counts too, so it can check while you are away. Normal chats count too, because the limits are for your whole account. To know when, Liquid Deck looks at whether the Claude app is in front and when you last typed or clicked, never at what. It is off by default.
 
 **Claude Code messages.** The Infobar tells you when Claude Code finished or needs you, through [hooks](https://code.claude.com/docs/en/hooks).
 
@@ -67,17 +67,17 @@ Add a photo in the page settings, or select "Follows the Sun", click "Use My Own
 
 ## Your data
 
-Everything stays on your Mac, in `~/Library/Application Support/Neo Keys`. There is no tracking and no server. The app itself only connects to Spotify: album covers, and the login if you use it. The optional usage check goes through Claude Code.
+Everything stays on your Mac, in `~/Library/Application Support/Liquid Deck`. There is no tracking and no server. The app itself only connects to Spotify: album covers, and the login if you use it. The optional usage check goes through Claude Code.
 
 ## Remove it
 
-Switch off both Claude connections, quit Neo Keys, then delete the app and the folder above.
+Switch off both Claude connections, quit Liquid Deck, then delete the app and the folder above.
 
 ## If something doesn't work
 
 - **The Neo stays dark:** check Input Monitoring in System Settings, and that Elgato's app is closed. The top of the window says what is wrong.
 - **macOS asks for permissions after every build:** without an Apple developer certificate, every build looks like a new app to macOS. A free Apple account is enough: add it in Xcode under Settings, Accounts, and create an "Apple Development" certificate.
-- **The glass looks simpler after a macOS update:** the live glass uses parts of macOS that Apple does not document. If they change, Neo Keys falls back to calculated glass.
+- **The glass looks simpler after a macOS update:** the live glass uses parts of macOS that Apple does not document. If they change, Liquid Deck falls back to calculated glass.
 - **Anything else:** `./neo log` shows what happened.
 
 ## Changing it
@@ -88,4 +88,4 @@ This is a hobby project. Bug reports and pull requests are welcome, but may go u
 
 ## Licence
 
-[MIT](LICENSE). Neo Keys is not affiliated with or endorsed by Elgato, Apple, Anthropic or Spotify. Their names and marks belong to them.
+[MIT](LICENSE). Liquid Deck is not affiliated with or endorsed by Elgato, Apple, Anthropic or Spotify. Their names and marks belong to them.

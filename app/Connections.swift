@@ -87,10 +87,10 @@ struct ConnectionsPanel: View {
             if c.found || c.usage || c.messages {
                 toggle("Usage Limits", c.usage) { c.claude("usage", $0) }
                 text(c.usage ? c.usageAt.map { "Last numbers: " + $0.formatted(.relative(presentation: .named)) + ". They update while you use " + (c.check ? "Claude." : "Claude Code in the terminal.") } ?? "The first numbers arrive after your next message in Claude Code\(c.check ? "" : " in the terminal")."
-                             : "Shows your 5-hour and weekly limit. Claude Code passes them to a small script, so Neo Keys never needs your login.")
+                             : "Shows your 5-hour and weekly limit. Claude Code passes them to a small script, so Liquid Deck never needs your login.")
                 if c.usage {
                     toggle("Also Check for the Desktop App", c.check) { c.check = $0 }
-                    Label("Uses a little of your limit. The desktop app doesn’t pass on the numbers, so Neo Keys sends Claude a one-word message and reads them from the reply: about 600 tokens on Haiku, at most every 10 minutes, only while you use the Claude app or Claude Code is working, also on its own.", systemImage: "exclamationmark.triangle.fill")
+                    Label("Uses a little of your limit. The desktop app doesn’t pass on the numbers, so Liquid Deck sends Claude a one-word message and reads them from the reply: about 600 tokens on Haiku, at most every 10 minutes, only while you use the Claude app or Claude Code is working, also on its own.", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Color(hex: "#ff9f0a")).fixedSize(horizontal: false, vertical: true)
                     if !c.checkNote.isEmpty { state(c.checkNote, "#ff453a") }
                 }

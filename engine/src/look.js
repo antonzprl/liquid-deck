@@ -51,7 +51,7 @@ function focus({ left, total, frac, running, done, glow, preview }) {
   return [{ t: "text", s: digits, z, w: "medium", k: -0.8, c: a(W, 0.55), x: 72, y: 59 }, ...bar(frac, a(ORANGE, 0.5), 83),
     { t: "sym", n: "pause.fill", s: 12, w: "semibold", c: DIM, x: 72, y: 103 }];
 }
-// Claude usage on a key (Neo Keys): number, slim line in the pace colour, what it is
+// Claude usage on a key (Liquid Deck): number, slim line in the pace colour, what it is
 function usageKey(label, w, weekly) {
   const { has, p, pace, col } = usageRow(weekly ? "WK" : "5H", w);
   const L = [{ t: "text", s: has ? Math.round(p) + "%" : "--", z: has && p >= 99.5 ? 32 : 38, w: "medium", k: -0.8, c: has ? W : DIM, x: 72, y: 56 },

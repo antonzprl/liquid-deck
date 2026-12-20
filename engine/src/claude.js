@@ -16,7 +16,7 @@ module.exports = (DATA, log) => {
     throw new Error("Claude Code's settings.json can't be read, so nothing was changed");
   }
   function write(c) {
-    const keep = FILE + ".before-neo-keys";
+    const keep = FILE + ".before-liquid-deck";
     if (fs.existsSync(FILE) && !fs.existsSync(keep)) fs.copyFileSync(FILE, keep);
     fs.writeFileSync(FILE, JSON.stringify(c, null, 2) + "\n");
   }
@@ -36,7 +36,7 @@ module.exports = (DATA, log) => {
       // a status line you already have keeps working: ours passes everything on to it
       const own = c.statusLine && typeof c.statusLine.command === "string" ? c.statusLine : null;
       script(LINE, `#!/bin/sh
-# Neo Keys: saves the usage numbers Claude Code passes to its status line. Switch it off in Neo Keys under Connections.
+# Liquid Deck: saves the usage numbers Claude Code passes to its status line. Switch it off in Liquid Deck under Connections.
 input=$(cat)
 dir=${quoted(DIR)}
 if usage=$(printf '%s' "$input" | /usr/bin/plutil -extract rate_limits json -o - - 2>/dev/null); then
@@ -57,7 +57,7 @@ ${own ? `printf '%s' "$input" | /bin/sh -c ${quoted(own.command)}\n` : ""}exit 0
   function setMessages(on) {
     const c = read();
     if (on) script(HOOK, `#!/bin/sh
-# Neo Keys: tells the Infobar that Claude Code finished or needs you. Switch it off in Neo Keys under Connections.
+# Liquid Deck: tells the Infobar that Claude Code finished or needs you. Switch it off in Liquid Deck under Connections.
 input=$(cat)
 msg=$(printf '%s' "$input" | /usr/bin/plutil -extract message raw -o - - 2>/dev/null | /usr/bin/tr '\\t\\n' '  ' | /usr/bin/head -c 90)
 ( printf 'cc\\t%s\\t%s\\t%s' "$1" "$(basename "$PWD")" "$msg" | /usr/bin/nc -u -w0 127.0.0.1 ${PORT} >/dev/null 2>&1 & )
