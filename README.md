@@ -2,9 +2,9 @@
 
 Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream Deck +, + XL, Classic, XL and Mini. A Mac app that talks to the Stream Deck directly, so Elgato's app is not needed.
 
-![The Liquid Deck window](docs/window.png)
+![A black Stream Deck Neo running Liquid Deck](docs/neo-black.jpg)
 
-![A Stream Deck + while its volume is being turned](docs/plus.png)
+<sub>Rendered image. The glass on the keys is drawn by Liquid Deck, at a higher resolution than the real display.</sub>
 
 - **Real Liquid Glass on the keys.** Every button bends the wallpaper behind it, swells when you press it, and can be adjusted: frost, depth, edges, light, color.
 - **Try before you plug in.** Add any supported model, set it up and press its buttons right in the window, even without owning it.
@@ -14,6 +14,14 @@ Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream De
 - **Wallpapers.** Use the built-in ones or your own photos. A set of four can follow the sun through dawn, day, dusk and night.
 - **Volume, music, timer.** A volume slider across two keys, Spotify with album covers, a focus timer.
 - **Claude, if you use it.** Dictation, new chat, your usage limits, and a note when Claude Code is done.
+
+![Close-up of the glass on the keys](docs/neo-black-close.jpg)
+
+<sub>Rendered image</sub>
+
+![The Liquid Deck window](docs/window.png)
+
+![A Stream Deck + while its volume is being turned](docs/plus.png)
 
 ## What you need
 
