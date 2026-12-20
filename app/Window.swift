@@ -1,0 +1,369 @@
+// The window: library, Neo, settings.
+import SwiftUI
+
+extension Color {
+    init(hex: String) {
+        let v = UInt64(hex.dropFirst(), radix: 16) ?? 0xffffff
+        self.init(.sRGB, red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255)
+    }
+    var hex: String {
+        guard let c = NSColor(self).usingColorSpace(.sRGB) else { return "#ffffff" }
+        func b(_ v: CGFloat) -> Int { Int((max(0, min(1, v)) * 255).rounded()) }
+        return String(format: "#%02x%02x%02x", b(c.redComponent), b(c.greenComponent), b(c.blueComponent))
+    }
+}
+struct ClaudeMark: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let u = min(r.width, r.height) / 100
+        for i in 0..<12 {
+            let a = (Double(i) * 30 + 4) * .pi / 180, l = [42.0, 38, 43, 37, 41, 39][i % 6] * u
+            p.move(to: CGPoint(x: r.midX, y: r.midY)); p.addLine(to: CGPoint(x: r.midX + sin(a) * l, y: r.midY - cos(a) * l))
+        }
+        return p
+    }
+}
+/// icon in a square of the given size, same names as the engine: SF Symbol, "claude", picture path or "text:"
+struct Glyph: View {
+    let name: String, size: CGFloat
+    var color = Color.white
+    var body: some View {
+        if name == "claude" { ClaudeMark().stroke(color, style: StrokeStyle(lineWidth: size * 0.13, lineCap: .round)).frame(width: size * 1.5, height: size * 1.5) }
+        else if name.hasPrefix("/") { if let i = NSImage(contentsOfFile: name) { Image(nsImage: i).resizable().interpolation(.high).frame(width: size * 1.9, height: size * 1.9) } }
+        else if name.hasPrefix("text:") { Text(name.dropFirst(5)).font(.system(size: size, weight: .semibold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.4) }
+        else { Image(systemName: name).font(.system(size: size, weight: .semibold)).foregroundStyle(color) }
+    }
+}
+/// Apple's glass, drawn live: it bends whatever is below it at that moment
+extension View {
+    func liquid(_ shape: some Shape, tint: Color? = nil) -> some View { glassEffect(.clear.tint(tint).interactive(), in: shape) }
+}
+/// a button drawn by the window itself: library, settings, and keys while the engine is not there
+struct Chip: View {
+    let key: Key, size: CGFloat
+    var look: GlassLook?
+    @Environment(\.look) private var standard
+    var body: some View {
+        let kind = Kind.of(key), label = key.label ?? ""
+        let face = VStack(spacing: size * 0.04) {
+            Glyph(name: key.icon ?? kind.icon, size: size * (label.isEmpty ? 0.36 : 0.28), color: key.color.map(Color.init(hex:)) ?? .white)
+            if !label.isEmpty { Text(label).font(.system(size: size * 0.13, weight: .semibold)).lineLimit(1).padding(.horizontal, size * 0.08) }
+        }
+        if GlassLayer.works {
+            ZStack { Sample(look: tinted, size: size); face }.frame(width: size, height: size)
+        } else {
+            face.frame(width: size, height: size).liquid(.rect(cornerRadius: size * 0.27, style: .continuous), tint: key.tint.map { Color(hex: $0).opacity(0.8) })
+        }
+    }
+    var tinted: GlassLook { var g = look ?? key.glass ?? standard; if let t = key.tint { g.tint = t; g.tintAmount = 0.8 }; return g }
+}
+/// the volume, one piece of glass across both keys, for library and settings
+struct Tall: View {
+    let key: Key
+    var k: CGFloat = 1
+    @Environment(\.look) private var standard
+    var body: some View {
+        ZStack {
+            if GlassLayer.works { SceneView(input: { var i = SceneInput(); i.form = .tall; i.look = key.glass ?? standard; i.fill = key.tint ?? "#f8f8f8"; return i }(), unit: k) }
+            else { VStack(spacing: 0) { Color.clear; (key.tint.map(Color.init(hex:)) ?? .white.opacity(0.97)) }.frame(width: 51.6 * k, height: 168 * k).clipShape(.capsule).liquid(.capsule) }
+            Image(systemName: "speaker.wave.2.fill").font(.system(size: 18 * k, weight: .semibold)).foregroundStyle(.black.opacity(0.5)).offset(y: 52 * k)
+        }.frame(width: 96 * k, height: 222 * k)
+    }
+}
+
+struct RootView: View {
+    @ObservedObject var s: Studio
+    var body: some View {
+        ZStack {
+            Backdrop(wall: s.page.wall)
+            VStack(spacing: 0) {
+                TopBar().frame(height: 52)
+                HStack(spacing: 10) {
+                    Library(s: s).frame(width: 238).panel().zIndex(-1)
+                    VStack(spacing: 22) { Spacer(minLength: 0); NeoView(s: s).zIndex(1); Pages(s: s); Spacer(minLength: 0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle()).onTapGesture { s.pick = .page }
+                    Inspector(s: s).frame(width: 290).panel().zIndex(-1)
+                }.padding([.horizontal, .bottom], 10)
+            }
+            if let d = s.drag, d.from == nil {       // from the library; buttons on the Neo move themselves
+                Ghost(drag: d, k: max(0.6, s.neo.width / 528)).position(d.at).allowsHitTesting(false)
+            }
+        }
+        .overlay { if let d = s.barDrag { BarSample(kind: .of(d.kind), wall: s.page.wall, width: max(150, s.neo.width / 528 * 248) * 0.8, text: s.page.bar.text ?? "").lifted(true).position(d.at).allowsHitTesting(false) } }
+        .coordinateSpace(.named("win"))
+        .ignoresSafeArea()
+        .frame(minWidth: 1020, minHeight: 640)
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark).environment(\.look, s.store.layout.look(s.page, nil))
+        .background(Color.black)
+    }
+}
+extension View {
+    func panel() -> some View { clipShape(.rect(cornerRadius: 22, style: .continuous)).glassEffect(.regular.tint(.black.opacity(0.22)), in: .rect(cornerRadius: 22, style: .continuous)) }
+    func title() -> some View { font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.62)).frame(maxWidth: .infinity, alignment: .leading) }
+}
+struct Backdrop: View {
+    let wall: String
+    var body: some View {
+        GeometryReader { g in
+            if let i = Walls.preview(wall) {
+                Image(nsImage: i).resizable().aspectRatio(contentMode: .fill).frame(width: g.size.width + 160, height: g.size.height + 160).blur(radius: 46, opaque: true)
+                    .offset(x: -80, y: -80).id(Walls.slices(wall)).transition(.opacity)
+            }
+            LinearGradient(colors: [.black.opacity(0.34), .black.opacity(0.52)], startPoint: .top, endPoint: .bottom)
+        }.clipped().animation(.easeInOut(duration: 0.45), value: Walls.slices(wall))
+    }
+}
+struct Ghost: View {
+    let drag: Drag, k: CGFloat
+    var body: some View { Group { if Kind.of(drag.key).tall { Tall(key: drag.key, k: k) } else { Chip(key: drag.key, size: 82 * k) } }.lifted(true) }
+}
+extension View { func lifted(_ on: Bool) -> some View { scaleEffect(on ? 1.1 : 1).shadow(color: .black.opacity(on ? 0.35 : 0), radius: 16, y: 10) } }
+
+struct TopBar: View {
+    var body: some View { HStack { Text("Neo Keys").font(.system(size: 15, weight: .semibold)).padding(.leading, 94); Spacer() } }
+}
+/// sits in the window's title bar, which keeps clicks for itself otherwise
+struct TopRight: View {
+    @ObservedObject var s: Studio
+    var body: some View {
+        HStack(spacing: 14) {
+            HStack(spacing: 7) {
+                Circle().fill(s.connected ? Color(hex: "#30d158") : Color(hex: "#ff9f0a")).frame(width: 8, height: 8)
+                Text(s.connected ? "Connected" : s.status).foregroundStyle(.white.opacity(0.65))
+            }
+            SaveChip(store: s.store)
+            Button { s.pick = s.pick == .connections ? .page : .connections } label: { Label("Connections", systemImage: "link").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
+                .buttonStyle(.plain).glassEffect(.regular.tint(s.pick == .connections ? .white.opacity(0.18) : nil).interactive(), in: .capsule).help("Spotify, Claude and permissions")
+            Button { s.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
+                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule).opacity(s.store.past.isEmpty ? 0.4 : 1).disabled(s.store.past.isEmpty).help("Undo the last change (⌘Z)")
+        }.font(.system(size: 13)).foregroundStyle(.white).environment(\.colorScheme, .dark).padding(.trailing, 12).padding(.bottom, 14).frame(width: 620, height: 52, alignment: .trailing)
+    }
+}
+
+// ---------- library ----------
+struct Library: View {
+    @ObservedObject var s: Studio
+    var body: some View {
+        let q = s.query.trimmingCharacters(in: .whitespaces).lowercased()
+        let groups = Kind.list.map { g in (g.0, g.1.filter { q.isEmpty || "\($0.name) \($0.detail)".lowercased().contains(q) }) }.filter { !$0.1.isEmpty }
+        VStack(spacing: 0) {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.55))
+                TextField(s.shelf == 0 ? "Search Buttons" : "Search Infobars", text: $s.query).textFieldStyle(.plain)
+                if !s.query.isEmpty { Button { s.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.5)) }.buttonStyle(.plain).accessibilityLabel("Clear search") }
+            }.padding(.horizontal, 12).frame(height: 32).background(.black.opacity(0.22), in: .capsule).padding([.horizontal, .top], 14).padding(.bottom, 4)
+            Picker("", selection: $s.shelf) { Text("Buttons").tag(0); Text("Infobar").tag(1) }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 14).padding(.vertical, 6)
+            ScrollView {
+                if s.shelf == 1 {
+                    let bars = BarKind.all.filter { q.isEmpty || "\($0.name) \($0.detail)".lowercased().contains(q) }
+                    VStack(spacing: 13) {
+                        ForEach(bars) { BarItem(s: s, kind: $0) }
+                        if bars.isEmpty { Text("No Infobar called “\(s.query)”.").foregroundStyle(.white.opacity(0.6)).padding(.top, 20) }
+                    }.padding(.vertical, 10).frame(maxWidth: .infinity)
+                } else {
+                VStack(spacing: 18) {
+                    ForEach(groups, id: \.0) { g in
+                        VStack(spacing: 10) {
+                            Text(g.0).title()
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2, alignment: .top), count: 3), spacing: 12) { ForEach(g.1) { LibraryItem(s: s, kind: $0) } }
+                        }
+                    }
+                    if groups.isEmpty { Text("No button called “\(s.query)”.").foregroundStyle(.white.opacity(0.6)).padding(.top, 20) }
+                }.padding(14)
+                }
+            }.scrollIndicators(.never)
+        }
+    }
+}
+struct LibraryItem: View {
+    @ObservedObject var s: Studio
+    let kind: Kind
+    @State private var over = false
+    var body: some View {
+        VStack(spacing: 5) {
+            Chip(key: Key(kind: kind.id), size: 52).scaleEffect(over ? 1.07 : 1).animation(.pop, value: over)
+            Text(kind.name).font(.system(size: 11)).multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity).opacity(s.used(kind) ? 0.36 : 1).contentShape(Rectangle()).onHover { over = $0 }
+        .gesture(DragGesture(minimumDistance: 5, coordinateSpace: .named("win"))
+            .onChanged { g in if s.drag == nil { s.startDrag(kind, at: g.location) }; s.move(g.location) }.onEnded { _ in s.drop() })
+        .onTapGesture { s.add(kind) }
+        .help(s.used(kind) ? "\(kind.detail). Already on this page" : kind.detail)
+        .accessibilityElement(children: .ignore).accessibilityLabel(kind.name).accessibilityAddTraits(.isButton).accessibilityAction { s.add(kind) }
+    }
+}
+
+// ---------- the Neo ----------
+struct NeoView: View {
+    @ObservedObject var s: Studio
+    var body: some View {
+        GeometryReader { g in
+            let k = min(g.size.width / 528, g.size.height / 368, 1.6)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 38 * k, style: .continuous).fill(LinearGradient(colors: [Color(hex: "#494b52"), Color(hex: "#27282c"), Color(hex: "#222327")], startPoint: .top, endPoint: .bottom))
+                    .overlay(RoundedRectangle(cornerRadius: 38 * k, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.4), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.5), radius: 26 * k, y: 18 * k)
+                ForEach(0..<8, id: \.self) { i in
+                    let r = Studio.rect(i), one = s.whole(i % 4)         // the volume sits in one tall key
+                    if !one || i < 4 { Well(s: s, i: i, tall: one, k: k).offset(x: r.minX * k, y: r.minY * k) }
+                }
+                BarView(s: s, faces: s.faces, k: k).frame(width: 248 * k, height: 58 * k).offset(x: 140 * k, y: 286 * k)
+                ForEach([27.0, 405.0], id: \.self) { x in TouchView(s: s, lamps: s.deck.lamps, side: x < 100 ? 0 : 1, k: k).offset(x: x * k, y: 296 * k) }
+                ForEach(s.page.items()) { it in KeyItem(s: s, faces: s.faces, it: it, k: k).zIndex(s.drag?.from == it.slot ? 4 : s.landed?.slot == it.slot ? 3 : s.alive.owner == "\(s.page.id)-\(it.slot)" ? 1 : 2) }
+            }
+            .frame(width: 528 * k, height: 368 * k)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("win")) } action: { s.neo = $0 }
+            .frame(width: g.size.width, height: g.size.height)
+        }.aspectRatio(528 / 368, contentMode: .fit).frame(maxWidth: 845)
+    }
+}
+/// the place for a button: wallpaper, and a plus while it is free
+struct Well: View {
+    @ObservedObject var s: Studio
+    let i: Int, tall: Bool, k: CGFloat
+    var body: some View {
+        let free = s.page.key(i) == nil || s.drag?.from == s.page.top(i)
+        ZStack {
+            if tall { Slice(wall: s.page.wall, i: i, tall: true) } else { Slice(wall: s.page.wall, i: i) }
+            if free {
+                RoundedRectangle(cornerRadius: 21 * k, style: .continuous).stroke(.white.opacity(0.42), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])).frame(width: 77 * k, height: 77 * k)
+                Image(systemName: "plus").font(.system(size: 19 * k, weight: .regular)).foregroundStyle(.white.opacity(0.7))
+            }
+        }
+        .frame(width: 96 * k, height: (tall ? 222 : 96) * k).clipShape(.rect(cornerRadius: 14 * k, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: 17 * k, style: .continuous).fill(s.covers(i) ? Color(hex: "#0a84ff") : Color(hex: "#0c0c0e")).padding(-3 * k))
+        .contentShape(Rectangle()).onTapGesture { s.pick = .page }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Empty key \(i + 1)").accessibilityHidden(!free)
+    }
+}
+/// a button on the Neo. While you drag it, it is this very piece of glass that moves
+struct KeyItem: View {
+    @ObservedObject var s: Studio
+    @ObservedObject var faces: Faces
+    let it: Item, k: CGFloat
+    @State private var over = false
+    var body: some View {
+        let r = Studio.rect(it.slot), tall = Kind.of(it.key).tall, dragged = s.drag?.from == it.slot
+        let home = CGPoint(x: r.midX * k, y: (tall ? r.minY + 111 : r.midY) * k)
+        let at = dragged ? s.drag!.at : s.landed?.slot == it.slot ? s.landed!.at : nil
+        let face = faces.now["\(s.page.id)-\(it.slot)"], low = faces.now["\(s.page.id)-\(it.slot + 4)"]
+        Group {
+            if GlassLayer.works, (tall ? low : face)?.glass != nil { SceneView(input: s.store.layout.scene(s.page, it.slot, faces, s.alive), unit: k).frame(width: 96 * k, height: (tall ? 222 : 96) * k) }
+            else if tall { Tall(key: it.key, k: k) }
+            else if let im = face?.image, face?.glass == nil { Image(decorative: im, scale: 2).resizable().interpolation(.high).frame(width: 96 * k, height: 96 * k).clipShape(.rect(cornerRadius: 14 * k, style: .continuous)) }
+            else { Chip(key: it.key, size: 78.7 * k) }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: tall ? 34 * k : 25 * k, style: .continuous).stroke(.white, lineWidth: 2.5).frame(width: (tall ? 62 : 87) * k, height: (tall ? 182 : 87) * k)
+                .opacity(dragged ? 0 : s.pick == .key(it.slot) ? 1 : over && s.drag == nil ? 0.35 : 0)
+        }
+        .lifted(dragged)
+        .frame(width: 96 * k, height: (tall ? 222 : 96) * k).contentShape(Rectangle()).onHover { over = $0 }
+        .gesture(DragGesture(minimumDistance: 5, coordinateSpace: .named("win"))
+            .onChanged { g in if s.drag == nil { withAnimation(.pop) { s.drag = Drag(key: it.key, from: it.slot, at: g.location) } }; s.move(g.location) }
+            .onEnded { _ in s.drop() })
+        .onTapGesture { s.pick = .key(it.slot) }
+        .contextMenu { Button("Remove from Page", systemImage: "trash") { s.remove(it.slot) } }
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(it.key.label ?? Kind.of(it.key).name), key \(it.slot + 1)").accessibilityAddTraits(.isButton).accessibilityAction { s.pick = .key(it.slot) }
+        .position(at.map { CGPoint(x: $0.x - s.neo.minX, y: $0.y - s.neo.minY) } ?? home)
+        .animation(.pop, value: it.slot)
+        .transition(.scale(scale: 0.6).combined(with: .opacity))
+    }
+}
+struct Slice: View {
+    let wall: String, i: Int
+    var tall = false
+    var body: some View {
+        if tall, let c = Walls.tall(wall, i % 4) { Image(decorative: c, scale: 2).resizable().interpolation(.high) }
+        else if let w = Walls.preview(wall) {
+            GeometryReader { g in
+                Image(nsImage: w).resizable().interpolation(.high).frame(width: g.size.width * 4, height: g.size.height * 2).offset(x: -g.size.width * CGFloat(i % 4), y: -g.size.height * CGFloat(i / 4))
+            }.clipped()
+        } else { Color(hex: "#1b1c20") }
+    }
+}
+struct BarView: View {
+    @ObservedObject var s: Studio
+    @ObservedObject var faces: Faces
+    let k: CGFloat
+    @State private var over = false
+    var body: some View {
+        ZStack {
+            if GlassLayer.works, let w = GlassRoom.backdrop(Walls.slices(s.page.wall), 8) {
+                Image(decorative: w, scale: 2).resizable().interpolation(.high)
+                SceneView(input: s.store.layout.scene(s.page, 8, faces, s.alive), unit: k)
+            }
+            else if let im = faces.now["\(s.page.id)-8"]?.image { Image(decorative: im, scale: 2).resizable().interpolation(.high) }
+            else { Color(hex: "#1b1c20"); Text("Infobar").font(.system(size: 14 * k, weight: .medium)).foregroundStyle(.white.opacity(0.5)) }
+        }
+        .clipShape(.rect(cornerRadius: 11 * k, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 11 * k, style: .continuous).stroke(s.overBar ? Color(hex: "#0a84ff") : .white, lineWidth: s.overBar ? 4 : 2.5).opacity(s.pick == .bar || s.overBar ? 1 : over || s.barDrag != nil ? 0.35 : 0))
+        .contentShape(Rectangle()).onHover { over = $0 }.onTapGesture { s.pick = .bar }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Infobar").accessibilityAddTraits(.isButton).accessibilityAction { s.pick = .bar }
+    }
+}
+struct TouchView: View {
+    @ObservedObject var s: Studio
+    @ObservedObject var lamps: Lamps
+    let side: Int
+    let k: CGFloat
+    @State private var over = false
+    var body: some View {
+        let l = LEDS[s.page.touch.color] ?? [0, 0, 0], off = s.page.touch.color == "off"
+        let m = lamps.now[side], match = s.page.touch.color == "match"
+        let c = off ? Color(hex: "#3a3a3e") : match ? Color(.sRGB, red: m[0], green: m[1], blue: m[2]) : Color(.sRGB, red: Double(l[0]) / 255, green: Double(l[1]) / 255, blue: Double(l[2]) / 255)
+        let power = s.store.layout.lights ?? Layout.lights
+        Capsule().fill(c.opacity(off ? 1 : 0.3 + 0.7 * power)).frame(width: 60 * k, height: 8 * k).shadow(color: off ? .clear : c.opacity(power), radius: (3 + 8 * power) * k)
+            .frame(width: 96 * k, height: 38 * k)
+            .overlay(Capsule().stroke(.white, lineWidth: 2.5).frame(width: 74 * k, height: 22 * k).opacity(s.pick == .touch ? 1 : over ? 0.35 : 0))
+            .contentShape(Rectangle()).onHover { over = $0 }.onTapGesture { s.pick = .touch }
+            .accessibilityElement(children: .ignore).accessibilityLabel("Touch points").accessibilityAddTraits(.isButton).accessibilityAction { s.pick = .touch }
+    }
+}
+
+// ---------- pages ----------
+struct Pages: View {
+    @ObservedObject var s: Studio
+    var body: some View {
+        ScrollViewReader { sc in
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(Array(s.store.layout.pages.enumerated()), id: \.element.id) { i, p in
+                        Button { s.show(i) } label: {
+                            VStack(spacing: 5) {
+                                Thumb(page: p).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white, lineWidth: 2.5).opacity(i == s.pageIndex ? 1 : 0))
+                                Text(p.name.isEmpty ? "Page" : p.name).font(.system(size: 12, weight: .medium)).lineLimit(1).foregroundStyle(.white.opacity(i == s.pageIndex ? 1 : 0.62))
+                            }.frame(width: 94)
+                        }.buttonStyle(.plain).id(p.id)
+                    }
+                    Button { s.addPage() } label: {
+                        VStack(spacing: 5) {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.09)).frame(width: 94, height: 54).overlay(Image(systemName: "plus").font(.system(size: 18)))
+                            Text("New Page").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.62))
+                        }
+                    }.buttonStyle(.plain)
+                }.padding(10)
+            }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .onChange(of: s.page.id) { _, id in withAnimation { sc.scrollTo(id) } }
+        }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: CGFloat(s.store.layout.pages.count + 1) * 104 + 10).panel()
+    }
+}
+struct Thumb: View {
+    let page: Page
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<4, id: \.self) { c in VStack(spacing: 3) {
+                if page.slots[c].map({ Kind.of($0).tall }) == true {
+                    ZStack(alignment: .bottom) { Slice(wall: page.wall, i: c, tall: true); VStack(spacing: 0) { Color.white.opacity(0.3); Color.white.opacity(0.9) }.frame(width: 9, height: 32).clipShape(.capsule).padding(.bottom, 4) }
+                        .frame(width: 18.5, height: 40).clipShape(.rect(cornerRadius: 3))
+                } else { ForEach([c, c + 4], id: \.self) { i in
+                    ZStack {
+                        Slice(wall: page.wall, i: i)
+                        if let k = page.slots[i] { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(k.tint.map(Color.init(hex:)) ?? .white.opacity(0.3)).frame(width: 15, height: 15); Glyph(name: k.icon ?? Kind.of(k).icon, size: 7) }
+                    }.frame(width: 18.5, height: 18.5).clipShape(.rect(cornerRadius: 3))
+                } }
+            } }
+        }.frame(width: 94, height: 54).background(Color(hex: "#1b1c20"), in: .rect(cornerRadius: 12, style: .continuous))
+    }
+}

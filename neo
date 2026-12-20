@@ -1,0 +1,82 @@
+#!/bin/zsh
+# Everything for Neo Keys. Run ./neo without arguments for the list.
+set -e
+setopt null_glob
+cd "${0:A:h}"
+ROOT=$PWD APP="$ROOT/build/Neo Keys.app" T=$ROOT/.test DATA="$HOME/Library/Application Support/Neo Keys" ID=dev.neokeys.app
+
+need() {
+  command -v node >/dev/null && (( $(node -p 'process.versions.node.split(".")[0]') >= 22 )) || { echo "Neo Keys needs Node.js 22 or newer: https://nodejs.org (or: brew install node)"; exit 1; }
+  xcrun --find swiftc >/dev/null 2>&1 || { echo "Neo Keys needs Apple's command line tools: xcode-select --install"; exit 1; }
+  (( $(sw_vers -productVersion | cut -d. -f1) >= 26 )) || { echo "Neo Keys needs macOS 26 or newer"; exit 1; }
+  [[ -d node_modules ]] || npm ci --silent --no-fund --no-audit
+}
+compile() {    # $1 result, then sources: only when one of them changed
+  local out=$1 s new=0; shift
+  for s in $@; do [[ $out -nt $s ]] || new=1; done
+  [[ $new == 0 ]] || { xcrun swiftc -O -swift-version 5 $@ -o $out.new && mv -f $out.new $out }
+}
+engine() {     # $1 folder: the engine, its helper and the microphone meter
+  local M="$1/Neo Keys Mic Level.app/Contents"; mkdir -p "$M/MacOS"
+  npx esbuild engine/src/engine.js --bundle --platform=node --target=node22 --log-level=warning --outfile="$1/engine.js"
+  cp engine/miclevel.plist "$M/Info.plist"
+  compile "$1/helper" engine/helper.swift & local a=$!; compile "$M/MacOS/miclevel" engine/miclevel.swift & local b=$!
+  wait $a; wait $b
+}
+walls() { [[ -f $2/std-violet/tile/done && $2/std-violet/tile/done -nt app/Scenery.swift ]] || { rm -rf $2; $1 --walls $2 } }
+prepare() {    # test copy of app and engine
+  need; mkdir -p $T
+  engine $T/engine & local a=$!; compile $T/NeoKeys app/*.swift & local b=$!
+  wait $a; wait $b; cp -p $T/engine/helper $T/engine/helper-real; walls $T/NeoKeys $T/walls
+}
+sim() {        # $1 name: runs commands from stdin on a simulated Neo, pictures go to .test/<name>/
+  local D=$T/$1; mkdir -p $D $T/home-$1/.claude; rm -f $D/*.png
+  ( sleep 4; while read -r l; do case $l in wait*) sleep ${l#wait };; *) echo $l; sleep .15;; esac; done; echo quit; sleep 1.5 ) |
+    NODE_OPTIONS="--require=\"$ROOT/tests/safe.js\"" NEO_FAKE=$D NEO_ENGINE=$T/engine NEO_WALLS=$T/walls NEO_HOME=$T/home-$1 $T/NeoKeys > $D/out.txt 2>&1 || true
+  grep -v "^IMG" $D/out.txt
+}
+
+case $1 in
+build)         # a running copy keeps working until it is restarted
+  need; C="$APP/Contents"; mkdir -p "$C/MacOS" "$C/Resources"
+  engine "$C/Resources/engine" & a=$!; compile "$C/MacOS/NeoKeys" app/*.swift & b=$!
+  wait $a; wait $b
+  cp app/Info.plist "$C/"; cp app/NeoKeys.icns "$C/Resources/"; node -p 'process.execPath' > "$C/Resources/node.txt"
+  [[ -x /opt/homebrew/bin/node && $(node -p 'process.execPath') == /opt/homebrew/Cellar/* ]] && echo /opt/homebrew/bin/node > "$C/Resources/node.txt"      # survives an update of Node
+  walls "$C/MacOS/NeoKeys" "$C/Resources/walls"
+  # the same certificate every time keeps the macOS permissions after a rebuild
+  CERT=$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')
+  for x in "$C/Resources/engine/helper" "$C/Resources/engine/Neo Keys Mic Level.app" "$APP"; do codesign --force --sign "${CERT:--}" "$x" 2>/dev/null; done
+  codesign --verify --deep "$APP"
+  [[ -n $CERT ]] || echo "Note: without an Apple Development certificate, macOS asks for the permissions again after every build (see README)."
+  echo "Built: $APP";;
+run) [[ -d $APP ]] || ./neo build; osascript -e "if application id \"$ID\" is running then quit application id \"$ID\"" 2>/dev/null || true; sleep 2; open "$APP"; echo "Neo Keys is running";;
+test)          # about half a minute; nothing reaches Spotify, your light, Claude, the volume or the real Neo
+  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/connect; jobs=()
+  for mode in live simple; do mkdir -p $T/home-$mode
+    ( [[ $mode == live ]] && { export NEO_GLASS=live; p=28301 } || p=28302
+      HOME=$T/home-$mode NEO_DATA=$T/home-$mode/data NEO_PX=96 NODE_OPTIONS="--require=\"$ROOT/tests/safe-nodraw.js\"" node tests/engine.js $p $T/walls/std-violet > $T/engine-$mode.txt 2>&1; c=$?; echo "engine, $mode glass: $(tail -1 $T/engine-$mode.txt)"; exit $c ) & jobs+=$!
+  done
+  node tests/claude.js $T & jobs+=$!
+  ( sim new < tests/new.txt > $T/new.txt; python3 -I tests/new.py $T/new.txt $T/new ) & jobs+=$!
+  ( sim restart < tests/restart.txt > /dev/null; cp $T/restart/layout.json $T/layout-1.json
+    printf 'touch red\nundo\nwait 1\n' | sim restart > /dev/null; cp $T/restart/layout.json $T/layout-2.json      # restarted, loaded, saved again
+    echo broken > $T/restart/layout.json; printf 'touch red\nundo\nwait 1\n' | sim restart > /dev/null; cp $T/restart/layout.json $T/layout-3.json
+    python3 -I tests/restart.py $T ) & jobs+=$!
+  bad=0; for j in $jobs; do wait $j || bad=1; done
+  [[ $bad == 0 ]] && echo "ALL TESTS PASSED" || { echo "SOMETHING FAILED, details in .test/"; exit 1; };;
+try) prepare; sim ${2:-try}; echo "Pictures: .test/${2:-try}/";;
+version)       # ./neo version 2.0.1
+  [[ $2 =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] || { echo "now: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' app/Info.plist)   set with: ./neo version 2.0.1"; exit 0; }
+  npm version $2 --no-git-tag-version --allow-same-version >/dev/null
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $2" -c "Set :CFBundleVersion $(( $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' app/Info.plist) + 1 ))" app/Info.plist; echo "version $2";;
+log) tail -${2:-25} "$DATA/app.log"; echo "--- engine"; tail -${2:-25} "$DATA/engine.log";;
+*) cat <<'H'
+./neo build      build and sign the app
+./neo run        (re)start it, builds it the first time
+./neo test       run all tests on a simulated Neo
+./neo try NAME   run test commands from stdin on a simulated Neo, pictures in .test/NAME/
+./neo version    show or set the version
+./neo log        newest lines of both logs
+H
+esac

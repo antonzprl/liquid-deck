@@ -1,0 +1,51 @@
+wait 1
+state
+walls
+snap rest
+connected
+down 5
+wait .3
+snap press
+up 5
+window
+wait 1
+shot window
+key 5 {"kind": "lamp"}
+key 6 {"kind": "u5"}
+key 7 {"kind": "dictate"}
+wait .8
+snap setup
+down 6
+wait .3
+up 6
+wait .5
+shot connections
+claude usage on
+claude messages on
+wait 1
+connected
+snap usage
+claude usage off
+claude messages off
+wait 1
+connected
+opt 5 shortcut Test
+opt 7 hotkey 2,1835008
+wait .8
+snap ready
+wall sun-std
+ownsun
+pick page
+wait .6
+shot sun
+walls
+sun 52.5 13.4 2026-06-21T12:00:00Z
+sun 52.5 13.4 2026-06-21T23:30:00Z
+sun 69.6 18.9 2026-06-21T23:30:00Z
+sun 69.6 18.9 2026-12-21T11:00:00Z
+sun -33.9 151.2 2026-01-10T02:00:00Z
+sun 37.8 -122.4 2026-03-20T14:10:00Z
+page 1
+wait .6
+snap second
+times

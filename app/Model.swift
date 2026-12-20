@@ -1,0 +1,145 @@
+// What is on the deck: pages, buttons, actions. Saved in layout.json, edited in the window, shown by Deck.
+import AppKit
+
+/// something a press can do; kind "default" = what the button does by itself
+struct Act: Codable, Equatable {
+    var kind = "none", value = "", name = "", code = 0, mods: UInt = 0
+    var steps: [Act]?
+}
+struct Key: Codable, Equatable {
+    var kind: String
+    var icon, color, tint, label: String?
+    var press, hold, double: Act?
+    var opts: [String: String]?
+    var glass: GlassLook?                                     // own glass; nil = like the page
+}
+struct Bar: Codable, Equatable { var show = "auto", dictation = true, volume = true, text: String? }
+struct Touch: Codable, Equatable { var left: Act?, right: Act?, color = "red", rec = true
+    var still: Bool?                                          // with color "match": true = no slow drift
+}
+struct Page: Codable, Equatable, Identifiable {
+    var id: Int, name: String, wall: String
+    var slots: [Key?] = Array(repeating: nil, count: 8)       // row * 4 + column; the volume sits in the upper row and covers the key below
+    var bar = Bar(), touch = Touch()
+    var glass: GlassLook?                                     // nil = like everything else
+    var app: String?, appName: String?                        // opens by itself with this app (bundle id)
+
+    func top(_ i: Int) -> Int { i >= 4 && slots[i - 4].map { Kind.of($0).tall } == true ? i - 4 : i }
+    func key(_ i: Int) -> Key? { slots[top(i)] }
+}
+struct Layout: Codable, Equatable {
+    var pages: [Page]
+    var glass: GlassLook?                                     // the glass of everything
+    var lights: Double?                                       // brightness of the touch lights, 0...1
+    var suns: [SunSet]?                                       // your own sets of wallpapers that follow the sun
+    var place: [Double]?                                      // latitude and longitude for the sun; nil = the place of your time zone
+    static let lights = 0.7
+    /// works on every Mac without setting anything up
+    static let standard: Layout = {
+        func app(_ n: String, _ path: String, _ icon: String) -> Key { Key(kind: "app", icon: icon, press: Act(kind: "app", value: path, name: n)) }
+        let vol = Key(kind: "vol"), light = Touch(color: "match")
+        let shot = Key(kind: "keys", icon: "camera.viewfinder", press: Act(kind: "hotkey", name: "⇧⌘5", code: 23, mods: NSEvent.ModifierFlags([.shift, .command]).rawValue))
+        return Layout(pages: [
+            Page(id: 0, name: "Home", wall: "sun-std", slots: [vol, Kind.all["play"]!.make(), Kind.all["skip"]!.make(), Key(kind: "focus"), nil, app("Safari", "/Applications/Safari.app", "safari"), shot, Kind.all["folder"]!.make()], touch: light),
+            Page(id: 1, name: "Work", wall: "std-violet", slots: [vol, app("Calendar", "/System/Applications/Calendar.app", "calendar"), app("Notes", "/System/Applications/Notes.app", "note.text"), app("Reminders", "/System/Applications/Reminders.app", "checklist"), nil, nil, nil, Kind.all["folder"]!.make()], touch: light)])
+    }()
+    /// never trust a file: the right number of slots, no unknown buttons, nothing under the volume
+    func checked() -> Layout? {
+        var l = self, seen = Set<Int>(), seen2 = Set([Walls.standardSun.id])
+        l.pages = l.pages.filter { seen.insert($0.id).inserted }
+        for i in l.pages.indices {
+            var s = l.pages[i].slots.prefix(8).map { $0.flatMap { Kind.all[$0.kind] == nil ? nil : $0 } }
+            while s.count < 8 { s.append(nil) }
+            for c in 0..<4 { if s[c + 4].map({ Kind.of($0).tall }) == true { s[c + 4] = nil }; if s[c].map({ Kind.of($0).tall }) == true { s[c + 4] = nil } }
+            l.pages[i].slots = s
+        }
+        l.suns = l.suns.map { s in s.filter { seen2.insert($0.id).inserted && $0.id.hasPrefix("sun-") } }
+        return l.pages.isEmpty ? nil : l
+    }
+}
+
+struct Kind: Identifiable {
+    let id, name, icon, detail: String
+    var engine = "custom", press: String?, hold: String?, first: Act?, tall = false, many = false
+    static let list: [(String, [Kind])] = [
+        ("Make Your Own", [
+            Kind(id: "blank", name: "Your Own", icon: "sparkles", detail: "You decide what it does", first: Act(), many: true),
+            Kind(id: "app", name: "App", icon: "app.fill", detail: "Opens an app", first: Act(kind: "app"), many: true),
+            Kind(id: "short", name: "Shortcut", icon: "square.stack.3d.up.fill", detail: "Runs an Apple Shortcut", first: Act(kind: "shortcut"), many: true),
+            Kind(id: "web", name: "Website", icon: "globe", detail: "Opens a web page", first: Act(kind: "web"), many: true),
+            Kind(id: "keys", name: "Hotkey", icon: "command", detail: "Presses a keyboard shortcut", first: Act(kind: "hotkey"), many: true),
+            Kind(id: "folder", name: "Page Link", icon: "folder.fill", detail: "Jumps to another page", first: Act(kind: "page", value: "next"), many: true)]),
+        ("Claude", [
+            Kind(id: "dictate", name: "Dictate", icon: "mic", detail: "Starts and stops Claude voice", engine: "dictate", press: "Start or Stop Dictation", hold: "Dictate Without Sending"),
+            Kind(id: "newchat", name: "New Chat", icon: "square.and.pencil", detail: "Opens a new Claude chat", engine: "newchat", press: "New Claude Chat"),
+            Kind(id: "claudeapp", name: "Open Claude", icon: "claude", detail: "Brings Claude to the front", engine: "claudeapp", press: "Open Claude"),
+            Kind(id: "u5", name: "5-Hour Usage", icon: "clock", detail: "How much of the 5-hour limit is used", engine: "usage5h", press: "Refresh"),
+            Kind(id: "u7", name: "Weekly Usage", icon: "calendar", detail: "How much of the weekly limit is used", engine: "usage7d", press: "Refresh")]),
+        ("Media", [
+            Kind(id: "vol", name: "Volume", icon: "speaker.wave.2.fill", detail: "One slider across two keys", engine: "vol", tall: true),
+            Kind(id: "spotify", name: "Spotify", icon: "music.note", detail: "Album cover and playback", engine: "spotify", press: "Play or Pause", hold: "Next Track"),
+            Kind(id: "play", name: "Play/Pause", icon: "playpause.fill", detail: "Works with any player", first: Act(kind: "media", value: "play"), many: true),
+            Kind(id: "skip", name: "Next Track", icon: "forward.fill", detail: "Works with any player", first: Act(kind: "media", value: "next"), many: true)]),
+        ("Home and Focus", [
+            Kind(id: "lamp", name: "Light", icon: "lightbulb", detail: "Runs a Shortcut and shows if it's on", engine: "lamp", press: "Turn On or Off"),
+            Kind(id: "focus", name: "Focus Timer", icon: "timer", detail: "Hold while idle to change the length", engine: "focus", press: "Start or Pause", hold: "Reset or Change Length")])]
+    static let all = Dictionary(uniqueKeysWithValues: list.flatMap { $0.1 }.map { ($0.id, $0) })
+    static func of(_ k: Key) -> Kind { all[k.kind] ?? list[0].1[0] }
+    func make() -> Key { Key(kind: id, press: first) }
+}
+
+let PALETTE: [(String, String)] = [("Red", "#ff453a"), ("Orange", "#ff9f0a"), ("Yellow", "#ffd60a"), ("Green", "#30d158"), ("Blue", "#0a84ff"), ("Purple", "#bf5af2")]
+/// touch lights are LEDs behind plastic: pure colours, screen colours look washed out there
+let LEDS: [String: [UInt8]] = ["off": [0, 0, 0], "red": [255, 0, 0], "orange": [255, 90, 0], "yellow": [255, 170, 0], "green": [0, 255, 40], "blue": [0, 60, 255], "purple": [150, 0, 255]]
+
+/// the layout, its file and undo
+final class Store: ObservableObject {
+    @Published private(set) var layout: Layout
+    @Published private(set) var past: [Layout] = []
+    var onChange: (() -> Void)?
+    private let path: String
+    private var lastEdit = ("", Date.distantPast), saving: DispatchWorkItem?
+
+    init(path: String) {
+        self.path = path
+        let d = FileManager.default.contents(atPath: path)
+        let l = d.flatMap { try? JSONDecoder().decode(Layout.self, from: $0) }?.checked()
+        let spare = path + ".backup"
+        if l != nil { try? d!.write(to: URL(fileURLWithPath: spare), options: .atomic) }       // the last one that worked
+        let old = l == nil ? FileManager.default.contents(atPath: spare).flatMap { try? JSONDecoder().decode(Layout.self, from: $0) }?.checked() : nil
+        if d != nil && l == nil {       // keep an unreadable file for a look, never overwrite it
+            try? FileManager.default.moveItem(atPath: path, toPath: path + ".broken-\(Int(Date().timeIntervalSince1970))")
+            log("layout.json was unreadable, kept a copy and went back to \(old == nil ? "the standard layout" : "the backup")")
+        }
+        layout = l ?? old ?? .standard
+        Walls.suns = layout.suns ?? []; Walls.place = layout.place
+    }
+    /// same key shortly after another = one undo step (typing a name, dragging a slider)
+    func edit(_ key: String = "", _ change: (inout Layout) -> Void) {
+        var l = layout
+        change(&l)
+        guard l != layout else { return }
+        if key.isEmpty || lastEdit.0 != key || Date().timeIntervalSince(lastEdit.1) > 2 { past.append(layout); if past.count > 100 { past.removeFirst() } }
+        lastEdit = (key, Date())
+        layout = l; changed()
+    }
+    func undo() { guard let l = past.popLast() else { return }; lastEdit = ("", .distantPast); layout = l; changed() }
+    private func changed() {
+        Walls.suns = layout.suns ?? []; Walls.place = layout.place
+        onChange?(); state = .saving
+        saving?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.save() }
+        saving = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: w)
+    }
+    enum State { case saved, saving, failed }
+    @Published private(set) var state = State.saved
+    @Published private(set) var count = 0                     // how often it was saved
+    private(set) var last: Date?
+    func save() { if saving != nil || state == .failed { saveNow() } }
+    func saveNow() {
+        saving?.cancel(); saving = nil
+        let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        do { try e.encode(layout).write(to: URL(fileURLWithPath: path), options: .atomic); state = .saved; last = Date(); count += 1 }
+        catch { state = .failed; log("layout.json: \(error.localizedDescription)") }
+    }
+}

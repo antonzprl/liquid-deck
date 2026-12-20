@@ -1,0 +1,389 @@
+// Neo Keys: drives the Stream Deck Neo directly, without Elgato's app.
+import AppKit
+import ApplicationServices
+import SwiftUI
+import ServiceManagement
+
+if let i = CommandLine.arguments.firstIndex(of: "--walls") { Scenery.make(into: CommandLine.arguments[i + 1]); exit(0) }       // only while building
+/// for wallpapers you cut yourself: bg/c0r0.png ... c3r1.png and bg/infobar.png in a folder get their glass
+if let i = CommandLine.arguments.firstIndex(of: "--glass") { exit(Walls.glass(CommandLine.arguments[i + 1], dark: CommandLine.arguments.contains("--dark")) ? 0 : 1) }
+
+let ELGATO = "com.elgato.StreamDeck"
+let ENV = ProcessInfo.processInfo.environment
+let FAKE = ENV["NEO_FAKE"]                                       // test folder: simulated Neo
+let BASE = FAKE ?? NSHomeDirectory() + "/Library/Application Support/Neo Keys"       // everything that is yours
+let logQ = DispatchQueue(label: "log")
+let stamp: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
+func log(_ s: String) {
+    let now = Date()
+    logQ.async {
+        let path = BASE + "/app.log", fm = FileManager.default
+        if FAKE != nil { print("LOG", s) }
+        try? fm.createDirectory(atPath: BASE, withIntermediateDirectories: true)
+        if let n = (try? fm.attributesOfItem(atPath: path))?[.size] as? Int, n > 256 * 1024 {
+            try? fm.removeItem(atPath: path + ".old"); try? fm.moveItem(atPath: path, toPath: path + ".old")
+        }
+        if !fm.fileExists(atPath: path) { fm.createFile(atPath: path, contents: nil) }
+        if let h = FileHandle(forWritingAtPath: path) { h.seekToEndOfFile(); h.write(Data("\(stamp.string(from: now)) \(s)\n".utf8)); try? h.close() }
+    }
+}
+
+/// tests only: looks active without taking the keyboard away (Liquid Glass is drawn fully only in the active window)
+final class AwakeWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+    @objc(_hasActiveAppearance) func active1() -> Bool { true }
+    @objc(_hasKeyAppearance) func active2() -> Bool { true }
+    @objc(_hasMainAppearance) func active3() -> Bool { true }
+}
+/// the first click on the inactive window already counts
+final class FirstClick<V: View>: NSHostingView<V> { override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true } }
+
+final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, NSMenuItemValidation {
+    let store = UserDefaults.standard
+    let layout = Store(path: BASE + "/layout.json")
+    let faces = Faces(), alive = Alive()
+    var room: GlassRoom?                                  // live glass; nil = the engine draws
+    var studio: Studio!, window: NSWindow?
+    var autoPage: (id: Int, back: Int)?                  // page that came with an app, and where to go back to
+    let painter = Painter()
+    var host: EngineHost!, deck: Deck!
+    var link: Link?
+    var fake: FakeNeo?, unplugged = false
+    var status = "Starting…" { didSet { if status != oldValue { log("status: \(status)"); studio?.status = status; studio?.connected = status == "Connected" } } }
+    var item: NSStatusItem!
+    var elgatoUntil = Date.distantPast, sleeping = false, quitting = false
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        if FAKE == nil, let id = Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 { exit(0) }
+        if ENV["NEO_OLDGLASS"] == nil {
+            room = GlassRoom(faces: faces, alive: alive, layout: { [unowned self] in (layout.layout, deck.now) }, out: { [painter] p, i, im in painter.picture(page: p, slot: i, image: im) })
+            if room == nil { log("live glass is not available on this macOS, using the calculated one") }
+        }
+        host = EngineHost(dir: ENV["NEO_ENGINE"] ?? Bundle.main.resourcePath! + "/engine",
+                          env: ["NEO_DATA": BASE, "NEO_PX": "96"].merging(room == nil ? [:] : ["NEO_GLASS": "live"]) { $1 }.merging(ENV["NEO_HOME"].map { ["HOME": $0] } ?? [:]) { $1 })
+        deck = Deck(host: host, painter: painter, store: layout, connections: Connections(path: BASE + "/connections.json"), page: FAKE != nil ? 0 : store.integer(forKey: "page"))
+        deck.onSetup = { [unowned self] i in showWindow(); studio.setUp(i) }
+        studio = Studio(store: layout, deck: deck, faces: faces, alive: alive, brightness: store.object(forKey: "brightness") as? Int)
+        studio.setBrightness = { [unowned self] v in if FAKE == nil { store.set(v, forKey: "brightness") }; painter.brightness(v) }
+        layout.onChange = { [unowned self] in deck.sync(); studio.pageMoved(); room?.refresh() }
+        if room != nil {
+            deck.onMirror = { [unowned self] p, i, pay in face(p, i, pay) }
+            deck.onAlive = { [unowned self] e, d in
+                if e == "neoVoice" { alive.voice = (d["v"] as? NSNumber)?.doubleValue ?? 0 } else { alive.album = Alive.color(d["art"] as? String ?? "") }
+                moved()
+            }
+        }
+        deck.onPage = { [unowned self] in if FAKE == nil { store.set(deck.page, forKey: "page") }; studio.pageMoved(); room?.refresh() }
+        Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [unowned self] _ in deck.sync(); moved() }       // the sun
+        makeMainMenu()
+        painter.onWriteError = { [weak self] in DispatchQueue.main.async { self?.lost("write failed") } }
+        if FAKE == nil {
+            painter.brightness(store.object(forKey: "brightness") as? Int)
+            makeMenu()
+            AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+            let c = NSWorkspace.shared.notificationCenter
+            for name in [NSWorkspace.willLaunchApplicationNotification, NSWorkspace.didLaunchApplicationNotification] {
+                c.addObserver(forName: name, object: nil, queue: .main) { [unowned self] n in
+                    if (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == ELGATO { elgatoUntil = Date().addingTimeInterval(10); tick() }
+                }
+            }
+            c.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [unowned self] n in
+                if let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier { front(id) }
+            }
+            c.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [unowned self] _ in sleep() }
+            c.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [unowned self] _ in wake() }
+        } else { listenForTestCommands() }
+        signal(SIGTERM, SIG_IGN)
+        term.setEventHandler { NSApp.terminate(nil) }
+        term.resume()
+        let t = Timer(timeInterval: 1, repeats: true) { [unowned self] _ in tick() }
+        RunLoop.main.add(t, forMode: .common)
+        tick()
+        if FAKE == nil && !startedAtLogin { showWindow() }
+    }
+    let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+
+    // ---------- who owns the Neo ----------
+    var elgatoRuns: Bool { FAKE == nil && (!NSRunningApplication.runningApplications(withBundleIdentifier: ELGATO).isEmpty || Date() < elgatoUntil) }
+    func tick() {
+        if quitting || sleeping { return }
+        if elgatoRuns {                       // never both: step aside, including the engine (same ports, same files)
+            letGo(); host.stop()
+            status = "Paused: Elgato's app is running"
+            return
+        }
+        if link == nil { connect() }
+        if host.noNode && link != nil { status = "Node.js is missing, see the README" }
+        if link == nil && window?.isVisible == true { host.start() }       // without a Neo the window still shows live keys
+    }
+    /// pages that open with an app; leaving the app brings the page before back
+    func front(_ id: String) {
+        if id == Bundle.main.bundleIdentifier { return }
+        if let a = autoPage, deck.now.id != a.id { autoPage = nil }         // you went somewhere else yourself
+        if let p = layout.layout.pages.first(where: { $0.app == id }) {
+            if deck.now.id != p.id { autoPage = (p.id, autoPage?.back ?? deck.now.id); deck.go(id: String(p.id)) }
+        } else if let a = autoPage { autoPage = nil; deck.go(id: String(a.back)) }
+    }
+    var startedAtLogin: Bool {
+        let e = NSAppleEventManager.shared().currentAppleEvent
+        return e?.eventID == kAEOpenApplication && e?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
+    // ---------- live glass ----------
+    func face(_ p: Int, _ i: Int, _ pay: [String: Any]) {
+        if let g = pay["glass"] as? [String: Any] {
+            let n = Pane(g), key = "\(p)-\(i)", was = faces.now[key]?.glass
+            if n == was { return }
+            if n.lift > 0.02, (was?.lift ?? 0) <= 0.02, alive.ripple(key) < 0 { alive.ripples[key] = Date(); if i >= 4 { alive.ripples["\(p)-\(i - 4)"] = Date() }; run() }
+            faces.set(p, i) { $0.glass = n }; room?.refresh()
+            if n.lift > 0.03, alive.owner != key, layout.layout.look(deck.now, i).merge { alive.owner = key; if window?.isVisible == true { studio.objectWillChange.send() } }
+        }
+        guard let uri = pay["image"] as? String else { return }
+        inbox.async { guard let im = Painter.decode(uri) else { return }; DispatchQueue.main.async { self.faces.set(p, i) { $0.image = im }; self.room?.refresh() } }
+    }
+    private let inbox = DispatchQueue(label: "contents", qos: .userInteractive)
+    func moved() { if window?.isVisible == true { faces.objectWillChange.send() }; room?.refresh() }
+    /// keeps the window moving while a ripple runs; the room does that by itself
+    private func run() { moved(); if alive.moving { DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { if self.window?.isVisible == true && self.alive.moving { self.run() } } } }
+
+    // ---------- window ----------
+    @objc func showWindow() {
+        if window == nil {
+            let w = (FAKE == nil ? NSWindow.self : AwakeWindow.self).init(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 780), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.title = "Neo Keys"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
+            w.appearance = NSAppearance(named: .darkAqua); w.backgroundColor = .black; w.delegate = self; w.tabbingMode = .disallowed
+            w.toolbar = NSToolbar(); w.toolbarStyle = .unified           // puts the three buttons at the height of the top row
+            w.contentView = FirstClick(rootView: RootView(s: studio))
+            let bar = NSTitlebarAccessoryViewController(); bar.layoutAttribute = .trailing
+            bar.view = FirstClick(rootView: TopRight(s: studio)); bar.view.frame.size = NSSize(width: 620, height: 52)
+            w.addTitlebarAccessoryViewController(bar)
+            w.contentMinSize = NSSize(width: 1020, height: 640)
+            w.center(); if FAKE == nil { w.setFrameAutosaveName("main") }
+            window = w
+        }
+        DispatchQueue.main.async { self.window?.makeFirstResponder(nil) }       // no blinking cursor in the search field
+        studio.pageMoved(); studio.refresh()
+        if room == nil {
+        painter.watch { [weak self] p, i, im in if i == Painter.bar { DispatchQueue.main.async { self?.studio.faces.set(p, i) { $0.image = im } } } }
+        deck.onMirror = { [weak self] p, i, pay in
+            if let g = pay["glass"] as? [String: Any] { self?.studio.faces.set(p, i) { $0.glass = Pane(g) } }
+            guard let uri = pay["image"] as? String else { return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard let im = Painter.decode(uri) else { return }
+                let out = i == Painter.bar ? Painter.barPicture(im, upright: true, scale: 2) : im
+                DispatchQueue.main.async { self?.studio.faces.set(p, i) { $0.image = out } }
+            }
+        }
+        deck.mirror = true
+        }
+        if FAKE != nil {       // test clicks reach an inactive window only like this
+            let on: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
+            for c in ["NSView", "NSScrollView", "NSClipView"] + (window!.contentView.map(allClasses) ?? []) { if let k = NSClassFromString(c) { class_replaceMethod(k, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(on), "B@:@") } }
+            window?.orderFrontRegardless(); return
+        }
+        NSApp.setActivationPolicy(.regular)
+        window?.makeKeyAndOrderFront(nil); NSApp.activate()
+        tick()
+    }
+    func windowWillClose(_ n: Notification) {
+        if room == nil { deck.mirror = false; painter.watch(nil); deck.onMirror = nil; faces.now = [:] }
+        layout.save()
+        if FAKE == nil { NSApp.setActivationPolicy(.accessory) }
+    }
+    func windowDidBecomeKey(_ n: Notification) { studio.refresh() }
+    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows v: Bool) -> Bool { showWindow(); return false }
+    func makeMainMenu() {
+        let bar = NSMenu()
+        func menu(_ t: String, _ items: [(String, Selector?, String)?]) -> NSMenu {
+            let m = NSMenu(title: t), i = NSMenuItem(); i.submenu = m; bar.addItem(i)
+            for x in items { if let x { m.addItem(NSMenuItem(title: x.0, action: x.1, keyEquivalent: x.2)) } else { m.addItem(.separator()) } }
+            return m
+        }
+        _ = menu("Neo Keys", [("About Neo Keys", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), nil, ("Open at Login", #selector(toggleLogin), ""), nil,
+                              ("Hide Neo Keys", #selector(NSApplication.hide(_:)), "h"), nil, ("Quit Neo Keys", #selector(quit), "q")])
+        _ = menu("File", [("New Page", #selector(newPage), "n"), ("Save", #selector(saveNow), "s"), nil, ("Close Window", #selector(NSWindow.performClose(_:)), "w")])
+        _ = menu("Edit", [("Undo", #selector(undoChange), "z"), nil, ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
+        NSApp.windowsMenu = menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
+        NSApp.mainMenu = bar
+    }
+    @objc func newPage() { showWindow(); studio.addPage() }
+    @objc func saveNow() { layout.saveNow() }
+    @objc func undoChange() {
+        if let t = window?.firstResponder as? NSTextView, t.undoManager?.canUndo == true { t.undoManager?.undo() } else { studio.undo() }
+    }
+    var atLogin: Bool { SMAppService.mainApp.status == .enabled }
+    @objc func toggleLogin() {
+        do { if atLogin { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() } }
+        catch { log("open at login: \(error.localizedDescription)") }
+        if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+    }
+    func validateMenuItem(_ i: NSMenuItem) -> Bool {
+        if i.action == #selector(toggleLogin) { i.state = atLogin ? .on : .off }
+        return true
+    }
+    func connect() {
+        let l: Link
+        if FAKE != nil {
+            if unplugged { status = "No Neo connected"; return }
+            let f = FakeNeo(); fake = f; l = f
+        } else {
+            switch NeoDevice.open() {
+            case .ok(let d): l = d
+            case .missing: status = "No Neo connected"; return
+            case .busy: status = "Another program is using the Neo"; return
+            case .refused: status = "Not allowed: turn on Neo Keys under Input Monitoring"; return
+            case .failed(let r): status = String(format: "Could not open the Neo (0x%08x)", UInt32(bitPattern: r)); return
+            }
+        }
+        l.onInput = { [weak self] i, d in DispatchQueue.main.async { self?.deck.input(i, d) } }
+        l.onGone = { [weak self, weak l] in DispatchQueue.main.async { if let self, let l, self.link === l { self.lost("unplugged") } } }
+        (l as? NeoDevice)?.start()
+        link = l
+        painter.attach(l)
+        host.start()
+        status = "Connected"
+    }
+    func lost(_ why: String) {
+        guard let l = link else { return }
+        log("Neo lost: \(why)")
+        deck.releaseAll(); painter.detach(logo: false); link = nil; l.close()
+        status = "No Neo connected"
+    }
+    func letGo() {
+        guard let l = link else { return }
+        deck.releaseAll(); painter.detach(logo: true); link = nil; l.close()
+    }
+    func sleep() { log("Mac goes to sleep"); deck.releaseAll(); painter.sleep(); sleeping = true }
+    func wake() { log("Mac woke up"); sleeping = false; painter.wake(); tick() }
+
+    func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
+        if !quitting { quitting = true; layout.save(); letGo(); host.stop(); log("quit"); logQ.sync {} }
+        return .terminateNow
+    }
+
+    // ---------- menu ----------
+    func makeMenu() {
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: "Neo Keys")
+        let m = NSMenu(); m.delegate = self; item.menu = m
+    }
+    func menuNeedsUpdate(_ m: NSMenu) {
+        m.removeAllItems()
+        func add(_ t: String, _ a: Selector?, to menu: NSMenu? = nil, tag: Int = 0, on: Bool = false) {
+            let i = NSMenuItem(title: t, action: a, keyEquivalent: ""); i.target = self; i.tag = tag; i.state = on ? .on : .off
+            (menu ?? m).addItem(i)
+        }
+        add("Open Neo Keys…", #selector(showWindow))
+        add(status, nil)
+        if !AXIsProcessTrusted() { add("Allow Accessibility (for media keys, hotkeys and dictation)…", #selector(openAX)) }
+        m.addItem(.separator())
+        for (i, p) in layout.layout.pages.enumerated() { add(p.name, #selector(pickPage), tag: i, on: i == deck.page) }
+        m.addItem(.separator())
+        let b = NSMenu(), now = store.object(forKey: "brightness") as? Int
+        for v in [25, 50, 75, 100] { add("\(v) %", #selector(pickBrightness), to: b, tag: v, on: v == now) }
+        let bi = NSMenuItem(title: "Brightness", action: nil, keyEquivalent: ""); bi.submenu = b; m.addItem(bi)
+        add("Restart Engine", #selector(restartEngine))
+        add("Connections…", #selector(openConnections))
+        add("Show Log", #selector(showLog))
+        m.addItem(.separator())
+        add("Open at Login", #selector(toggleLogin), on: atLogin)
+        if NSWorkspace.shared.urlForApplication(withBundleIdentifier: ELGATO) != nil { add("Switch to Elgato's App", #selector(toElgato)) }
+        add("Quit Neo Keys", #selector(quit))
+    }
+    @objc func pickPage(_ s: NSMenuItem) { deck.go(to: s.tag) }
+    @objc func pickBrightness(_ s: NSMenuItem) { studio.brightness = Double(s.tag); studio.setBrightness(s.tag) }
+    @objc func restartEngine() { host.stop(); if link != nil { host.start() } }
+    @objc func openConnections() { showWindow(); studio.pick = .connections }
+    @objc func showLog() { NSWorkspace.shared.open(URL(fileURLWithPath: BASE + "/app.log")) }
+    @objc func openAX() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
+    @objc func quit() { NSApp.terminate(nil) }
+    @objc func toElgato() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: ELGATO) else { return }
+        quitting = true; letGo(); host.stop(); log("switching to Elgato's app")
+        NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, _ in DispatchQueue.main.async { NSApp.terminate(nil) } }
+    }
+
+    // ---------- simulated Neo ----------
+    func allClasses(_ v: NSView) -> [String] { v.layoutSubtreeIfNeeded(); return [NSStringFromClass(type(of: v))] + v.subviews.flatMap(allClasses) }
+    func shot(_ name: String) {
+        guard let w = window else { return }
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-o", "-l\(w.windowNumber)", "\(BASE)/\(name).png"]
+        try? p.run(); p.waitUntilExit(); print("SHOT \(name) \(p.terminationStatus)")
+    }
+    /// window points from the top left: x y, or x y x2 y2 for a drag
+    func mouse(_ a: [Double], lift: Bool = true) {
+        guard let w = window else { return }
+        let h = w.contentView!.bounds.height, pts = a.count == 2 ? [(a[0], a[1])] : (0...12).map { (a[0] + (a[2] - a[0]) * Double($0) / 12, a[1] + (a[3] - a[1]) * Double($0) / 12) }
+        func send(_ t: NSEvent.EventType, _ p: (Double, Double)) {
+            if let e = NSEvent.mouseEvent(with: t, location: NSPoint(x: p.0, y: h - p.1), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { w.sendEvent(e) }
+        }
+        send(.leftMouseDown, pts[0])
+        for (i, p) in pts.enumerated().dropFirst() { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.02) { send(.leftMouseDragged, p) } }
+        if lift { DispatchQueue.main.asyncAfter(deadline: .now() + Double(pts.count) * 0.02 + 0.03) { send(.leftMouseUp, pts.last!) } }
+    }
+    func listenForTestCommands() {
+        setvbuf(stdout, nil, _IONBF, 0); Dial.test = []
+        Thread.detachNewThread {
+            while let line = readLine() {
+                let w = line.split(separator: " ").map(String.init)
+                DispatchQueue.main.async { [self] in
+                    switch w.first {
+                    case "down": fake?.onInput?(Int(w[1])!, true)
+                    case "up": fake?.onInput?(Int(w[1])!, false)
+                    case "snap": fake?.snap("\(BASE)/\(w[1]).png")
+                    case "unplug": unplugged = true; fake?.onGone?()
+                    case "plug": unplugged = false; tick()
+                    case "sleep": sleep()
+                    case "wake": wake()
+                    case "window": showWindow()
+                    case "shot": shot(w[1])
+                    case "size": window?.setContentSize(NSSize(width: Double(w[1])!, height: Double(w[2])!))
+                    case "hold": let q = w.dropFirst().map { Double($0)! }; mouse(q, lift: false)
+                    case "optdrag": Dial.test = .option; mouse(w.dropFirst().map { Double($0)! }); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Dial.test = [] }
+                    case "click", "drag": mouse(w.dropFirst().map { Double($0)! })
+                    case "front": front(w[1])
+                    case "state": print("STATE page=\(deck.page) pick=\(studio.pick) slots=\(studio.page.slots.map { $0?.kind ?? "-" }.joined(separator: ",")) undo=\(layout.past.count) glass=\(layout.layout.glass.map { "bend \($0.bend) round \($0.round) frost \($0.frost) size \($0.size)" } ?? "standard") brightness=\(studio.brightness)")
+                    case "scene": let i = layout.layout.scene(deck.now, Int(w[1])!, faces, alive); print("SCENE \(w[1]) hidden=\(i.hidden) near=\(i.near.count) lift=\(i.pane.lift)")
+                    case "blind": GlassRoom.blind = w[1] == "1"
+                    case "room": room?.photo("\(BASE)/\(w[1]).png")
+                    case "type": for c in w[1] { for d in [NSEvent.EventType.keyDown, .keyUp] { if let e = NSEvent.keyEvent(with: d, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: c == "/" ? "\r" : String(c), charactersIgnoringModifiers: c == "/" ? "\r" : String(c), isARepeat: false, keyCode: c == "/" ? 36 : 0) { window?.sendEvent(e) } } }     // "/" = Return
+                    case "pageglass": let g = try? JSONDecoder().decode(GlassLook.self, from: Data(w[1...].joined(separator: " ").utf8)); studio.edit { $0.glass = g; $0.touch.still = true; $0.bar.show = "text"; $0.bar.text = "Hallo"; $0.bar.volume = false; $0.wall = "std-dusk"; $0.name = "Test" }
+                    case "touch": layout.edit { l in for i in l.pages.indices { l.pages[i].touch.color = w[1] }; l.lights = 0.4 }
+                    case "save": layout.saveNow()
+                    case "saved": print("SAVED \(layout.state) \(layout.count)")
+                    case "bar": studio.setBar(w[1])
+                    case "bartext": studio.edit { $0.bar.text = w[1...].joined(separator: " ") }
+                    case "undo": studio.undo()
+                    case "glass": let g = try? JSONDecoder().decode(GlassLook.self, from: Data(w[1...].joined(separator: " ").utf8)); layout.edit { $0.glass = g }
+                    case "times": let t = (room?.times ?? []).sorted(); if !t.isEmpty { print("TIMES n=\(t.count) median=\(Int(t[t.count / 2] * 1000)) p95=\(Int(t[t.count * 95 / 100] * 1000)) max=\(Int(t.last! * 1000)) ms") }
+                    case "album": alive.album = w[1]; moved()
+                    case "voice": alive.voice = Double(w[1])!; moved()
+                    case "connections": studio.pick = .connections
+                    case "pick!": studio.setUp(Int(w[1])!)
+                    case "claude": deck.connections.claude(w[1], w[2] == "on")
+                    case "connected": let c = deck.connections; print("CONNECTED spotify=\(c.spotify) usage=\(c.usage) messages=\(c.messages) error=\(c.error)")
+                    case "opt": let i = Int(w[1])!; studio.editKey(i) { $0.opts = ($0.opts ?? [:]).merging([w[2]: w[3...].joined(separator: " ")]) { $1 } }
+                    case "wall": studio.edit { $0.wall = w[1] }
+                    case "ownsun": studio.ownSun()
+                    case "walls": print("WALLS \(Walls.builtIn.map(\.0) + studio.photos) folder=\(Walls.folder(studio.page.wall))")
+                    case "sun": let f = ISO8601DateFormatter(); Walls.place = [Double(w[1])!, Double(w[2])!]; print("SUN", w[3], Walls.phase(f.date(from: w[3])!)); Walls.place = layout.layout.place
+                    case "photo": studio.use(photo: URL(fileURLWithPath: w[1]))
+                    case "page": deck.go(to: Int(w[1])!)
+                    case "pick": studio.pick = w[1] == "bar" ? .bar : w[1] == "touch" ? .touch : w[1] == "page" ? .page : .key(Int(w[1])!); studio.tab = w.count > 2 ? Int(w[2])! : 0
+                    case "key": let i = Int(w[1])!, d = Data(w[2...].joined(separator: " ").utf8); studio.edit { $0.slots[i] = try? JSONDecoder().decode(Key.self, from: d) }
+                    case "quit": NSApp.terminate(nil)
+                    default: print("?", line)
+                    }
+                }
+            }
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
+    }
+}
+
+let app = NSApplication.shared
+let delegate = App()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

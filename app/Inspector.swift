@@ -1,0 +1,458 @@
+// Right side of the window: everything you can change about the thing you clicked.
+import SwiftUI
+import ServiceManagement
+
+struct Inspector: View {
+    @ObservedObject var s: Studio
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                switch s.pick {
+                case .key(let i): if let k = s.page.slots[i] { KeyPanel(s: s, i: i, key: k).id("\(s.page.id)-\(i)") }
+                case .bar: BarPanel(s: s)
+                case .touch: TouchPanel(s: s)
+                case .connections: ConnectionsPanel(s: s, c: s.deck.connections)
+                case .page: PagePanel(s: s).id(s.page.id)
+                }
+            }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        }.scrollIndicators(.never).font(.system(size: 13))
+    }
+}
+struct Head<L: View>: View {
+    let title: String, detail: String
+    @ViewBuilder var lead: L
+    var body: some View {
+        HStack(spacing: 12) {
+            lead
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                Text(detail).foregroundStyle(.white.opacity(0.62)).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+struct Row<C: View>: View {
+    let name: String
+    @ViewBuilder var content: C
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(.white.opacity(0.1)).frame(height: 1)
+            HStack(spacing: 10) { Text(name).fixedSize(); Spacer(minLength: 6); content }.frame(minHeight: 42)
+        }
+    }
+}
+struct Field: View {
+    let hint: String
+    @Binding var text: String
+    var body: some View { TextField(hint, text: $text).textFieldStyle(.plain).padding(.horizontal, 10).frame(height: 28).background(.white.opacity(0.12), in: .rect(cornerRadius: 9, style: .continuous)) }
+}
+struct Menu1<T: Hashable>: View {
+    let options: [(T, String)]
+    @Binding var value: T
+    var body: some View { Picker("", selection: $value) { ForEach(options, id: \.0) { Text($0.1).tag($0.0) } }.labelsHidden().fixedSize() }
+}
+
+struct Swatches: View {
+    let first: String                    // name of "no colour"
+    let clear: Bool, value: String?
+    let set: (String?) -> Void
+    var body: some View {
+        HStack(spacing: 0) {
+            dot(nil, first); ForEach(PALETTE, id: \.1) { Spacer(minLength: 0); dot($0.1, $0.0) }
+            Spacer(minLength: 0)
+            let own = value != nil && !PALETTE.contains { $0.1 == value }
+            Button { ColorPanel.shared.open(value ?? "#ffffff", set) } label: {
+                Circle().fill(own ? AnyShapeStyle(Color(hex: value!)) : AnyShapeStyle(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center)))
+                    .frame(width: 22, height: 22).overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1)).padding(3).overlay(Circle().strokeBorder(.white, lineWidth: 2).opacity(own ? 1 : 0))
+            }.buttonStyle(.plain).help("Any color").accessibilityLabel("Any color").onDisappear { ColorPanel.shared.close() }
+        }
+    }
+    func dot(_ c: String?, _ n: String) -> some View {
+        Button { set(c) } label: {
+            Circle().fill(c.map { AnyShapeStyle(Color(hex: $0)) } ?? (clear ? AnyShapeStyle(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(.white)))
+                .frame(width: 22, height: 22).overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
+                .padding(3).overlay(Circle().strokeBorder(.white, lineWidth: 2).opacity(value == c ? 1 : 0))
+        }.buttonStyle(.plain).help(n).accessibilityLabel(n)
+    }
+}
+
+/// the Mac's own color panel, for any color you like
+final class ColorPanel: NSObject {
+    static let shared = ColorPanel()
+    private var set: ((String?) -> Void)?
+    func open(_ c: String, _ f: @escaping (String?) -> Void) {
+        let p = NSColorPanel.shared
+        set = nil; p.showsAlpha = false; p.isContinuous = true; p.color = NSColor(Color(hex: c))
+        p.setTarget(self); p.setAction(#selector(changed)); p.orderFront(nil)
+        DispatchQueue.main.async { self.set = f }        // not for the color just put in
+    }
+    @objc func changed() { set?(Color(nsColor: NSColorPanel.shared.color).hex) }
+    func close() { if set != nil { set = nil; NSColorPanel.shared.orderOut(nil) } }
+}
+struct KeyPanel: View {
+    @ObservedObject var s: Studio
+    let i: Int, key: Key
+    @State private var more = false
+    var body: some View {
+        let kind = Kind.of(key)
+        Head(title: key.label?.isEmpty == false ? key.label! : kind.name, detail: kind.detail) {
+            ZStack { Slice(wall: s.page.wall, i: i); if kind.tall { Tall(key: key, k: 0.31) } else { Chip(key: key, size: 52) } }.frame(width: 62, height: 62).clipShape(.rect(cornerRadius: 15, style: .continuous))
+        }
+        Picker("", selection: $s.tab) { Text("Look").tag(0); if GlassLayer.works { Text("Glass").tag(2) }; Text("Actions").tag(1) }.pickerStyle(.segmented).labelsHidden()
+        if s.tab == 0 { look(kind) } else if s.tab == 2 { GlassPanel(s: s, slot: i) } else { actions(kind) }
+        Button("Remove from Page", role: .destructive) { s.remove(i) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#ff6961")).fontWeight(.medium)
+    }
+    @ViewBuilder func look(_ kind: Kind) -> some View {
+        if !kind.tall {
+            if kind.engine.hasPrefix("usage") == false {
+                VStack(spacing: 9) {
+                    HStack { Text("Icon").title(); Button("All Icons…") { more = true }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).popover(isPresented: $more, arrowEdge: .leading) { IconPicker(key: key) { v in s.editKey(i) { $0.icon = v } } } }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 5) {
+                        ForEach(icons(kind), id: \.self) { n in IconCell(name: n, on: (key.icon ?? kind.icon) == n, size: 37) { s.editKey(i) { $0.icon = n == kind.icon ? nil : n } } }
+                    }
+                }
+                VStack(spacing: 9) { Text("Icon Color").title(); Swatches(first: "White", clear: false, value: key.color) { c in s.editKey(i, "color") { $0.color = c } } }
+            }
+            VStack(spacing: 9) { Text("Glass Tint").title(); Swatches(first: "Clear", clear: true, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } }
+            if kind.engine.hasPrefix("usage") == false {
+                VStack(spacing: 9) { Text("Name on the Key").title(); Field(hint: "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(14)) } })) }
+            }
+            if kind.id == "spotify" { Text("While music plays, the album cover takes the place of icon and name.").foregroundStyle(.white.opacity(0.6)) }
+        } else {
+            VStack(spacing: 9) { Text("Level Color").title(); Swatches(first: "White", clear: false, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } }
+        }
+        if key.icon != nil || key.color != nil || key.tint != nil || key.label != nil {
+            Button("Reset Look") { s.editKey(i) { $0.icon = nil; $0.color = nil; $0.tint = nil; $0.label = nil } }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff"))
+        }
+    }
+    func icons(_ kind: Kind) -> [String] {
+        var l = Symbols.common
+        for n in [key.icon, kind.icon].compactMap({ $0 }) where !l.contains(n) { l.insert(n, at: 0) }
+        return Array(l.prefix(36))
+    }
+    @ViewBuilder func actions(_ kind: Kind) -> some View {
+        if kind.tall {
+            VStack(spacing: 0) {
+                Row(name: "Controls") { Menu1(options: [("", "Automatic"), ("mac", "This Mac")], value: opt("out")) }
+                Row(name: "Step") { Menu1(options: [("", "Like Mac Keys"), ("fine", "Fine")], value: opt("step")) }
+            }
+            if key.opts?["out"] != "mac" { Text("Automatic also controls the speaker or phone Spotify is playing on.").foregroundStyle(.white.opacity(0.6)) }
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                if kind.id == "lamp" {
+                    Row(name: "Shortcut") { ShortcutMenu(s: s, value: opt("shortcut")) }
+                    Row(name: "Shows If It’s On") { ShortcutMenu(s: s, value: opt("status"), none: true) }
+                    Text("Make a Shortcut in Apple’s Shortcuts app that switches your light. The second one is optional: it should return On or Off.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
+                }
+                if kind.id == "dictate" {
+                    Row(name: "Claude’s Hotkey") { Recorder(name: key.opts?["hotkeyName"] ?? "") { e in s.editKey(i) { $0.opts = ($0.opts ?? [:]).merging(["hotkey": "\(e.keyCode),\(e.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue)", "hotkeyName": Actions.hotkeyName(e)]) { $1 } } } }
+                    Text("The keyboard shortcut for dictation from the Claude app’s settings. This button presses it, waits until you are done and sends the text.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
+                }
+                if kind.engine.hasPrefix("usage") && !s.deck.connections.usage { Button("Connect Claude Usage…") { s.pick = .connections }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).padding(.bottom, 10)
+                }
+                if kind.id == "focus" { FocusRow(s: s) }
+                ActRow(s: s, name: "Press", standard: kind.press, act: key.press, icon: icon) { a in s.editKey(i, "press") { $0.press = a } }
+                ActRow(s: s, name: "Hold", standard: kind.hold, act: key.hold) { a in s.editKey(i, "hold") { $0.hold = a } }
+                ActRow(s: s, name: "Press Twice", standard: nil, act: key.double) { a in s.editKey(i, "double") { $0.double = a } }
+            }
+            if key.double != nil { Text("A single press now reacts a little later, because the key waits for a second one.").foregroundStyle(.white.opacity(0.6)) }
+        }
+    }
+    /// choosing an app also gives the button the app's icon, unless you picked one yourself
+    func icon(_ path: String) { if key.icon == nil || key.icon!.hasPrefix("/"), Kind.of(key).engine == "custom", let p = Walls.icon(ofApp: path) { s.editKey(i, "press") { $0.icon = p } } }
+    func opt(_ n: String) -> Binding<String> { Binding(get: { key.opts?[n] ?? "" }, set: { v in s.editKey(i) { var o = $0.opts ?? [:]; o[n] = v.isEmpty ? nil : v; $0.opts = o.isEmpty ? nil : o } }) }
+}
+struct FocusRow: View {
+    let s: Studio
+    @State private var min = 25
+    var body: some View {
+        Row(name: "Length") { Menu1(options: [5, 15, 25, 50].map { ($0, "\($0) min") }, value: Binding(get: { min }, set: { min = $0; s.deck.focus(minutes: $0) })) }
+            .onAppear { min = Int((try? String(contentsOfFile: BASE + "/focus-minutes.txt", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 25 }
+            .help("Changes while the timer isn’t running")
+    }
+}
+struct IconCell: View {
+    let name: String, on: Bool, size: CGFloat, tap: () -> Void
+    @State private var over = false
+    var body: some View {
+        Button(action: tap) {
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? Color(hex: "#0a84ff") : .white.opacity(over ? 0.16 : 0.07)).frame(height: size).overlay(Glyph(name: name, size: size * 0.42))
+        }.buttonStyle(.plain).onHover { over = $0 }.help(name.hasPrefix("/") ? "App icon" : name).accessibilityLabel(name)
+    }
+}
+struct IconPicker: View {
+    let key: Key, set: (String) -> Void
+    @State private var q = ""
+    @State private var found: [String] = []
+    @State private var own = ""
+    var body: some View {
+        VStack(spacing: 10) {
+            Field(hint: "Search icons, for example “light” or “car”", text: $q)
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(42), spacing: 5), count: 8), spacing: 5) { ForEach(found, id: \.self) { n in IconCell(name: n, on: key.icon == n, size: 42) { set(n) } } }
+                if found.isEmpty && !q.isEmpty { Text("No icon found").foregroundStyle(.secondary).padding(30) }
+            }.frame(height: 300)
+            HStack { Text("Or an emoji or letters"); Field(hint: "🚀", text: $own).frame(width: 90).onChange(of: own) { _, v in if !v.isEmpty { set("text:" + v.prefix(3)) } }; Spacer() }
+        }.padding(14).frame(width: 400).font(.system(size: 13)).task(id: q) {
+            let w = q; if !w.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
+            if Task.isCancelled { return }
+            let r = await Task.detached { Symbols.find(w) }.value
+            if !Task.isCancelled { found = r }
+        }
+    }
+}
+
+// ---------- actions ----------
+struct ShortcutMenu: View {
+    @ObservedObject var s: Studio
+    @Binding var value: String
+    var none = false
+    var body: some View {
+        let l = s.shortcuts.contains(value) || value.isEmpty ? s.shortcuts : [value] + s.shortcuts
+        Picker("", selection: $value) { if none { Text("None").tag("") } else if value.isEmpty { Text("Choose…").tag("") }; ForEach(l, id: \.self) { Text($0).tag($0) } }.labelsHidden().frame(maxWidth: 150)
+    }
+}
+/// standard: what the button does by itself (nil = nothing). act nil means exactly that
+struct ActRow: View {
+    @ObservedObject var s: Studio
+    let name: String, standard: String?, act: Act?
+    var icon: (String) -> Void = { _ in }
+    let set: (Act?) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Rectangle().fill(.white.opacity(0.1)).frame(height: 1)
+            HStack {
+                Text(name); Spacer(minLength: 6)
+                Picker("", selection: Binding(get: { act?.kind ?? (standard == nil ? "none" : "default") }, set: { k in
+                    switch k {
+                    case "default": set(nil)
+                    case "none": set(standard == nil ? nil : Act())
+                    case "page": set(Act(kind: k, value: "next"))
+                    case "media": set(Act(kind: k, value: "play"))
+                    case "steps": set(Act(kind: k, steps: act.flatMap { ["none", "default", "steps"].contains($0.kind) ? nil : [$0] } ?? []))
+                    default: set(Act(kind: k))
+                    }
+                })) {
+                    if let standard { Text(standard).tag("default") }
+                    Text("Nothing").tag("none")
+                    Divider()
+                    ForEach(Actions.names, id: \.0) { Text($0.1).tag($0.0) }
+                }.labelsHidden().fixedSize()
+            }.frame(minHeight: 30)
+            if let a = act {
+                if a.kind == "steps" { Steps(s: s, act: a, set: set) } else { ActDetail(s: s, act: a, icon: icon, set: set) }
+                if needsKeys(a) && !s.trusted {
+                    Button("Allow Neo Keys under Accessibility…") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#ff9f0a"))
+                }
+            }
+        }.padding(.bottom, 8)
+    }
+    func needsKeys(_ a: Act) -> Bool { ["hotkey", "text", "media"].contains(a.kind) || (a.steps ?? []).contains(where: needsKeys) }
+}
+struct ActDetail: View {
+    @ObservedObject var s: Studio
+    let act: Act
+    var icon: (String) -> Void = { _ in }
+    let set: (Act?) -> Void
+    func with(_ f: (inout Act) -> Void) { var a = act; f(&a); set(a) }
+    var body: some View {
+        let text = Binding(get: { act.value }, set: { v in with { $0.value = v } })
+        HStack(spacing: 8) {
+            switch act.kind {
+            case "app":
+                if !act.value.isEmpty { Image(nsImage: NSWorkspace.shared.icon(forFile: act.value)).resizable().frame(width: 24, height: 24); Text(act.name).lineLimit(1) }
+                Spacer(minLength: 0)
+                Button(act.value.isEmpty ? "Choose App…" : "Change…") { Studio.chooseApp { p, n in with { $0.value = p; $0.name = n }; icon(p) } }
+            case "shortcut": Spacer(minLength: 0); ShortcutMenu(s: s, value: text)
+            case "web": Field(hint: "example.com", text: text)
+            case "text": Field(hint: "Text to type", text: text)
+            case "wait": Text("Wait"); Field(hint: "1", text: text).frame(width: 52); Text("seconds"); Spacer(minLength: 0)
+            case "hotkey": Spacer(minLength: 0); Recorder(name: act.name) { e in with { $0.name = Actions.hotkeyName(e); $0.code = Int(e.keyCode); $0.mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue } }
+            case "page": Spacer(minLength: 0); Menu1(options: [("next", "Next Page"), ("prev", "Previous Page")] + s.store.layout.pages.map { (String($0.id), $0.name) } + (["next", "prev"].contains(act.value) || s.store.layout.pages.contains { String($0.id) == act.value } ? [] : [(act.value, "Deleted Page")]), value: text)
+            case "media": Spacer(minLength: 0); Menu1(options: Actions.media.map { ($0.0, $0.1) }, value: text)
+            default: EmptyView()
+            }
+        }
+    }
+}
+struct Recorder: View {
+    let name: String, done: (NSEvent) -> Void
+    @State private var watch: Any?
+    var body: some View {
+        Button(watch != nil ? "Press the keys now…" : name.isEmpty ? "Record Hotkey" : name) { watch == nil ? start() : stop() }.onDisappear { stop() }.help("Click, then press the keys")
+    }
+    func start() { watch = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in stop(); done(e); return nil } }
+    func stop() { if let w = watch { NSEvent.removeMonitor(w); watch = nil } }
+}
+struct Steps: View {
+    @ObservedObject var s: Studio
+    let act: Act, set: (Act?) -> Void
+    func change(_ f: (inout [Act]) -> Void) { var a = act, l = act.steps ?? []; f(&l); a.steps = l; set(a) }
+    var body: some View {
+        let l = act.steps ?? []
+        VStack(spacing: 6) {
+            ForEach(l.indices, id: \.self) { i in
+                VStack(spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text("\(i + 1)").monospacedDigit().foregroundStyle(.white.opacity(0.6))
+                        Text(l[i].kind == "wait" ? "Wait" : Actions.names.first { $0.0 == l[i].kind }?.1 ?? "").fontWeight(.medium)
+                        Spacer(minLength: 0)
+                        small("chevron.up", "Move up", i > 0) { change { $0.swapAt(i, i - 1) } }
+                        small("chevron.down", "Move down", i < l.count - 1) { change { $0.swapAt(i, i + 1) } }
+                        small("xmark", "Remove step", true) { change { $0.remove(at: i) } }
+                    }
+                    ActDetail(s: s, act: l[i]) { a in change { if let a, $0.indices.contains(i) { $0[i] = a } } }
+                }.padding(10).background(.white.opacity(0.07), in: .rect(cornerRadius: 12, style: .continuous))
+            }
+            Menu(l.isEmpty ? "Add First Step" : "Add Step") {
+                ForEach(Actions.names.filter { $0.0 != "steps" }, id: \.0) { n in Button(n.1) { change { $0.append(Act(kind: n.0, value: n.0 == "page" ? "next" : n.0 == "media" ? "play" : "")) } } }
+                Button("Wait") { change { $0.append(Act(kind: "wait", value: "1")) } }
+            }.frame(maxWidth: .infinity)
+        }
+    }
+    func small(_ i: String, _ n: String, _ on: Bool, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { Image(systemName: i).font(.system(size: 11, weight: .semibold)).frame(width: 20, height: 20).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(!on).opacity(on ? 0.8 : 0.25).help(n).accessibilityLabel(n)
+    }
+}
+
+// ---------- Infobar, touch points, page ----------
+struct BarPanel: View {
+    @ObservedObject var s: Studio
+    var body: some View {
+        let b = s.page.bar
+        Head(title: "Infobar", detail: "The small screen under the keys") { EmptyView() }
+        VStack(spacing: 0) {
+            Row(name: "Shows") { Menu1(options: BarKind.all.map { ($0.id, $0.name) }, value: Binding(get: { b.show }, set: { v in s.edit { $0.bar.show = v } })) }
+            if b.show == "text" { Row(name: "Text") { Field(hint: "Your text", text: Binding(get: { b.text ?? "" }, set: { v in s.edit("bartext") { $0.bar.text = v.isEmpty ? nil : String(v.prefix(36)) } })).frame(width: 170) } }
+            Row(name: "Show When Dictating") { Toggle("", isOn: Binding(get: { b.dictation }, set: { v in s.edit { $0.bar.dictation = v } })).toggleStyle(.switch).labelsHidden() }
+            Row(name: "Show Volume Changes") { Toggle("", isOn: Binding(get: { b.volume }, set: { v in s.edit { $0.bar.volume = v } })).toggleStyle(.switch).labelsHidden() }
+        }
+        Text(BarKind.of(b.show).detail + " Short messages, like a connected speaker, still appear for a moment.")
+            .foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
+    }
+}
+struct TouchPanel: View {
+    @ObservedObject var s: Studio
+    var body: some View {
+        let t = s.page.touch
+        Head(title: "Touch Points", detail: "Left and right of the Infobar") { EmptyView() }
+        VStack(spacing: 9) {
+            Text("Light").title()
+            HStack(spacing: 0) {
+                ForEach([("off", "Off", "#3a3a3e")] + PALETTE.map { ($0.0.lowercased(), $0.0, $0.1) }, id: \.0) { c in
+                    Button { s.edit { $0.touch.color = c.0 } } label: {
+                        Circle().fill(Color(hex: c.2)).frame(width: 24, height: 24).overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1)).padding(3).overlay(Circle().strokeBorder(.white, lineWidth: 2).opacity(t.color == c.0 ? 1 : 0))
+                    }.buttonStyle(.plain).help(c.1).accessibilityLabel(c.1)
+                    Spacer(minLength: 0)
+                }
+                let p = Walls.palette(s.page.wall).flatMap { $0 }.map { Color(.sRGB, red: $0[0], green: $0[1], blue: $0[2]) }
+                Button { s.edit { $0.touch.color = "match" } } label: {
+                    Circle().fill(AngularGradient(colors: p + [p[0]], center: .center)).frame(width: 24, height: 24).overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1)).padding(3).overlay(Circle().strokeBorder(.white, lineWidth: 2).opacity(t.color == "match" ? 1 : 0))
+                }.buttonStyle(.plain).help("Match Wallpaper").accessibilityLabel("Match Wallpaper")
+            }
+            if t.color != "off" { Dial(name: "Brightness", value: Binding(get: { s.store.layout.lights ?? Layout.lights }, set: { v in s.store.edit("lights") { $0.lights = v } }), range: 0.1...1).help("For all pages") }
+            if t.color == "match" {
+                Text("Left and right take the colors from their side of the wallpaper.").foregroundStyle(.white.opacity(0.6)).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                Row(name: "Change Slowly") { Toggle("", isOn: Binding(get: { t.still != true }, set: { v in s.edit { $0.touch.still = v ? nil : true } })).toggleStyle(.switch).labelsHidden() }
+            }
+        }
+        VStack(alignment: .leading, spacing: 0) {
+            ActRow(s: s, name: "Left", standard: "Previous Page", act: t.left) { a in s.edit("left") { $0.touch.left = a } }
+            ActRow(s: s, name: "Right", standard: "Next Page", act: t.right) { a in s.edit("right") { $0.touch.right = a } }
+            Row(name: "Bright Red While Dictating") { Toggle("", isOn: Binding(get: { t.rec }, set: { v in s.edit { $0.touch.rec = v } })).toggleStyle(.switch).labelsHidden() }
+        }
+    }
+}
+struct PagePanel: View {
+    @ObservedObject var s: Studio
+    var body: some View {
+        let p = s.page, n = s.store.layout.pages.count
+        Head(title: p.name.isEmpty ? "Page" : p.name, detail: "Click anything on the Neo to change it") { EmptyView() }
+        if GlassLayer.works { Picker("", selection: Binding(get: { s.tab == 2 ? 2 : 0 }, set: { s.tab = $0 })) { Text("Page").tag(0); Text("Glass").tag(2) }.pickerStyle(.segmented).labelsHidden() }
+        if s.tab == 2 && GlassLayer.works { GlassPanel(s: s, slot: nil) } else { settings(p, n) }
+    }
+    @ViewBuilder func settings(_ p: Page, _ n: Int) -> some View {
+        VStack(spacing: 9) {
+            Text("Wallpaper").title()
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
+                ForEach(([Walls.standardSun] + (s.store.layout.suns ?? [])).map { ($0.id, $0.name) } + Walls.builtIn + s.photos.map { ($0, Walls.name($0)) }, id: \.0) { w in
+                    Button { s.edit { $0.wall = w.0 } } label: {
+                        VStack(spacing: 4) {
+                            RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.clear).frame(height: 46).overlay { if let i = Walls.preview(w.0) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill) } }.clipShape(.rect(cornerRadius: 11, style: .continuous))
+                                .overlay(alignment: .topTrailing) { if Walls.sun(w.0) != nil { Image(systemName: "sun.horizon.fill").font(.system(size: 11)).padding(5) } }
+                                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(.white, lineWidth: 2.5).opacity(p.wall == w.0 ? 1 : 0))
+                            Text(w.1).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.85).foregroundStyle(.white.opacity(p.wall == w.0 ? 1 : 0.62))
+                        }
+                    }.buttonStyle(.plain).contextMenu { if w.0.hasPrefix("photo-") { Button("Move Photo to Trash") { s.forget(photo: w.0) } } }
+                }
+                Button { s.choosePhoto() } label: {
+                    VStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.white.opacity(0.09)).frame(height: 46).overlay { if s.busyPhoto { ProgressView().controlSize(.small) } else { Image(systemName: "photo.badge.plus").font(.system(size: 16)) } }
+                        Text("Add Photo…").font(.system(size: 11)).foregroundStyle(.white.opacity(0.62))
+                    }
+                }.buttonStyle(.plain).disabled(s.busyPhoto)
+            }
+        }
+        if let sun = Walls.sun(p.wall) { SunPanel(s: s, sun: sun) }
+        VStack(spacing: 0) {
+            Row(name: "Name") { Field(hint: "Page", text: Binding(get: { p.name }, set: { v in s.edit("name") { $0.name = String(v.prefix(20)) } })).frame(width: 150) }
+            Row(name: "Open with App") {
+                Menu(p.appName ?? "Never") {
+                    Button("Choose App…") { Studio.chooseApp { path, name in if let id = Bundle(path: path)?.bundleIdentifier { let pid = p.id; s.store.edit { l in for i in l.pages.indices { if l.pages[i].id == pid { l.pages[i].app = id; l.pages[i].appName = name } else if l.pages[i].app == id { l.pages[i].app = nil; l.pages[i].appName = nil } } } } } }
+                    if p.app != nil { Button("Never") { s.edit { $0.app = nil; $0.appName = nil } } }
+                }.fixedSize()
+            }
+            Row(name: "Brightness") { Slider(value: Binding(get: { s.brightness }, set: { let v = Dial.exact ? $0 : Dial.snap($0, 10...100, 10, nil); if v != s.brightness { s.brightness = v; s.setBrightness(Int(v)) } }), in: 10...100).frame(width: 150) }
+        }
+        if p.app != nil { Text("This page appears when you switch to \(p.appName ?? "the app"), and the last one comes back when you leave it.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true) }
+        HStack(spacing: 16) {
+            Button("Duplicate") { s.copyPage() }.foregroundStyle(Color(hex: "#64b5ff"))
+            if n > 1 {
+                Button { s.movePage(-1) } label: { Image(systemName: "arrow.left") }.disabled(s.pageIndex == 0).help("Move page left").accessibilityLabel("Move page left")
+                Button { s.movePage(1) } label: { Image(systemName: "arrow.right") }.disabled(s.pageIndex == n - 1).help("Move page right").accessibilityLabel("Move page right")
+                Spacer()
+                Button("Delete Page") { s.deletePage() }.foregroundStyle(Color(hex: "#ff6961"))
+            }
+        }.buttonStyle(.plain).fontWeight(.medium)
+    }
+}
+/// which wallpaper at which time of day
+struct SunPanel: View {
+    @ObservedObject var s: Studio
+    let sun: SunSet
+    @State private var spot = ""
+    var body: some View {
+        if sun.id == Walls.standardSun.id {
+            Button("Use My Own Pictures…") { s.ownSun() }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff"))
+        } else {
+            VStack(spacing: 9) {
+                Text("Follows the Sun").title()
+                HStack(spacing: 8) {
+                    ForEach(SunSet.phases, id: \.0) { ph in
+                        Menu {
+                            Button("Choose Photo…") { s.choosePhoto(for: sun.id, ph.0) }
+                            Divider()
+                            ForEach(s.photos.map { ($0, Walls.name($0)) } + Walls.builtIn, id: \.0) { w in Button(w.1) { s.editSun(sun.id) { $0[ph.0] = w.0 } } }
+                        } label: {
+                            VStack(spacing: 4) {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.09)).frame(height: 42).overlay { if let i = Walls.preview(sun[ph.0]) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill) } }.clipShape(.rect(cornerRadius: 10, style: .continuous))
+                                    .overlay { Image(systemName: ph.2).font(.system(size: 13, weight: .semibold)).shadow(radius: 3) }
+                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white, lineWidth: 2).opacity(Walls.phase() == ph.0 ? 1 : 0))
+                                Text(ph.1).font(.system(size: 11)).foregroundStyle(.white.opacity(0.62))
+                            }.contentShape(Rectangle())
+                        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Choose the wallpaper for \(ph.1.lowercased())").accessibilityLabel(ph.1)
+                    }
+                }
+            }
+            VStack(spacing: 0) {
+                Row(name: "Set Name") { Field(hint: "My Sun Set", text: Binding(get: { sun.name }, set: { v in s.editSun(sun.id, "name") { $0.name = String(v.prefix(20)) } })).frame(width: 150) }
+                Row(name: "Sunrise For") { Field(hint: "Your time zone", text: $spot).frame(width: 150).help("Latitude, longitude. Empty: the place of your time zone, which can be off by half an hour") }
+            }.onAppear { spot = (s.store.layout.place ?? []).map { String($0) }.joined(separator: ", ") }
+                .onChange(of: spot) { _, v in
+                    let n = v.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+                    if v.isEmpty { s.store.edit("place") { $0.place = nil } } else if n.count == 2, abs(n[0]) <= 90, abs(n[1]) <= 180 { s.store.edit("place") { $0.place = n } }
+                }
+            Button("Delete This Set") { s.deleteSun(sun.id) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#ff6961"))
+        }
+    }
+}

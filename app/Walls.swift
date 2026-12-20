@@ -1,0 +1,196 @@
+// Wallpapers: the built-in ones (drawn by Scenery), your own photos, and sets that follow the sun. Each is a folder:
+// bg/ the slices for the keys, tile/ and pill-cN.png calculated glass for Macs where the live glass does not work.
+import AppKit
+
+/// four wallpapers that take turns with the sun
+struct SunSet: Codable, Equatable, Identifiable { var id, name, dawn, day, dusk, night: String
+    static let phases = [("dawn", "Dawn", "sunrise.fill"), ("day", "Day", "sun.max.fill"), ("dusk", "Dusk", "sunset.fill"), ("night", "Night", "moon.stars.fill")]
+    subscript(_ p: String) -> String {
+        get { p == "dawn" ? dawn : p == "day" ? day : p == "dusk" ? dusk : night }
+        set { switch p { case "dawn": dawn = newValue; case "day": day = newValue; case "dusk": dusk = newValue; default: night = newValue } }
+    }
+}
+
+enum Walls {
+    static let builtIn: [(String, String)] = [("std-violet", "Violet"), ("std-graphite", "Graphite"), ("std-dawn", "Dawn"), ("std-day", "Day"), ("std-dusk", "Dusk"), ("std-night", "Night")]
+    static let standardSun = SunSet(id: "sun-std", name: "Follows the Sun", dawn: "std-dawn", day: "std-day", dusk: "std-dusk", night: "std-night")
+    /// from the layout: your own sets, and where the sun is watched from (latitude, longitude)
+    static var suns: [SunSet] = [], place: [Double]?
+    static var standard: String { ENV["NEO_WALLS"] ?? Bundle.main.resourcePath! + "/walls" }
+    static var photos: String { BASE + "/walls" }
+
+    static func sun(_ w: String) -> SunSet? { w == standardSun.id ? standardSun : suns.first { $0.id == w } }
+    /// the folder of a wallpaper right now
+    static func folder(_ w: String) -> String {
+        var w = sun(w)?[phase()] ?? w
+        if !w.hasPrefix("std-") && !exists(photos + "/" + w) || w.hasPrefix("std-") && !builtIn.contains(where: { $0.0 == w }) { w = "std-violet" }
+        return (w.hasPrefix("std-") ? standard : photos) + "/" + w
+    }
+    static func slices(_ w: String) -> String { folder(w) + "/bg" }
+    private static func exists(_ dir: String) -> Bool { FileManager.default.fileExists(atPath: dir + "/tile/done") }
+    static func myPhotos() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: photos)) ?? []).filter { $0.hasPrefix("photo-") && exists(photos + "/" + $0) }.sorted()
+    }
+    static func name(_ w: String) -> String {
+        sun(w)?.name ?? builtIn.first { $0.0 == w }?.1 ?? (try? String(contentsOfFile: "\(photos)/\(w)/name.txt", encoding: .utf8)) ?? "Photo"
+    }
+
+    // ---------- the sun ----------
+    /// the place macOS lists for your time zone: no permission needed, right to about half an hour
+    static let zone: (Double, Double) = {
+        let id = TimeZone.current.identifier, t = (try? String(contentsOfFile: "/usr/share/zoneinfo/zone.tab", encoding: .utf8)) ?? ""
+        for l in t.split(separator: "\n") where !l.hasPrefix("#") {
+            let c = l.split(separator: "\t"); guard c.count > 2, c[2] == id else { continue }
+            let s = String(c[1]); guard let i = s.dropFirst().firstIndex(where: { "+-".contains($0) }) else { continue }
+            func deg(_ x: Substring, _ n: Int) -> Double { let d = x.dropFirst(); return (x.hasPrefix("-") ? -1 : 1) * ((Double(d.prefix(n)) ?? 0) + (Double(d.dropFirst(n).prefix(2)) ?? 0) / 60) }
+            return (deg(s[..<i], 2), deg(s[i...], 3))
+        }
+        return (40, Double(TimeZone.current.secondsFromGMT()) / 240)
+    }()
+    static func phase(_ d: Date = Date()) -> String {
+        let (lat, lon) = place.flatMap { $0.count == 2 ? ($0[0], $0[1]) : nil } ?? zone
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d), rad = Double.pi / 180
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        let base = utc.date(from: c)!, g = 2 * Double.pi / 365 * Double(utc.ordinality(of: .day, in: .year, for: base)! - 1)
+        let eqt = 229.18 * (0.000075 + 0.001868 * cos(g) - 0.032077 * sin(g) - 0.014615 * cos(2 * g) - 0.040849 * sin(2 * g))
+        let decl = 0.006918 - 0.399912 * cos(g) + 0.070257 * sin(g) - 0.006758 * cos(2 * g) + 0.000907 * sin(2 * g) - 0.002697 * cos(3 * g) + 0.00148 * sin(3 * g)
+        let h = cos(90.833 * rad) / (cos(lat * rad) * cos(decl)) - tan(lat * rad) * tan(decl)
+        if h >= 1 { return "night" }; if h <= -1 { return "day" }                     // polar night and midnight sun
+        let ha = acos(h) / rad, m = d.timeIntervalSince(base) / 60, rise = 720 - 4 * (lon + ha) - eqt, set = 720 - 4 * (lon - ha) - eqt
+        for o in [0.0, 1440, -1440] {       // far from Greenwich, the UTC day is not yours
+            let a = rise + o, b = set + o
+            if m >= a - 40 && m < a + 75 { return "dawn" }; if m >= a + 75 && m < b - 75 { return "day" }; if m >= b - 75 && m < b + 40 { return "dusk" }
+        }
+        return "night"
+    }
+    /// all eight slices side by side, for previews and the window's background
+    private static var cache: [String: NSImage] = [:]
+    static func preview(_ w: String) -> NSImage? {
+        let dir = slices(w)
+        if let i = cache[dir] { return i }
+        let g = Glass.context(4 * 288, 2 * 288)
+        for c in 0..<4 { for r in 0..<2 { guard let im = Glass.load("\(dir)/c\(c)r\(r).png") else { return nil }; g.draw(im, in: CGRect(x: c * 288, y: (1 - r) * 288, width: 288, height: 288)) } }
+        let i = NSImage(cgImage: g.makeImage()!, size: NSSize(width: 576, height: 288))
+        cache[dir] = i
+        return i
+    }
+
+    // ---------- lights that match ----------
+    private static var palettes: [String: [[[Double]]]] = [:]
+    /// the strongest colors of the left and the right half, as pure light
+    static func palette(_ w: String) -> [[[Double]]] {
+        let dir = slices(w)
+        if let p = palettes[dir] { return p }
+        guard let im = preview(w)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return [[[1, 1, 1]], [[1, 1, 1]]] }
+        let g = Glass.context(64, 32); g.draw(im, in: CGRect(x: 0, y: 0, width: 64, height: 32))
+        let px = g.data!.bindMemory(to: UInt8.self, capacity: 64 * 32 * 4), row = g.bytesPerRow
+        let p = (0..<2).map { side -> [[Double]] in
+            var bins = [Double](repeating: 0, count: 36), all = 0.0
+            for y in 0..<32 { for x in side * 32..<side * 32 + 32 {
+                let o = y * row + x * 4, c = NSColor(srgbRed: CGFloat(px[o]) / 255, green: CGFloat(px[o + 1]) / 255, blue: CGFloat(px[o + 2]) / 255, alpha: 1)
+                let s = Double(c.saturationComponent * c.brightnessComponent); all += s
+                bins[Int(c.hueComponent * 35.99)] += s
+            } }
+            if all < 1024 * 0.02 { return [[1, 0.9, 0.78], [0.8, 0.9, 1]] }                 // a grey picture: warm and cool white
+            let soft = (0..<36).map { bins[$0] + 0.5 * (bins[($0 + 1) % 36] + bins[($0 + 35) % 36]) }
+            var hues: [Int] = []
+            for i in (0..<36).sorted(by: { soft[$0] > soft[$1] }) where soft[i] > all * 0.05 && hues.count < 4 { if hues.allSatisfy({ let d = abs($0 - i); return min(d, 36 - d) >= 3 }) { hues.append(i) } }
+            if hues.count == 1 { hues += [(hues[0] + 34) % 36, (hues[0] + 2) % 36] }        // one color only: its neighbours
+            return hues.sorted().map { h in let c = NSColor(colorSpace: .sRGB, hue: (CGFloat(h) + 0.5) / 36, saturation: 0.82, brightness: 1, alpha: 1); return [c.redComponent, c.greenComponent, c.blueComponent].map(Double.init) }
+        }
+        palettes[dir] = p
+        return p
+    }
+    /// left and right light at a moment: there and back through the palette, 12 seconds a color
+    static func lights(_ w: String, at t: Double) -> [[Double]] {
+        palette(w).enumerated().map { side, p in
+            guard p.count > 1 else { return p[0] }
+            let way = Double(2 * (p.count - 1)), x = (t / 12 + Double(side) * 1.5).truncatingRemainder(dividingBy: way), pos = x > way / 2 ? way - x : x
+            let i = min(p.count - 2, Int(pos)), f = pos - Double(i), e = f * f * (3 - 2 * f)
+            return (0..<3).map { p[i][$0] + (p[i + 1][$0] - p[i][$0]) * e }
+        }
+    }
+
+    /// a whole column with the strip behind the gap, for the volume in the window
+    private static var columns: [String: CGImage] = [:]
+    static func tall(_ w: String, _ c: Int) -> CGImage? {
+        let dir = slices(w), id = "\(dir)-\(c)"
+        if let i = columns[id] { return i }
+        guard let a = Glass.load("\(dir)/c\(c)r0.png"), let b = Glass.load("\(dir)/c\(c)r1.png") else { return nil }
+        let i = column(a, Glass.load("\(dir)/c\(c)gap.png"), b)
+        columns[id] = i
+        return i
+    }
+
+    private static func column(_ top: CGImage, _ gap: CGImage?, _ bottom: CGImage) -> CGImage {
+        let g = Glass.context(576, 1352)
+        g.draw(top, in: CGRect(x: 0, y: 776, width: 576, height: 576)); g.draw(bottom, in: CGRect(x: 0, y: 0, width: 576, height: 576))
+        if let gap { g.draw(gap, in: CGRect(x: 0, y: 576, width: 576, height: 200)) }
+        else {      // the strip behind the gap is not known: fade the mirrored neighbours into each other, only a hint of it is ever seen
+            g.saveGState(); g.clip(to: CGRect(x: 0, y: 576, width: 576, height: 200))
+            g.saveGState(); g.translateBy(x: 0, y: 1152); g.scaleBy(x: 1, y: -1); g.draw(bottom, in: CGRect(x: 0, y: 0, width: 576, height: 576)); g.restoreGState()
+            for i in 0..<20 {
+                g.saveGState(); g.clip(to: CGRect(x: 0, y: 576 + i * 10, width: 576, height: 10)); g.setAlpha((Double(i) + 0.5) / 20)
+                g.translateBy(x: 0, y: 1552); g.scaleBy(x: 1, y: -1); g.draw(top, in: CGRect(x: 0, y: 0, width: 576, height: 576)); g.restoreGState()
+            }
+            g.restoreGState()
+        }
+        return g.makeImage()!
+    }
+    static func add(photo url: URL) -> String? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let im = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                                                    kCGImageSourceThumbnailMaxPixelSize: 3000] as CFDictionary) else { return nil }
+        let id = "photo-\(Int(Date().timeIntervalSince1970 * 10))"
+        let g = Glass.context(W, H), s = max(Double(W) / Double(im.width), Double(H) / Double(im.height))
+        g.draw(im, in: CGRect(x: (Double(W) - Double(im.width) * s) / 2, y: (Double(H) - Double(im.height) * s) / 2, width: Double(im.width) * s, height: Double(im.height) * s))
+        guard make(g.makeImage()!, photos + "/" + id) else { return nil }
+        try? String(url.deletingPathExtension().lastPathComponent.prefix(24)).write(toFile: "\(photos)/\(id)/name.txt", atomically: true, encoding: .utf8)
+        return id
+    }
+    /// the whole Neo in pixels: keys 288, gaps 100
+    static let W = 1452, H = 926
+    /// cuts a picture of that size into keys and calculates their glass
+    static func make(_ im: CGImage, _ dir: String) -> Bool {
+        let g = Glass.context(W, H); g.draw(im, in: CGRect(x: 0, y: 0, width: W, height: H))
+        // white icons need a calm, rather dark picture
+        let small = Glass.context(16, 16); small.draw(im, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+        let px = small.data!.bindMemory(to: UInt8.self, capacity: 1024)
+        let light = (0..<256).reduce(0.0) { $0 + 0.2126 * Double(px[$1 * 4]) + 0.7152 * Double(px[$1 * 4 + 1]) + 0.0722 * Double(px[$1 * 4 + 2]) } / 256
+        if light > 92 { g.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: min(0.6, 1 - 92 / light))); g.fill(CGRect(x: 0, y: 0, width: W, height: H)) }
+        let deck = g.makeImage()!
+        func cut(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> CGImage { deck.cropping(to: CGRect(x: x, y: y, width: w, height: h))! }
+        for c in 0..<4 {
+            for r in 0..<2 { Glass.save(cut(c * 388, r * 388, 288, 288), "\(dir)/bg/c\(c)r\(r).png") }
+            Glass.save(cut(c * 388, 288, 288, 100), "\(dir)/bg/c\(c)gap.png")
+        }
+        Glass.save(cut((W - 696) / 2, H - 150, 696, 150), "\(dir)/bg/infobar.png")       // 232 x 50 at 1.5 times the size of the keys' pixels
+        return glass(dir, dark: light < 40)
+    }
+    /// the calculated glass for a folder that has its slices
+    static func glass(_ dir: String, dark: Bool) -> Bool {
+        let hair = dark ? 0.45 : 0.62
+        guard let bar = Glass.load(dir + "/bg/infobar.png"), (0..<8).allSatisfy({ FileManager.default.fileExists(atPath: "\(dir)/bg/c\($0 % 4)r\($0 / 4).png") }) else { return false }
+        DispatchQueue.concurrentPerform(iterations: 4) { c in autoreleasepool {
+            let k = (0..<2).compactMap { Glass.load("\(dir)/bg/c\(c)r\($0).png") }
+            guard k.count == 2 else { return }
+            for r in 0..<2 {
+                Glass.save(Glass.tile(k[r], hair: hair), "\(dir)/tile/c\(c)r\(r).png"); Glass.save(Glass.tile(k[r], white: 0.08, hair: hair), "\(dir)/tile/lit/c\(c)r\(r).png")
+            }
+            Glass.save(Glass.pill(column(k[0], Glass.load("\(dir)/bg/c\(c)gap.png"), k[1]), hair: hair), "\(dir)/pill-c\(c).png")
+        } }
+        Glass.save(Glass.bar(bar, hair: hair), "\(dir)/tile/infobar.png")
+        return FileManager.default.createFile(atPath: dir + "/tile/done", contents: Data("ok".utf8))
+    }
+    /// an app's icon as a picture the engine can draw
+    static func icon(ofApp path: String) -> String? {
+        let out = BASE + "/icons/" + (path as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "").replacingOccurrences(of: "/", with: "-") + ".png"
+        let g = Glass.context(282, 282)
+        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: g, flipped: false)
+        NSWorkspace.shared.icon(forFile: path).draw(in: NSRect(x: 0, y: 0, width: 282, height: 282))
+        NSGraphicsContext.restoreGraphicsState()
+        guard let im = g.makeImage() else { return nil }
+        Glass.save(im, out)
+        return out
+    }
+}

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key>
+	<string>NeoKeys</string>
+	<key>CFBundleIconFile</key>
+	<string>NeoKeys</string>
+	<key>CFBundleIdentifier</key>
+	<string>dev.neokeys.app</string>
+	<key>CFBundleName</key>
+	<string>Neo Keys</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>2.0.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Neo Keys controls Spotify, the volume and your Shortcuts from the keys.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Neo Keys shows when your headphones or speaker connect.</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>MIT License. Not affiliated with Elgato, Apple, Anthropic or Spotify.</string>
+</dict>
+</plist>

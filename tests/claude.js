@@ -1,0 +1,30 @@
+// Switching the Claude connections on and off must leave Claude Code's settings exactly as they were.
+// node claude.js <test folder>
+const fs = require("fs"), path = require("path"), { execFileSync } = require("child_process"), assert = require("assert");
+const T = path.join(process.argv[2], "connect"); fs.rmSync(T, { recursive: true, force: true });
+const own = { model: "opus", statusLine: { type: "command", command: "echo \"mine: $(wc -c | tr -d ' ')\"", padding: 1 }, hooks: { Stop: [{ hooks: [{ type: "command", command: "say done" }] }], PreToolUse: [{ matcher: "Bash", hooks: [] }] } };
+let n = 0;
+function home(settings) {
+  const H = path.join(T, "it's home " + ++n), D = path.join(H, "Application Support/Neo Keys"); fs.mkdirSync(path.join(H, ".claude"), { recursive: true });
+  const file = path.join(H, ".claude/settings.json"); if (settings !== undefined) fs.writeFileSync(file, settings);
+  process.env.HOME = H; const c = require("../engine/src/claude")(D, () => {});
+  return { c, D, get: () => JSON.parse(fs.readFileSync(file, "utf8")), raw: () => fs.readFileSync(file, "utf8") };
+}
+const input = JSON.stringify({ session_id: "secret", cwd: "/x", rate_limits: { five_hour: { used_percentage: 42.5, resets_at: Math.floor(Date.now() / 1000) + 3600 }, seven_day: { used_percentage: 7, resets_at: 1000 } } });
+for (const before of [undefined, "{}", JSON.stringify(own)]) {
+  const { c, D, get } = home(before), old = before ? JSON.parse(before) : {};
+  assert.deepEqual([c.status().usage, c.status().messages], [false, false]);
+  c.setUsage(true); c.setUsage(true); c.setMessages(true); c.setMessages(true);
+  assert.deepEqual([c.status().usage, c.status().messages], [true, true]);
+  assert.equal(get().hooks.Stop.length, before && old.hooks ? 2 : 1);
+  const out = execFileSync("/bin/sh", ["-c", get().statusLine.command], { input }).toString();
+  assert.equal(out.trim(), old.statusLine ? "mine: " + input.length : "", "your own status line");
+  const saved = fs.readFileSync(path.join(D, "claude/usage.json"), "utf8");
+  assert(!saved.includes("secret"), "only the limits are saved");
+  assert.equal(c.usage().five_hour.utilization, 42.5); assert.equal(c.usage().seven_day, null, "a window that is over");
+  execFileSync("/bin/sh", ["-c", get().statusLine.command], { input: "{}" }); assert.equal(c.usage().five_hour.utilization, 42.5, "no limits reported: keep the last ones");
+  c.setMessages(false); c.setUsage(false);
+  assert.deepEqual(get(), old, "everything as before");
+}
+const b = home("{ broken"); assert.throws(() => b.c.setUsage(true)); assert.throws(() => b.c.setMessages(true)); assert.equal(b.raw(), "{ broken"); assert(b.c.status().error);
+console.log("claude connection: ok, settings restored exactly");

@@ -1,0 +1,316 @@
+// Draws every key with live Liquid Glass. Scene = one button (glass, light, contents); the window shows scenes directly,
+// GlassRoom holds a whole Neo of them in a window far outside the screen and photographs it for the device.
+import AppKit
+import SwiftUI
+
+/// everything one button looks like right now. Lengths in key units: a key is 96, the next one starts 126 further
+struct SceneInput: Equatable {
+    enum Form { case tile, tall, bar }
+    var form = Form.tile, look = GlassLook(), pane = Pane(), image: CGImage?, fill = "#f8f8f8"
+    var near: [CGPoint] = []                // neighbours this drop flows into (offsets in units)
+    var hidden = false                      // its glass is drawn by the neighbour it has merged with
+    var ripple = -1.0, voice = 0.0, turn = 0.0, glass = true
+    var below = ""                          // wallpaper under the glass
+    static func == (a: SceneInput, b: SceneInput) -> Bool {
+        a.form == b.form && a.look == b.look && a.pane == b.pane && a.image === b.image && a.fill == b.fill && a.near == b.near && a.hidden == b.hidden
+            && a.ripple == b.ripple && a.voice == b.voice && a.turn == b.turn && a.glass == b.glass && a.below == b.below
+    }
+}
+
+final class SceneLayer: CALayer {
+    fileprivate let top = CALayer()
+    private var glass = GlassLayer()
+    private let shade = CALayer(), hole = CAShapeLayer(), clip = CALayer(), fill = CALayer(), glow = CAGradientLayer(), ring = CAGradientLayer(), edge = CAGradientLayer()
+    private var last: (SceneInput, CGFloat)?
+    override init() {
+        super.init()
+        shade.mask = hole; hole.fillRule = .evenOdd; shade.shadowColor = .black
+        clip.masksToBounds = true; clip.cornerCurve = .continuous
+        for g in [glow, ring, edge] { g.type = .radial; g.startPoint = CGPoint(x: 0.5, y: 0.5); g.endPoint = CGPoint(x: 1, y: 1) }
+        top.contentsGravity = .resize; top.minificationFilter = .trilinear; top.magnificationFilter = .linear
+        for l in [shade, glass, clip, top] { addSublayer(l) }
+        for l in [fill, edge, glow, ring] { clip.addSublayer(l) }
+        for l in [shade, hole, clip, fill, glow, ring, edge, top, glass] { l.delegate = Still.shared }
+    }
+    override init(layer: Any) { super.init(layer: layer) }
+    required init?(coder: NSCoder) { fatalError() }
+
+    static func rect(_ i: SceneInput) -> CGRect {
+        let p = i.pane
+        switch i.form {
+        case .bar: return CGRect(x: 9, y: 8, width: 224, height: 42)
+        case .tall:
+            let z = min(1.1, i.look.size), w = min(96, p.w / 3 * z), h = min(220, p.h / 3 * 222 / 225), y = 111 + (p.cy - 338) / 3 * 222 / 225
+            return CGRect(x: 48 - w / 2, y: y - h / 2, width: w, height: h)
+        case .tile: let s = min(96, p.s * 96 / 144 * i.look.size); return CGRect(x: 48 - s / 2, y: 48 - s / 2, width: s, height: s)
+        }
+    }
+    static func radius(_ i: SceneInput, _ r: CGRect) -> CGFloat { min(r.width, r.height) / 2 * (i.form == .tile ? max(0.02, min(1, i.look.round)) : max(0.02, min(1, i.look.round * (i.form == .tall ? 1.9 : 1.6)))) }
+
+    func show(_ i: SceneInput, unit u: CGFloat) {
+        if let l = last, l.0 == i, l.1 == u { return }
+        let stale = last.map { $0.0.below != i.below } ?? false
+        last = (i, u)
+        CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
+        if stale { let n = GlassLayer(); n.delegate = Still.shared; replaceSublayer(glass, with: n); glass = n }      // macOS sometimes keeps bending the old wallpaper
+        let r0 = SceneLayer.rect(i), rad = SceneLayer.radius(i, r0) * u
+        func px(_ r: CGRect) -> CGRect { CGRect(x: r.minX * u, y: r.minY * u, width: r.width * u, height: r.height * u) }
+        let r = px(r0)
+        // glass, with room around it for neighbours
+        var look = i.look
+        if i.voice > 0 { look.glow = min(1, look.glow + i.voice * 0.9); look.light *= 1 + i.voice; look.bend *= 1 + 0.7 * i.voice }
+        glass.isHidden = i.hidden || !i.glass
+        let m: CGFloat = i.near.isEmpty ? 30 : 140
+        let whole = CGRect(x: -m, y: -m, width: (i.form == .bar ? 248 : 96) + 2 * m, height: (i.form == .bar ? 58 : i.form == .tall ? 222 : 96) + 2 * m)
+        glass.frame = px(whole)
+        if i.glass {
+            var shapes = [GlassShape(rect: r.offsetBy(dx: m * u, dy: m * u), radius: rad)]
+            let rest = { let s = 78.7 * i.look.size; return CGRect(x: 48 - s / 2, y: 48 - s / 2, width: s, height: s) }()
+            for n in i.near { shapes.append(GlassShape(rect: px(rest.offsetBy(dx: n.x + m, dy: n.y + m)), radius: rest.width / 2 * i.look.round * u)) }
+            glass.show(look, unit: u, shapes, melt: i.near.isEmpty ? 0 : max(0, min(1.2, i.pane.lift)) * 100 * u, turn: i.turn)
+        }
+        // shadow only around the glass, never below it
+        let path = CGPath(roundedRect: r, cornerWidth: min(rad, r.width / 2, r.height / 2), cornerHeight: min(rad, r.width / 2, r.height / 2), transform: nil)
+        let around = CGMutablePath(); around.addRect(px(whole)); around.addPath(path)
+        hole.path = around
+        shade.isHidden = i.hidden || look.shadow <= 0 || !i.glass
+        shade.shadowPath = path; shade.shadowOpacity = Float(min(1, look.shadow * (1 + 0.6 * i.pane.lift))); shade.shadowRadius = (4 + 5 * look.shadow) * u; shade.shadowOffset = CGSize(width: 0, height: (1.5 + 3 * look.shadow) * u)
+        // light and level inside the glass
+        clip.frame = r; clip.cornerRadius = min(rad, r.width / 2, r.height / 2)
+        fill.isHidden = i.form != .tall
+        if i.form == .tall { let h = r.height * max(0, min(1, i.pane.level)); fill.frame = CGRect(x: 0, y: r.height - h, width: r.width, height: h); fill.backgroundColor = glass.hexColor(i.fill, 1) }
+        let lit = max(0, min(1, i.pane.lit))
+        glow.isHidden = lit <= 0; glow.frame = clip.bounds
+        glow.colors = [CGColor(gray: 1, alpha: 0.24 * lit), CGColor(gray: 1, alpha: 0.05 * lit)]
+        edge.isHidden = look.glow <= 0 || i.hidden; edge.frame = clip.bounds.insetBy(dx: -r.width * 0.12, dy: -r.height * 0.12)
+        edge.colors = [0, 0, 0.3 * look.glow, 0.75 * look.glow].map { CGColor(gray: 1, alpha: $0) }; edge.locations = [0, 0.4, 0.75, 1]
+        ring.isHidden = i.ripple < 0 || i.ripple >= 1
+        if !ring.isHidden {
+            let d = max(r.width, r.height) * 1.5, t = 1 - pow(1 - i.ripple, 2), a = 0.75 * i.look.ripple * (1 - i.ripple)
+            ring.frame = CGRect(x: (r.width - d) / 2, y: (r.height - d) / 2, width: d, height: d)
+            ring.colors = [0, a * 0.25, a, 0].map { CGColor(gray: 1, alpha: $0) }
+            ring.locations = [max(0, t - 0.32), max(0.01, t - 0.1), max(0.02, t), min(1, t + 0.07)].map { NSNumber(value: $0 * 0.72) }
+        }
+        // what the engine draws, growing along with the glass
+        top.contents = i.image; top.isHidden = i.image == nil
+        switch i.form {
+        case .bar: top.frame = px(CGRect(x: 5, y: 4, width: 232, height: 50))
+        case .tile: let s = 96 * i.pane.k * min(1.15, 0.4 + 0.6 * i.look.size); top.frame = px(CGRect(x: 48 - s / 2, y: 48 - s / 2, width: s, height: s))
+        case .tall:          // the engine draws the symbol for the resting slider; it keeps its distance to the lower end
+            let z = r0.width / (154.88 / 3), c0 = 126 + (338.0 + 255.2 - 0.656 * 154.88 - 388) / 3, c = r0.maxY - 0.656 * r0.width
+            top.frame = px(CGRect(x: 48 - 48 * z, y: c - (c0 - 126) * z, width: 96 * z, height: 96 * z))
+        }
+    }
+}
+
+/// things that move by themselves
+final class Alive: ObservableObject {
+    @Published var owner = ""            // pressed key that flows into its neighbours
+    var voice = 0.0, album: String?, ripples: [String: Date] = [:]
+    static let rippleTime = 0.55
+    func ripple(_ k: String) -> Double { ripples[k].map { -$0.timeIntervalSinceNow / Alive.rippleTime }.flatMap { $0 < 1 ? $0 : nil } ?? -1 }
+    var moving: Bool { ripples.values.contains { -$0.timeIntervalSinceNow < Alive.rippleTime + 0.05 } }
+    /// light from the left in the morning, from above at noon, from the right in the evening
+    static func sun(_ d: Date = Date()) -> Double {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: d), h = Double(c.hour!) + Double(c.minute!) / 60
+        return (h >= 6 && h <= 20 ? (h - 13) / 7 * 80 : ((h > 20 ? h - 20 : h + 4) / 10 - 0.5) * -80).rounded()
+    }
+    /// strongest colour of a cover, bright enough for glass
+    static func color(_ path: String) -> String? {
+        guard !path.isEmpty, let im = Glass.load(path) else { return nil }
+        let g = Glass.context(12, 12); g.draw(im, in: CGRect(x: 0, y: 0, width: 12, height: 12))
+        let p = g.data!.bindMemory(to: UInt8.self, capacity: 576)
+        var sum = [0.0, 0, 0], w = 0.0001
+        for i in 0..<144 { let c = (0..<3).map { Double(p[i * 4 + $0]) / 255 }, s = pow(c.max()! - c.min()!, 1.5) + 0.01; for k in 0..<3 { sum[k] += c[k] * s }; w += s }
+        let c = sum.map { $0 / w }, m = max(c.max()!, 0.05)
+        return "#" + c.map { String(format: "%02x", Int(min(1, $0 / m * 0.9) * 255)) }.joined()
+    }
+}
+
+extension Layout {
+    func look(_ p: Page, _ slot: Int?) -> GlassLook { (slot.flatMap { $0 < 8 ? p.slots[p.top($0)]?.glass : nil }) ?? p.glass ?? glass ?? GlassLook() }
+    /// the same answer for the Neo and the window
+    func scene(_ p: Page, _ slot: Int, _ faces: Faces, _ a: Alive) -> SceneInput {
+        var i = SceneInput()
+        let k = slot < 8 ? p.slots[slot] : nil, tall = k.map { Kind.of($0).tall } ?? false, f = faces.now["\(p.id)-\(tall ? slot + 4 : slot)"]
+        i.form = slot == 8 ? .bar : tall ? .tall : .tile; i.below = Walls.slices(p.wall)
+        i.look = look(p, slot); i.pane = f?.glass ?? Pane(); i.image = f?.image
+        if tall { i.fill = k?.tint ?? "#f8f8f8" } else if let t = k?.tint { i.look.tint = t; i.look.tintAmount = 0.8 }
+        if i.look.album, i.look.tint == nil, let c = a.album { i.look.tint = c; i.look.tintAmount = 0.2 }
+        if i.look.voice, slot == 8 || k?.kind == "dictate" || k?.glass != nil { i.voice = (a.voice * 40).rounded() / 40 }
+        if i.look.sun { i.turn = Alive.sun() }
+        if i.look.ripple > 0 { i.ripple = a.ripple("\(p.id)-\(slot)") }
+        guard i.look.merge, slot < 8, !tall else { return i }
+        // merging drops: a pressed key reaches for its neighbours; those let it draw their glass
+        func lift(_ s: Int) -> Double { faces.now["\(p.id)-\(s)"]?.glass?.lift ?? 0 }
+        func around(_ s: Int) -> [Int] { [s % 4 > 0 ? s - 1 : -1, s % 4 < 3 ? s + 1 : -1, s - 4, s + 4].filter { n in (0..<8).contains(n) && p.slots[n].map { !Kind.of($0).tall && $0.tint == k?.tint && ($0.glass == k?.glass) } == true } }
+        let owner = (0..<8).first { p.slots[$0].map { !Kind.of($0).tall } == true && lift($0) > 0.03 && look(p, $0).merge }
+        if owner == slot { i.near = around(slot).map { CGPoint(x: 126 * ($0 % 4 - slot % 4), y: 126 * ($0 / 4 - slot / 4)) } }
+        else if let o = owner, lift(slot) <= 0.03, around(o).contains(slot) { i.hidden = true }
+        return i
+    }
+}
+
+/// counts from the top left; macOS turns its layer accordingly
+class FromTop: NSView { override var isFlipped: Bool { true } }
+
+/// a scene in the app's window
+struct SceneView: NSViewRepresentable {
+    let input: SceneInput, unit: CGFloat
+    final class V: FromTop {
+        let scene = SceneLayer()
+        override init(frame: NSRect) { super.init(frame: frame); let l = CALayer(); l.addSublayer(scene); layer = l; wantsLayer = true }
+        required init?(coder: NSCoder) { fatalError() }
+        override func hitTest(_ p: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> V { V(frame: .zero) }
+    func updateNSView(_ v: V, context: Context) { v.scene.show(input, unit: unit) }
+}
+
+/// the Neo made of glass, outside the screen
+final class GlassRoom {
+    static let u: CGFloat = 2
+    static var blind = false              // tests: as if the display was asleep
+    private final class OffWindow: NSWindow { override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r } }
+    private let window: NSWindow, root = CALayer(), walls: [CALayer], old: [CALayer], scenes: [SceneLayer], bits: [CALayer]
+    private let q = DispatchQueue(label: "glass room", qos: .userInteractive)
+    private let layout: () -> (Layout, Page), faces: Faces, alive: Alive, out: (Int, Int, CGImage) -> Void
+    private var shown: [Int: (SceneInput?, String)] = [:], wall = "", fadeAt = Date.distantPast, count = 0, busy = false, again = false, misses = 0, page = -1
+    private var plain: [Int: SceneInput] = [:]           // keys currently shown without live glass
+    private(set) var times: [Double] = []
+
+    static func place(_ i: Int) -> CGRect { i == 8 ? CGRect(x: 116, y: 262, width: 248, height: 58) : CGRect(x: 3 + 126 * (i % 4), y: 9 + 126 * (i / 4), width: 96, height: 96) }
+
+    init?(faces: Faces, alive: Alive, layout: @escaping () -> (Layout, Page), out: @escaping (Int, Int, CGImage) -> Void) {
+        guard GlassLayer.works else { return nil }
+        self.faces = faces; self.alive = alive; self.layout = layout; self.out = out
+        let u = GlassRoom.u
+        window = OffWindow(contentRect: NSRect(x: 0, y: 0, width: 480 * u, height: 320 * u), styleMask: .borderless, backing: .buffered, defer: false)
+        walls = (0..<9).map { _ in CALayer() }; old = (0..<9).map { _ in CALayer() }; scenes = (0..<9).map { _ in SceneLayer() }; bits = (0..<6).map { _ in CALayer() }
+        window.isReleasedWhenClosed = false; window.ignoresMouseEvents = true; window.hasShadow = false; window.isExcludedFromWindowsMenu = true
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]; window.animationBehavior = .none; window.setAccessibilityElement(false)
+        window.backgroundColor = .black
+        let v = FromTop(frame: window.contentView!.bounds); root.backgroundColor = .black; v.layer = root; v.wantsLayer = true; window.contentView = v
+        for i in 0..<9 {
+            let p = GlassRoom.place(i), m: CGFloat = i == 8 ? 0 : 15
+            for l in [walls[i], old[i]] { l.frame = CGRect(x: (p.minX - m) * u, y: (p.minY - m) * u, width: (p.width + 2 * m) * u, height: (p.height + 2 * m) * u); l.delegate = Still.shared; root.addSublayer(l) }
+            old[i].opacity = 0
+        }
+        for i in 0..<9 { let p = GlassRoom.place(i); scenes[i].frame = CGRect(x: p.minX * u, y: p.minY * u, width: p.width * u, height: p.height * u); scenes[i].delegate = Still.shared; root.addSublayer(scenes[i]) }
+        for (n, b) in bits.enumerated() { b.frame = CGRect(x: CGFloat(n) * 8, y: 320 * u - 8, width: 8, height: 8); b.delegate = Still.shared; root.addSublayer(b) }
+        park(); window.orderBack(nil)
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.park(); self?.refresh(all: true) }
+        window.displayIfNeeded(); CATransaction.flush()
+        let t0 = Date(); var ok = false
+        while !ok && -t0.timeIntervalSinceNow < 1.5 { ok = Shot.of(window) != nil; if !ok { RunLoop.current.run(until: Date().addingTimeInterval(0.03)) } }
+        log("glass room: \(ok ? "ready" : "no picture") after \(Int(-t0.timeIntervalSinceNow * 1000)) ms")
+        guard ok else { window.orderOut(nil); return nil }
+    }
+    func photo(_ path: String) { if let i = Shot.of(window) { Glass.save(i, path); print("ROOM \(i.width)x\(i.height) marker \(String(describing: GlassRoom.read(i))) want \(count)") } }      // tests
+    private func park() { window.setFrameOrigin(NSPoint(x: (NSScreen.screens.map(\.frame.minX).min() ?? 0) - 4000, y: 0)) }
+
+    /// something changed: take new pictures of the keys concerned. While one is being taken, the newest state waits
+    func refresh(all: Bool = false) {
+        if all { shown = [:] }
+        if busy { again = true; return }
+        let (lay, p) = layout(), dir = Walls.slices(p.wall), fading = -fadeAt.timeIntervalSinceNow < 1.2
+        if page != p.id { shown = [:] }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        if dir != wall {
+            let soft = !wall.isEmpty && page == p.id           // the sun moved on: fade. Another page: at once
+            for i in 0..<9 { old[i].contents = soft ? walls[i].contents : nil; old[i].opacity = soft ? 1 : 0; walls[i].contents = GlassRoom.backdrop(dir, i) }
+            wall = dir; fadeAt = soft ? Date() : .distantPast; shown = [:]
+        } else if fading || old[0].opacity > 0 {
+            let a = max(0, 1 + fadeAt.timeIntervalSinceNow / 1.1); for o in old { o.opacity = Float(a) }; shown = [:]
+        }
+        page = p.id
+        var dirty: [Int] = []
+        for i in 0..<9 {
+            let empty = i < 8 && p.slots[i] == nil, s: SceneInput? = empty ? nil : { var x = lay.scene(p, i, faces, alive); if old[0].opacity > 0 { x.below += "~" }; return x }()
+            if let l = shown[i], l.0 == s { continue }
+            shown[i] = (s, dir); dirty.append(i)
+            if let s, s.form == .tall { dirty.append(i + 4) }
+            if let s, !s.near.isEmpty { dirty += (0..<8).filter { abs($0 % 4 - i % 4) + abs($0 / 4 - i / 4) == 1 } }
+            scenes[i].isHidden = s == nil
+            if let s {
+                if !s.near.isEmpty { root.insertSublayer(scenes[i], above: old[8]) }       // below its neighbours' icons, or it bends them
+                scenes[i].show(s, unit: GlassRoom.u)
+            }
+        }
+        if dirty.isEmpty { CATransaction.commit(); return next() }
+        count = (count + 1) % 64
+        for (n, b) in bits.enumerated() { b.backgroundColor = CGColor(gray: count >> n & 1 == 1 ? 1 : 0, alpha: 1) }
+        CATransaction.commit(); CATransaction.flush()
+        busy = true
+        let want = count, id = p.id, t0 = Date(), slots = Set(dirty).sorted()
+        q.async { [self] in
+            var im: CGImage?
+            while -t0.timeIntervalSinceNow < (misses > 3 ? 0.02 : 0.15) { if !GlassRoom.blind, let x = Shot.of(window), GlassRoom.read(x) == want { im = x; break }; usleep(1500) }
+            if let im {
+                if misses > 3 { log("glass room: live again") }
+                misses = 0
+                let z = CGFloat(im.width) / 960
+                for i in slots { let r = GlassRoom.place(i); if let c = im.cropping(to: CGRect(x: r.minX * 2 * z, y: r.minY * 2 * z, width: r.width * 2 * z, height: r.height * 2 * z)) { out(id, i, c) } }
+            } else { misses += 1; if misses == 4 { log("glass room: no new pictures (display asleep?)") } }
+            let dt = -t0.timeIntervalSinceNow
+            DispatchQueue.main.async { [self] in
+                busy = false; times.append(dt); if times.count > 300 { times.removeFirst(100) }
+                if im == nil { for i in slots { shown[i] = nil }; if misses > 3 { simple() }; DispatchQueue.main.asyncAfter(deadline: .now() + (misses > 3 ? 1 : 0.05)) { self.refresh() }; return }
+                plain = [:]
+                next()
+            }
+        }
+    }
+    /// while the display sleeps macOS draws no windows: the same picture with plain glass, so clock and icons stay right
+    private func simple() {
+        let (lay, p) = layout(), dir = Walls.slices(p.wall), u = GlassRoom.u
+        for i in 0..<9 {
+            let empty = i < 8 && p.slots[i] == nil, under = i > 3 && i < 8 && p.slots[i - 4].map { Kind.of($0).tall } == true
+            let s = lay.scene(p, under ? i - 4 : i, faces, alive)
+            if plain[i] == s { continue }
+            plain[i] = s
+            let r = GlassRoom.place(i), g = Glass.context(Int(r.width * u), Int(r.height * u))
+            if let b = GlassRoom.backdrop(dir, i) { let m: CGFloat = i == 8 ? 0 : 15; g.draw(b, in: CGRect(x: -m * u, y: -m * u, width: (r.width + 2 * m) * u, height: (r.height + 2 * m) * u)) }
+            if !empty || under {
+                g.translateBy(x: 0, y: CGFloat(g.height)); g.scaleBy(x: u, y: -u); if under { g.translateBy(x: 0, y: -126) }
+                let q = SceneLayer.rect(s), c = min(SceneLayer.radius(s, q), q.width / 2, q.height / 2), path = CGPath(roundedRect: q, cornerWidth: c, cornerHeight: c, transform: nil)
+                g.addPath(path); g.setFillColor(CGColor(gray: 1, alpha: 0.16)); g.fillPath()
+                g.saveGState(); g.scaleBy(x: 1 / u, y: 1 / u); let l = SceneLayer(); var w = s; w.near = []; w.hidden = false; w.image = nil; l.show(w, unit: u); l.render(in: g)
+                if let im = s.image { let f = l.top.frame; g.translateBy(x: f.minX, y: f.maxY); g.scaleBy(x: 1, y: -1); g.draw(im, in: CGRect(origin: .zero, size: f.size)) }
+                g.restoreGState()
+                g.addPath(path); g.setStrokeColor(CGColor(gray: 1, alpha: 0.45)); g.setLineWidth(0.8); g.strokePath()
+            }
+            if let im = g.makeImage() { out(p.id, i, im) }
+        }
+    }
+    private func next() {
+        if again { again = false; refresh() }
+        else if alive.moving || old[0].opacity > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { self.refresh() } }
+    }
+    /// which state a picture shows: the six little squares in the corner count along
+    private static func read(_ im: CGImage) -> Int? {
+        guard let d = im.dataProvider?.data, let p = CFDataGetBytePtr(d) else { return nil }
+        let z = im.width / 960, y = im.height - 4 * z
+        return (0..<6).reduce(0) { $0 | (p[y * im.bytesPerRow + (8 * $1 + 4) * z * im.bitsPerPixel / 8 + 1] > 127 ? 1 << $1 : 0) }
+    }
+    private static var cache: [String: CGImage] = [:]
+    /// wallpaper of a key; into the gaps it goes on mirrored, so the glass always has something to bend
+    static func backdrop(_ dir: String, _ i: Int) -> CGImage? {
+        let f = i == 8 ? "infobar" : "c\(i % 4)r\(i / 4)"
+        if let c = cache[dir + f] { return c }
+        guard let im = Glass.load("\(dir)/\(f).png") else { return nil }
+        var r: CGImage
+        if i == 8 { r = Painter.barPicture(im, upright: true, scale: 2) }
+        else {
+            let g = Glass.context(252, 252)
+            for x in -1...1 { for y in -1...1 {
+                g.saveGState(); g.translateBy(x: CGFloat(30 + 192 * x + (x == 0 ? 0 : 192)), y: CGFloat(30 + 192 * y + (y == 0 ? 0 : 192))); g.scaleBy(x: x == 0 ? 1 : -1, y: y == 0 ? 1 : -1)
+                g.draw(im, in: CGRect(x: 0, y: 0, width: 192, height: 192)); g.restoreGState()
+            } }
+            r = g.makeImage()!
+        }
+        if cache.count > 80 { cache = [:] }
+        cache[dir + f] = r
+        return r
+    }
+}

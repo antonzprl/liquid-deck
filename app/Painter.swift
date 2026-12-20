@@ -1,0 +1,140 @@
+// Turns the engine's pictures into what the Neo wants and sends them. Only the newest picture per key counts.
+import AppKit
+
+final class Painter {
+    static let bar = 8
+    private let q = DispatchQueue(label: "painter", qos: .userInteractive)
+    private let lock = NSLock()
+    private var waiting: [Int: (page: Int, uri: String, image: CGImage?)] = [:]
+    private var busy = false
+    // only touched on q
+    private var link: Link?
+    private var asleep = false
+    private var page = 0
+    private var shown: [Int: [Int: [[UInt8]]]] = [:]      // page -> slot -> packets, for instant page changes and replugging
+    private var light: [[UInt8]] = [[0, 0, 0], [0, 0, 0]]       // left, right
+    private var brightness: Int?
+    var onFace: ((Int, Int, CGImage) -> Void)?           // for the window; set and cleared with watch()
+    func watch(_ f: ((Int, Int, CGImage) -> Void)?) { q.async { self.onFace = f } }
+    var onWriteError: (() -> Void)?
+
+    // ---------- pictures ----------
+    func picture(page: Int, slot: Int, uri: String = "", image: CGImage? = nil) {
+        lock.lock()
+        waiting[slot] = (page, uri, image)
+        let start = !busy; busy = true
+        lock.unlock()
+        if start { q.async { self.drain() } }
+    }
+    private func drain() {
+        while true {
+            lock.lock()
+            let batch = waiting; waiting = [:]
+            if batch.isEmpty { busy = false; lock.unlock(); return }
+            lock.unlock()
+            for (slot, job) in batch.sorted(by: { $0.key < $1.key }) where job.page == page {
+                autoreleasepool {
+                    guard let im = job.image ?? Painter.decode(job.uri) else { log("unreadable picture for slot \(slot)"); return }
+                    let ps = slot == Painter.bar ? packets(cmd: Cmd.bar, index: 0, Painter.jpeg(Painter.barPicture(im)))
+                                                 : packets(cmd: Cmd.key, index: UInt8(slot), Painter.jpeg(Painter.keyPicture(im), 1))
+                    onFace?(page, slot, slot == Painter.bar ? Painter.barPicture(im, upright: true) : im)
+                    shown[page, default: [:]][slot] = ps
+                    send(ps)
+                }
+            }
+        }
+    }
+    private func send(_ ps: [[UInt8]]) {
+        guard let link, !asleep else { return }
+        if !link.write(ps) { onWriteError?() }
+    }
+    private func repaint() {
+        for (_, ps) in (shown[page] ?? [:]).sorted(by: { $0.key < $1.key }) { send(ps) }
+        sendLight()
+    }
+    private func sendLight() {
+        guard let link, !asleep else { return }
+        for i in 0..<2 { _ = link.feature([0x03, 0x06, UInt8(8 + i)] + light[i]) }
+    }
+
+    // ---------- state ----------
+    func attach(_ l: Link) { q.async { self.link = l; self.asleep = false; self.sendBrightness(); self.repaint() } }
+    /// show the Elgato logo and let go
+    func detach(logo: Bool) { q.sync { if logo, let l = link { _ = l.feature([0x03, 0x02]) }; link = nil } }
+    func show(page p: Int) { q.async { self.page = p; self.repaint() } }
+    func lights(_ l: [UInt8], _ r: [UInt8]) { q.async { if self.light != [l, r] { self.light = [l, r]; self.sendLight() } } }
+    func brightness(_ v: Int?) { q.async { self.brightness = v; self.sendBrightness() } }
+    private func sendBrightness() { if let b = brightness, let link { _ = link.feature([0x03, 0x08, UInt8(max(5, min(100, b)))]) } }
+    func sleep() {
+        q.sync {
+            guard let link else { return }
+            _ = link.feature([0x03, 0x05, 0, 0, 0])
+            for i: UInt8 in [8, 9] { _ = link.feature([0x03, 0x06, i, 0, 0, 0]) }
+            asleep = true
+        }
+    }
+    func wake() { q.async { self.asleep = false; self.sendBrightness(); self.repaint() } }
+    /// a short red key; the engine only asks for it while its helper is down
+    func alert(page p: Int, slot: Int) {
+        q.async {
+            guard p == self.page, slot < 8, let link = self.link else { return }
+            _ = link.feature([0x03, 0x06, UInt8(slot), 255, 69, 58])
+            self.q.asyncAfter(deadline: .now() + 0.5) { if p == self.page, let ps = self.shown[p]?[slot] { self.send(ps) } }
+        }
+    }
+
+    // ---------- conversion ----------
+    static func decode(_ uri: String) -> CGImage? {
+        guard let comma = uri.firstIndex(of: ",") else { return nil }
+        let body = String(uri[uri.index(after: comma)...])
+        guard let d = Data(base64Encoded: body), let s = CGImageSourceCreateWithData(d as CFData, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(s, 0, nil)
+    }
+    /// context in which everything comes out turned by 180 degrees, as the Neo wants it
+    private static func canvas(_ w: Int, _ h: Int, _ upright: Bool = false) -> CGContext {
+        let cg = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                           bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        cg.setFillColor(CGColor(gray: 0, alpha: 1)); cg.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        cg.interpolationQuality = .high
+        if !upright { cg.translateBy(x: CGFloat(w), y: CGFloat(h)); cg.rotate(by: .pi) }
+        return cg
+    }
+    static func keyPicture(_ im: CGImage) -> CGImage {
+        let cg = canvas(96, 96)
+        cg.draw(im, in: CGRect(x: 0, y: 0, width: 96, height: 96))
+        return cg.makeImage()!
+    }
+    /// 232×50 from the engine, centred in the visible part of the 248×58 Infobar (measured: 1 px hidden on the left, 7 on the right).
+    /// Its outermost pixels are stretched to the edge, so the wallpaper goes all the way.
+    static func barPicture(_ im: CGImage, upright: Bool = false, scale: Int = 1) -> CGImage {
+        if abs(Double(im.width) / Double(im.height) - 248.0 / 58) < 0.02 {       // full size: nothing to adapt
+            let cg = canvas(248, 58, upright); cg.draw(im, in: CGRect(x: 0, y: 0, width: 248, height: 58)); return cg.makeImage()!
+        }
+        let W: CGFloat = 248, H: CGFloat = 58, w: CGFloat = 232, h: CGFloat = 50, x: CGFloat = 5, y: CGFloat = 4
+        let cg = canvas(248 * scale, 58 * scale, upright)
+        if scale != 1 { cg.scaleBy(x: CGFloat(scale), y: CGFloat(scale)) }
+        let iw = im.width, ih = im.height, sx = max(1, iw / 232), sy = max(1, ih / 50)
+        func part(_ sxy: CGRect, _ to: CGRect) { if let c = im.cropping(to: sxy) { cg.draw(c, in: to) } }
+        cg.interpolationQuality = .none
+        // source rects count from the top, target rects from the bottom
+        part(CGRect(x: 0, y: 0, width: iw, height: sy), CGRect(x: x, y: y + h, width: w, height: H - y - h))
+        part(CGRect(x: 0, y: ih - sy, width: iw, height: sy), CGRect(x: x, y: 0, width: w, height: y))
+        part(CGRect(x: 0, y: 0, width: sx, height: ih), CGRect(x: 0, y: y, width: x, height: h))
+        part(CGRect(x: iw - sx, y: 0, width: sx, height: ih), CGRect(x: x + w, y: y, width: W - x - w, height: h))
+        for (cx, tx, tw) in [(0, CGFloat(0), x), (iw - sx, x + w, W - x - w)] {
+            part(CGRect(x: cx, y: 0, width: sx, height: sy), CGRect(x: tx, y: y + h, width: tw, height: H - y - h))
+            part(CGRect(x: cx, y: ih - sy, width: sx, height: sy), CGRect(x: tx, y: 0, width: tw, height: y))
+        }
+        cg.interpolationQuality = .high
+        cg.draw(im, in: CGRect(x: x, y: y, width: w, height: h))
+        return cg.makeImage()!
+    }
+    /// below quality 1 ImageIO stores colour at half resolution, which smears red and orange shapes; keys are small enough for the full version
+    static func jpeg(_ im: CGImage, _ quality: Double = 0.95) -> [UInt8] {
+        let d = NSMutableData()
+        let dst = CGImageDestinationCreateWithData(d, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dst, im, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        CGImageDestinationFinalize(dst)
+        return [UInt8](d as Data)
+    }
+}

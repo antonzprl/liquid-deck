@@ -1,0 +1,90 @@
+// Claude Code, only if you switch it on under Connections. Nothing here touches your Claude login:
+// Claude Code itself hands its usage numbers to a status line script, and tells a hook when it is done.
+// https://code.claude.com/docs/en/statusline   https://code.claude.com/docs/en/hooks
+const fs = require("fs"), path = require("path");
+const PORT = 47811;               // where the hook reports to, only on this Mac
+const EVENTS = [["Stop", "stop"], ["Notification", "notify"]];
+
+module.exports = (DATA, log) => {
+  const DIR = path.join(DATA, "claude"), HOME = path.join(require("os").homedir(), ".claude"), FILE = path.join(HOME, "settings.json");
+  const LINE = path.join(DIR, "statusline.sh"), HOOK = path.join(DIR, "hook.sh"), USAGE = path.join(DIR, "usage.json"), BEFORE = path.join(DIR, "statusline-before.json");
+  const quoted = (p) => `'${p.replace(/'/g, `'\\''`)}'`;
+  const installed = () => fs.existsSync(HOME);
+  function read() {
+    if (!fs.existsSync(FILE)) return {};
+    try { const c = JSON.parse(fs.readFileSync(FILE, "utf8")); if (c && typeof c === "object" && !Array.isArray(c)) return c; } catch {}
+    throw new Error("Claude Code's settings.json can't be read, so nothing was changed");
+  }
+  function write(c) {
+    const keep = FILE + ".before-neo-keys";
+    if (fs.existsSync(FILE) && !fs.existsSync(keep)) fs.copyFileSync(FILE, keep);
+    fs.writeFileSync(FILE, JSON.stringify(c, null, 2) + "\n");
+  }
+  function script(file, text) { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(file, text); fs.chmodSync(file, 0o755); }
+  const hasLine = (c) => !!c.statusLine && c.statusLine.command === quoted(LINE);
+  const hookOf = (arg) => `${quoted(HOOK)} ${arg}`;
+  const hasHook = (c, [ev, arg]) => ((c.hooks || {})[ev] || []).some((g) => (g.hooks || []).some((h) => h.command === hookOf(arg)));
+
+  function status() {
+    try { const c = read(); return { found: installed(), usage: hasLine(c), messages: EVENTS.every((e) => hasHook(c, e)) }; }
+    catch (e) { return { found: installed(), usage: false, messages: false, error: e.message }; }
+  }
+  function setUsage(on) {
+    const c = read();
+    if (on === hasLine(c)) return;
+    if (on) {
+      // a status line you already have keeps working: ours passes everything on to it
+      const own = c.statusLine && typeof c.statusLine.command === "string" ? c.statusLine : null;
+      script(LINE, `#!/bin/sh
+# Neo Keys: saves the usage numbers Claude Code passes to its status line. Switch it off in Neo Keys under Connections.
+input=$(cat)
+dir=${quoted(DIR)}
+if usage=$(printf '%s' "$input" | /usr/bin/plutil -extract rate_limits json -o - - 2>/dev/null); then
+  printf '%s' "$usage" > "$dir/usage.$$" && mv -f "$dir/usage.$$" "$dir/usage.json"
+fi
+${own ? `printf '%s' "$input" | /bin/sh -c ${quoted(own.command)}\n` : ""}exit 0
+`);
+      fs.writeFileSync(BEFORE, JSON.stringify(c.statusLine || null));
+      c.statusLine = { ...(own || { type: "command" }), command: quoted(LINE) };
+    } else {
+      let was = null; try { was = JSON.parse(fs.readFileSync(BEFORE, "utf8")); } catch {}
+      if (was) c.statusLine = was; else delete c.statusLine;
+    }
+    write(c);
+    if (!on) try { fs.unlinkSync(USAGE); } catch {}
+    log("claude usage: " + (on ? "on" : "off"));
+  }
+  function setMessages(on) {
+    const c = read();
+    if (on) script(HOOK, `#!/bin/sh
+# Neo Keys: tells the Infobar that Claude Code finished or needs you. Switch it off in Neo Keys under Connections.
+input=$(cat)
+msg=$(printf '%s' "$input" | /usr/bin/plutil -extract message raw -o - - 2>/dev/null | /usr/bin/tr '\\t\\n' '  ' | /usr/bin/head -c 90)
+( printf 'cc\\t%s\\t%s\\t%s' "$1" "$(basename "$PWD")" "$msg" | /usr/bin/nc -u -w0 127.0.0.1 ${PORT} >/dev/null 2>&1 & )
+exit 0
+`);
+    c.hooks = c.hooks || {};
+    let changed = false;
+    for (const e of EVENTS) {
+      if (hasHook(c, e) === on) continue;
+      changed = true;
+      const list = c.hooks[e[0]] || [];
+      if (on) c.hooks[e[0]] = [...list, { hooks: [{ type: "command", command: hookOf(e[1]) }] }];
+      else {
+        c.hooks[e[0]] = list.map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => h.command !== hookOf(e[1])) })).filter((g) => g.hooks.length);
+        if (!c.hooks[e[0]].length) delete c.hooks[e[0]];
+      }
+    }
+    if (!Object.keys(c.hooks).length) delete c.hooks;
+    if (changed) { write(c); log("claude messages: " + (on ? "on" : "off")); }
+  }
+  /// the newest numbers; a window that is over has none until Claude Code reports again
+  function usage() {
+    try {
+      const u = JSON.parse(fs.readFileSync(USAGE, "utf8")), at = fs.statSync(USAGE).mtimeMs;
+      const w = (x) => x && typeof x.used_percentage === "number" && !(x.resets_at * 1000 < Date.now()) ? { utilization: x.used_percentage, resets_at: x.resets_at ? new Date(x.resets_at * 1000).toISOString() : null } : null;
+      return { at, five_hour: w(u.five_hour), seven_day: w(u.seven_day) };
+    } catch { return null; }
+  }
+  return { PORT, USAGE, status, setUsage, setMessages, usage };
+};

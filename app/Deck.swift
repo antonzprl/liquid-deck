@@ -1,0 +1,201 @@
+// Pages, key presses and the few Stream Deck messages the engine uses. Main thread only.
+import AppKit
+
+/// colors of the two touch lights while they match the wallpaper, red green blue 0...1
+final class Lamps: ObservableObject {
+    @Published private(set) var now: [[Double]] = [[1, 1, 1], [1, 1, 1]]
+    func set(_ n: [[Double]]) { if n != now { now = n } }
+}
+
+final class Deck {
+    static let recLight: [UInt8] = [255, 59, 48]
+
+    let host: EngineHost, painter: Painter, store: Store
+    private(set) var page: Int                     // index into layout.pages
+    var onPage: (() -> Void)?
+    var onMirror: ((Int, Int, [String: Any]) -> Void)?    // page id, slot, contents or glass for the window
+    var onAlive: ((String, [String: Any]) -> Void)?    // voice level and album cover
+    var mirror = false { didSet { if mirror != oldValue { sendMirror() } } }
+    let lamps = Lamps(), connections: Connections
+    var onSetup: ((Int) -> Void)?                 // a key was pressed that needs to be set up first
+    private var drift: Timer?
+    private var states: [String: Int] = [:]
+    private struct Live { let ctx, action: String, settings: [String: Any], place: String }
+    private var live: [Int: Live] = [:]            // what the engine is showing right now
+    private var down: [Int: String] = [:]          // key -> context that got a normal press
+    private struct Press { var ctx: String, hold: DispatchWorkItem?, used = false }
+    private var pressed: [Int: Press] = [:], tapped: [Int: DispatchWorkItem] = [:]
+
+    var now: Page { store.layout.pages[min(page, store.layout.pages.count - 1)] }
+
+    init(host: EngineHost, painter: Painter, store: Store, connections: Connections, page: Int) {
+        self.connections = connections
+        self.host = host; self.painter = painter; self.store = store
+        self.page = store.layout.pages.indices.contains(page) ? page : 0
+        connections.send = { [weak self] in self?.tell($0, "", $1) }
+        connections.onChange = { [weak self] in self?.sync() }
+        painter.show(page: now.id); lights()
+        host.onReady = { [weak self] in guard let self else { return }; log("engine connected"); self.live = [:]; self.sendMirror(); self.connections.tellEngine(); self.sync() }
+        host.onStopped = { [weak self] in self?.down = [:]; self?.live = [:]; self?.states = [:]; self?.lights() }
+        host.onMessage = { [weak self] in self?.handle($0) }
+    }
+
+    // ---------- what the engine should show ----------
+    private func wanted(_ slot: Int) -> Live {
+        let p = now, ctx = "p\(p.id)-\(slot)"
+        var s: [String: Any] = ["theme": Walls.folder(p.wall)]
+        let g = store.layout.look(p, slot)
+        if g.grow != 1 || g.bounce != 0.5 { s["feel"] = ["grow": g.grow, "bounce": g.bounce] }
+        if slot == Painter.bar {
+            if p.bar != Bar() { s["bar"] = ["show": p.bar.show, "dictation": p.bar.dictation, "volume": p.bar.volume, "text": p.bar.text ?? ""] as [String: Any] }
+            return Live(ctx: ctx, action: "infobar", settings: s, place: p.wall)
+        }
+        guard let k = p.key(slot) else { return Live(ctx: ctx, action: "empty", settings: s, place: p.wall) }
+        let kind = Kind.of(k)
+        var look: [String: String] = [:]
+        look["icon"] = k.icon; look["color"] = k.color; look["tint"] = k.tint
+        if let l = k.label, !l.isEmpty { look["label"] = l }
+        if !look.isEmpty { s["look"] = look }
+        if kind.engine == "custom" { s["icon"] = kind.icon }
+        if needsSetup(k) {        // a plain key that says so; a press opens the window there
+            s["icon"] = kind.icon; s["look"] = look.merging(["label": "Set Up"]) { $1 }
+            return Live(ctx: ctx, action: "custom", settings: s, place: p.wall + "?")
+        }
+        if k.kind == "lamp" { s["shortcut"] = k.opts?["shortcut"]; s["status"] = k.opts?["status"] }
+        if k.kind == "dictate" { s["hotkey"] = k.opts?["hotkey"] }
+        if kind.tall { s["volStep"] = k.opts?["step"] == "fine" ? 3.125 : 6.25; if k.opts?["out"] == "mac" { s["volTarget"] = "mac" } }
+        return Live(ctx: ctx, action: kind.tall ? (slot < 4 ? "volup" : "voldown") : kind.engine, settings: s, place: p.wall)
+    }
+    /// buttons that can't do anything yet because something is not connected or chosen
+    func needsSetup(_ k: Key) -> Bool {
+        switch k.kind {
+        case "lamp": return (k.opts?["shortcut"] ?? "").isEmpty && k.press == nil
+        case "dictate": return (k.opts?["hotkey"] ?? "").isEmpty
+        case "u5", "u7": return !connections.usage
+        default: return false
+        }
+    }
+    private func send(_ name: String, _ l: Live, _ slot: Int) {
+        let bar = slot == Painter.bar
+        host.send(["event": name, "action": l.action, "context": l.ctx, "device": "neo", "payload": [
+            "coordinates": bar ? ["column": 1, "row": 0] : ["column": slot % 4, "row": slot / 4],
+            "settings": l.settings, "state": states[l.action] ?? 0, "controller": bar ? "Neo" : "Keypad", "isInMultiAction": false] as [String: Any]])
+    }
+    private func tell(_ event: String, _ ctx: String, _ payload: [String: Any] = [:]) { host.send(["event": event, "context": ctx, "payload": payload]) }
+    func focus(minutes: Int) { tell("neoFocus", "", ["min": minutes]) }
+    private func sendMirror() { if host.connected { tell("neoMirror", "", ["on": mirror]) } }
+
+    /// brings the engine and the Neo up to date with the layout: only what really changed
+    func sync() {
+        if page >= store.layout.pages.count { page = store.layout.pages.count - 1; onPage?() }
+        painter.show(page: now.id); lights()
+        guard host.connected else { return }
+        let want = (0...Painter.bar).map(wanted)
+        func same(_ a: Live, _ b: Live) -> Bool { a.ctx == b.ctx && a.action == b.action && a.place == b.place }
+        for (i, l) in live where !same(l, want[i]) { release(i); send("willDisappear", l, i); live[i] = nil }
+        for (i, w) in want.enumerated() {
+            if let l = live[i] { if !NSDictionary(dictionary: l.settings).isEqual(to: w.settings) { send("didReceiveSettings", w, i) } else { continue } }
+            else { send("willAppear", w, i) }
+            live[i] = w
+        }
+    }
+    func lights() {
+        let t = now.touch
+        if t.color != "match" { drift?.invalidate(); drift = nil }
+        else if drift == nil { let x = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.lights() }; RunLoop.main.add(x, forMode: .common); drift = x }
+        let power = pow(max(0, min(1, store.layout.lights ?? Layout.lights)), 1.8)       // even steps for the eye
+        func led(_ c: [UInt8]) -> [UInt8] { c.map { $0 == 0 ? 0 : UInt8(max(1, Double($0) * power)) } }
+        if t.color == "match" { lamps.set(Walls.lights(now.wall, at: t.still == true ? 0 : Date().timeIntervalSinceReferenceDate)) }
+        if t.rec && states["dictate"] == 1 { painter.lights(Deck.recLight, Deck.recLight) }
+        else if t.color == "match" { let c = lamps.now.map { led($0.map { UInt8(pow($0, 1.5) * 255) }) }; painter.lights(c[0], c[1]) }       // LEDs look paler than a screen
+        else { let c = led(LEDS[t.color] ?? [0, 0, 0]); painter.lights(c, c) }
+    }
+    func go(to p: Int) {
+        guard p != page, store.layout.pages.indices.contains(p) else { return }
+        releaseAll()
+        page = p
+        sync()                                // last known pictures at once, fresh ones follow
+        onPage?()
+    }
+    func go(id: String) {
+        let n = store.layout.pages.count
+        if id == "next" { go(to: (page + 1) % n) } else if id == "prev" { go(to: (page + n - 1) % n) }
+        else if let i = store.layout.pages.firstIndex(where: { String($0.id) == id }) { go(to: i) }
+    }
+
+    // ---------- presses ----------
+    func input(_ i: Int, _ on: Bool) {
+        if i >= 8 {
+            if on { run((i == 8 ? now.touch.left : now.touch.right) ?? Act(kind: "page", value: i == 8 ? "prev" : "next"), nil) }
+            return
+        }
+        guard host.connected else { return }
+        if !on { release(i); return }
+        guard let k = now.key(i), let l = live[i] else { return }
+        let kind = Kind.of(k)
+        if needsSetup(k) { if k.press == nil { onSetup?(i) }; tell("neoPress", l.ctx, ["down": true]); pressed[i] = Press(ctx: l.ctx, hold: nil, used: k.press == nil); return }
+        // buttons left as they are go straight to the engine
+        if kind.tall || (kind.engine != "custom" && k.press == nil && k.hold == nil && k.double == nil) { down[i] = l.ctx; send("keyDown", l, i); return }
+        var p = Press(ctx: l.ctx, hold: nil)
+        tell("neoPress", p.ctx, ["down": true])
+        if let t = tapped.removeValue(forKey: i), let d = k.double {        // second press in time
+            t.cancel(); p.used = true; pressed[i] = p; run(d, p.ctx); return
+        }
+        if let h = k.hold ?? (kind.hold != nil ? Act(kind: "default") : nil), h.kind != "none" {
+            let w = DispatchWorkItem { [weak self] in
+                guard let self, self.pressed[i] != nil else { return }
+                self.pressed[i]!.used = true
+                if h.kind == "default" { self.tell("neoDo", p.ctx, ["what": "hold"]) } else { self.run(h, p.ctx) }
+            }
+            p.hold = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: w)
+        }
+        pressed[i] = p
+    }
+    private func release(_ i: Int) {
+        if let c = down.removeValue(forKey: i), let l = live[i], l.ctx == c { send("keyUp", l, i) }
+        guard let p = pressed.removeValue(forKey: i) else { return }
+        p.hold?.cancel()
+        tell("neoPress", p.ctx, ["down": false])
+        guard !p.used, let k = now.key(i), live[i]?.ctx == p.ctx else { return }
+        let go = { [weak self] in
+            guard let self else { return }
+            if let a = k.press, a.kind != "default" { self.run(a, p.ctx) } else { self.tell("neoDo", p.ctx, ["what": "press"]) }
+        }
+        if let d = k.double, d.kind != "none" {       // wait a moment: it might become a double press
+            let w = DispatchWorkItem { [weak self] in self?.tapped[i] = nil; go() }
+            tapped[i] = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: w)
+        } else { go() }
+    }
+    /// nothing may stay "held" when the page changes or the Neo is unplugged (a held volume key repeats)
+    func releaseAll() {
+        for i in pressed.keys { pressed[i]!.used = true }
+        for i in Set(down.keys).union(pressed.keys) { release(i) }
+        tapped.values.forEach { $0.cancel() }; tapped = [:]
+    }
+    private func run(_ a: Act, _ ctx: String?) {
+        Actions.run(a, page: { [weak self] in self?.go(id: $0) },
+                    shortcut: { [weak self] in self?.tell("neoRun", ctx ?? "", ["name": $0]) },
+                    failed: { [weak self] in log("action \(a.kind): \($0)"); if let ctx { self?.tell("neoError", ctx) } })
+    }
+
+    private func handle(_ m: [String: Any]) {
+        guard let e = m["event"] as? String else { return }
+        if e == "logMessage" { return }       // the engine writes its own log file
+        if e == "neoVoice" || e == "neoAlbum" { onAlive?(e, m["payload"] as? [String: Any] ?? [:]); return }
+        if e == "neoState" { connections.heard(m["payload"] as? [String: Any] ?? [:]); return }
+        guard let c = m["context"] as? String, c.hasPrefix("p"), let dash = c.firstIndex(of: "-"),
+              let p = Int(c[c.index(after: c.startIndex)..<dash]), let slot = Int(c[c.index(after: dash)...]), (0...Painter.bar).contains(slot) else { return }
+        let pay = m["payload"] as? [String: Any] ?? [:]
+        switch e {
+        case "setImage": if let s = pay["image"] as? String, !s.isEmpty { painter.picture(page: p, slot: slot, uri: s) }
+        case "setFeedback": if let s = pay["face"] as? String, !s.isEmpty { painter.picture(page: p, slot: slot, uri: s) }
+        case "neoMirror": onMirror?(p, slot, pay)
+        case "setState":
+            guard let a = live[slot]?.action, live[slot]?.ctx == c else { return }
+            states[a] = pay["state"] as? Int ?? 0
+            if a == "dictate" { lights() }
+        case "showAlert": painter.alert(page: p, slot: slot)
+        default: log("engine sent \(e), which Neo Keys does not know")
+        }
+    }
+}

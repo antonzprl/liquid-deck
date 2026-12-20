@@ -1,0 +1,20 @@
+# Checks the first start of a new user on the simulated Neo: what is there, what asks to be set up, switching Claude on and off
+import json,os,re,sys
+t=open(sys.argv[1]).read(); bad=[]
+def need(ok,what):
+    if not ok: bad.append(what)
+need('glass room: ready' in t,'live glass did not start'); need('engine connected' in t,'engine did not connect')
+need('slots=vol,play,skip,focus,-,app,keys,folder' in t,'not the standard page')
+s=re.findall(r'^SNAP \S+/(\w+)\.png pictures=(.*?) lights.*packetErrors=(\d+)',t,re.M)
+need([x[0] for x in s]==['rest','press','setup','usage','ready','second'],'pictures missing: %s'%[x[0] for x in s])
+for n,p,e in s:
+    need(e=='0',n+': packet errors')
+    if n=='rest': need(len(p.split())>=9,n+': not every key was drawn')
+for n in ('window','connections','sun'): need(f'SHOT {n} 0' in t,'no picture of the window: '+n)
+c=re.findall(r'^CONNECTED (.*)',t,re.M)
+need([('usage=true' in x,'messages=true' in x) for x in c]==[(False,False),(True,True),(False,False)],'connections: %s'%c)
+need(all(x.endswith('error=') for x in c),'connection errors: %s'%c)
+need([x.split()[-1] for x in re.findall(r'^SUN .*',t,re.M)]==['day','night','day','night','day','dawn'],'sun: %s'%re.findall(r'^SUN .*',t,re.M))
+need(os.path.exists(sys.argv[2]+'/layout.json'),'layout not saved')
+m=re.search(r'TIMES.*',t); print('new user:','FAILED '+'; '.join(bad) if bad else 'ok,',m and m[0] or '')
+sys.exit(bool(bad))
