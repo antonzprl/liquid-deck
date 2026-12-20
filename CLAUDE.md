@@ -5,7 +5,8 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | File | What it does |
 | --- | --- |
 | `app/main.swift` | Start, menus, who owns the Neo, test commands |
-| `app/Link.swift`, `Painter.swift` | USB packets, pictures for the Neo, the simulated Neo |
+| `app/Board.swift` | The Stream Deck models: keys, USB numbers, sizes, what each one has |
+| `app/Link.swift`, `Painter.swift` | USB packets, pictures for the deck, the simulated deck |
 | `app/Deck.swift` | Pages and presses: tells the engine what is on the page |
 | `app/EngineHost.swift` | Starts the engine and passes messages between it and the app |
 | `app/Model.swift` | The layout, its file, undo, the list of buttons (`Kind.list`) |
@@ -34,7 +35,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 
 `./neo try NAME < commands.txt` runs commands on a simulated Neo. For example `down 5`, `up 5`, `snap NAME` (picture of the Neo), `window`, `shot NAME` (picture of the window), `wait 1`. All of them are in `listenForTestCommands` in `app/main.swift`.
 
-Keys are 0 to 7 (row by row), 8 and 9 are the touch points. Look at the pictures before saying something looks right.
+`NEO_BOARD=xl ./neo try NAME` simulates an XL, `board xl` and `board neo` change the model while it runs. Keys count row by row from 0; on the Neo 8 and 9 are the touch points. Look at the pictures before saying something looks right.
 
 ## Common changes
 
@@ -45,7 +46,12 @@ Keys are 0 to 7 (row by row), 8 and 9 are the touch points. Look at the pictures
 - **New Infobar:** `BarKind.all` and its preview in `Infobars.swift`, the face in `infobarExtra` (`look.js`), the choice in `drawBar` (`engine.js`).
 - **New connection:** `Connections.swift` for the switch, `neoConfig` and `neoState` for the messages between app and engine. Off by default, and say what it costs or changes.
 - **New built-in wallpaper:** `Scenery.looks` and `Walls.builtIn`.
+- **New model:** an entry in `Board.swift`. If it speaks another USB protocol or wants other pictures, also `packets`, `DeckDevice` and `Painter`. Add it to `tests/`.
 - **New Swift file:** put it in `app/`, it is included automatically.
+
+## Models
+
+One deck at a time. `Board.now` is the model in use, only `App.use` changes it. Every model has its own layout file, its own `GlassRoom` and its own cut of the wallpapers (`walls-xl/`, made on the first use; the Neo's are made by the build). Never write 8, 4 or 2 for keys, columns or rows: ask `Board.now`. The XL was built from Elgato's USB documentation and tested only on a simulated one so far.
 
 ## Learned the hard way
 

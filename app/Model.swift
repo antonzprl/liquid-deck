@@ -19,13 +19,15 @@ struct Touch: Codable, Equatable { var left: Act?, right: Act?, color = "red", r
 }
 struct Page: Codable, Equatable, Identifiable {
     var id: Int, name: String, wall: String
-    var slots: [Key?] = Array(repeating: nil, count: 8)       // row * 4 + column; the volume sits in the upper row and covers the key below
+    var slots: [Key?] = Array(repeating: nil, count: Board.now.keys)       // row by row; the volume sits in the upper key of a pair and covers the one below
     var bar = Bar(), touch = Touch()
     var glass: GlassLook?                                     // nil = like everything else
     var app: String?, appName: String?                        // opens by itself with this app (bundle id)
 
-    func top(_ i: Int) -> Int { i >= 4 && slots[i - 4].map { Kind.of($0).tall } == true ? i - 4 : i }
-    func key(_ i: Int) -> Key? { slots[top(i)] }
+    /// the button that starts at this key; nil too for keys only the previous model had, the window may still ask for them once
+    func own(_ i: Int) -> Key? { slots.indices.contains(i) ? slots[i] : nil }
+    func top(_ i: Int) -> Int { let n = Board.now.cols; return i >= n && i < slots.count && slots[i - n].map { Kind.of($0).tall } == true ? i - n : i }
+    func key(_ i: Int) -> Key? { slots.indices.contains(i) ? slots[top(i)] : nil }
 }
 struct Layout: Codable, Equatable {
     var pages: [Page]
@@ -35,22 +37,37 @@ struct Layout: Codable, Equatable {
     var place: [Double]?                                      // latitude and longitude for the sun; nil = the place of your time zone
     static let lights = 0.7
     /// works on every Mac without setting anything up
-    static let standard: Layout = {
+    static var standard: Layout {
         func app(_ n: String, _ path: String, _ icon: String) -> Key { Key(kind: "app", icon: icon, press: Act(kind: "app", value: path, name: n)) }
         let vol = Key(kind: "vol"), light = Touch(color: "match")
         let shot = Key(kind: "keys", icon: "camera.viewfinder", press: Act(kind: "hotkey", name: "⇧⌘5", code: 23, mods: NSEvent.ModifierFlags([.shift, .command]).rawValue))
+        if Board.now !== Board.neo {
+            func page(_ id: Int, _ name: String, _ wall: String, _ keys: [Key?]) -> Page {
+                var p = Page(id: id, name: name, wall: wall)
+                for (i, k) in keys.enumerated() where i < p.slots.count - 1 { p.slots[i] = k }
+                p.slots[p.slots.count - 1] = Kind.all["folder"]!.make()        // no touch points: this is the way to the other page
+                return p
+            }
+            let safari = app("Safari", "/Applications/Safari.app", "safari"), calendar = app("Calendar", "/System/Applications/Calendar.app", "calendar")
+            let mail = app("Mail", "/System/Applications/Mail.app", "envelope.fill"), notes = app("Notes", "/System/Applications/Notes.app", "note.text")
+            return Layout(pages: [
+                page(0, "Home", "sun-std", [vol, Kind.all["play"]!.make(), Kind.all["skip"]!.make(), Key(kind: "spotify"), Key(kind: "focus"), safari, mail, calendar,
+                                           nil, notes, app("Reminders", "/System/Applications/Reminders.app", "checklist"), app("Messages", "/System/Applications/Messages.app", "message.fill"), shot]),
+                page(1, "Work", "std-violet", [vol, safari, mail, calendar, notes])])
+        }
         return Layout(pages: [
             Page(id: 0, name: "Home", wall: "sun-std", slots: [vol, Kind.all["play"]!.make(), Kind.all["skip"]!.make(), Key(kind: "focus"), nil, app("Safari", "/Applications/Safari.app", "safari"), shot, Kind.all["folder"]!.make()], touch: light),
             Page(id: 1, name: "Work", wall: "std-violet", slots: [vol, app("Calendar", "/System/Applications/Calendar.app", "calendar"), app("Notes", "/System/Applications/Notes.app", "note.text"), app("Reminders", "/System/Applications/Reminders.app", "checklist"), nil, nil, nil, Kind.all["folder"]!.make()], touch: light)])
-    }()
+    }
     /// never trust a file: the right number of slots, no unknown buttons, nothing under the volume
     func checked() -> Layout? {
         var l = self, seen = Set<Int>(), seen2 = Set([Walls.standardSun.id])
         l.pages = l.pages.filter { seen.insert($0.id).inserted }
         for i in l.pages.indices {
-            var s = l.pages[i].slots.prefix(8).map { $0.flatMap { Kind.all[$0.kind] == nil ? nil : $0 } }
-            while s.count < 8 { s.append(nil) }
-            for c in 0..<4 { if s[c + 4].map({ Kind.of($0).tall }) == true { s[c + 4] = nil }; if s[c].map({ Kind.of($0).tall }) == true { s[c + 4] = nil } }
+            let b = Board.now
+            var s = l.pages[i].slots.prefix(b.keys).map { $0.flatMap { Kind.all[$0.kind] == nil ? nil : $0 } }
+            while s.count < b.keys { s.append(nil) }
+            for k in 0..<b.keys where s[k].map({ Kind.of($0).tall }) == true { if b.pair(k) == k { s[k + b.cols] = nil } else { s[k] = nil } }
             l.pages[i].slots = s
         }
         l.suns = l.suns.map { s in s.filter { seen2.insert($0.id).inserted && $0.id.hasPrefix("sun-") } }
@@ -97,11 +114,25 @@ final class Store: ObservableObject {
     @Published private(set) var layout: Layout
     @Published private(set) var past: [Layout] = []
     var onChange: (() -> Void)?
-    private let path: String
+    private var path: String
     private var lastEdit = ("", Date.distantPast), saving: DispatchWorkItem?
 
     init(path: String) {
         self.path = path
+        layout = Store.read(path) ?? .standard
+        Walls.suns = layout.suns ?? []; Walls.place = layout.place
+    }
+    /// the layout of another model; its first one keeps your glass and your sun sets
+    func open(_ new: String) {
+        save()
+        let old = layout
+        path = new; past = []; lastEdit = ("", .distantPast); state = .saved; last = nil
+        var l = Store.read(new) ?? .standard
+        if !FileManager.default.fileExists(atPath: new) { l.glass = old.glass; l.suns = old.suns; l.place = old.place; l.lights = old.lights }
+        layout = l
+        Walls.suns = layout.suns ?? []; Walls.place = layout.place
+    }
+    private static func read(_ path: String) -> Layout? {
         let d = FileManager.default.contents(atPath: path)
         let l = d.flatMap { try? JSONDecoder().decode(Layout.self, from: $0) }?.checked()
         let spare = path + ".backup"
@@ -109,10 +140,9 @@ final class Store: ObservableObject {
         let old = l == nil ? FileManager.default.contents(atPath: spare).flatMap { try? JSONDecoder().decode(Layout.self, from: $0) }?.checked() : nil
         if d != nil && l == nil {       // keep an unreadable file for a look, never overwrite it
             try? FileManager.default.moveItem(atPath: path, toPath: path + ".broken-\(Int(Date().timeIntervalSince1970))")
-            log("layout.json was unreadable, kept a copy and went back to \(old == nil ? "the standard layout" : "the backup")")
+            log("\((path as NSString).lastPathComponent) was unreadable, kept a copy and went back to \(old == nil ? "the standard layout" : "the backup")")
         }
-        layout = l ?? old ?? .standard
-        Walls.suns = layout.suns ?? []; Walls.place = layout.place
+        return l ?? old
     }
     /// same key shortly after another = one undo step (typing a name, dragging a slider)
     func edit(_ key: String = "", _ change: (inout Layout) -> Void) {

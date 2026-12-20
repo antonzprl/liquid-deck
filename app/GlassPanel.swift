@@ -73,7 +73,7 @@ struct GlassPanel: View {
     @ObservedObject var s: Studio
     let slot: Int?                      // nil: page or everything
     @AppStorage("moreGlass") private var more = false
-    var own: Bool { slot.map { s.page.slots[$0]?.glass != nil } ?? (s.page.glass != nil) }
+    var own: Bool { slot.map { s.page.own($0)?.glass != nil } ?? (s.page.glass != nil) }
     var look: GlassLook { s.store.layout.look(s.page, slot) }
 
     func set(_ k: String, _ f: (inout GlassLook) -> Void) {

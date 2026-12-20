@@ -101,7 +101,7 @@ struct ConnectionsPanel: View {
             if !c.error.isEmpty { state(c.error, "#ff453a") }
         }
         card("Permissions", "hand.raised.fill") {
-            permission("Input Monitoring", "Reads the Neo’s keys", IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted, "ListenEvent")
+            permission("Input Monitoring", "Reads the Stream Deck’s keys", IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted, "ListenEvent")
             permission("Accessibility", "Media keys, hotkeys, dictation", s.trusted, "Accessibility")
             text("macOS asks for the microphone only if you use the Dictate button.")
         }

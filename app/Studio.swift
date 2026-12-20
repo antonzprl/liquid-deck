@@ -13,8 +13,9 @@ final class Faces: ObservableObject {
     /// buttons that changed places keep their picture until the engine sends the new one
     func follow(_ a: Page, _ b: Page) {
         let old = now, from = a.items(), to = b.items()
-        for i in 0..<8 { now["\(b.id)-\(i)"] = nil }
-        for t in to { if let f = from.first(where: { $0.id == t.id }) { for r in [0, 4] where r == 0 || Kind.of(t.key).tall { now["\(b.id)-\(t.slot + r)"] = old["\(a.id)-\(f.slot + r)"] } } }
+        let n = Board.now
+        for i in 0..<n.keys { now["\(b.id)-\(i)"] = nil }
+        for t in to { if let f = from.first(where: { $0.id == t.id }) { for r in [0, n.cols] where r == 0 || Kind.of(t.key).tall { now["\(b.id)-\(t.slot + r)"] = old["\(a.id)-\(f.slot + r)"] } } }
     }
 }
 struct Item: Identifiable { let id: String, slot: Int, key: Key }
@@ -61,7 +62,7 @@ final class Studio: ObservableObject {
     @Published var trusted = AXIsProcessTrusted()
     @Published var brightness: Double
     @Published var landed: (slot: Int, at: CGPoint)?     // button that was just let go: it springs from there into its slot
-    var neo = CGRect.zero                                // the Neo inside the window
+    var neo = CGRect.zero                                // the deck inside the window
     var setBrightness: (Int) -> Void = { _ in }
     private var bag: [Any] = []
 
@@ -77,11 +78,13 @@ final class Studio: ObservableObject {
         pageIndex = deck.page; drag = nil; hot = nil
         if pick != .bar && pick != .touch && pick != .connections { pick = .page }
     }
+    /// another model was plugged in, with its own pages
+    func boardChanged() { pageIndex = deck.page; drag = nil; hot = nil; barDrag = nil; landed = nil; shelf = 0; if pick != .connections { pick = .page }; photos = Walls.myPhotos() }
     func edit(_ k: String = "", _ f: (inout Page) -> Void) {
         let i = min(pageIndex, store.layout.pages.count - 1)
         store.edit(k.isEmpty ? "" : "\(page.id)-\(k)") { f(&$0.pages[i]) }
     }
-    func editKey(_ slot: Int, _ k: String = "", _ f: (inout Key) -> Void) { edit(k.isEmpty ? "" : "\(slot)-\(k)") { p in if var b = p.slots[slot] { f(&b); p.slots[slot] = b } } }
+    func editKey(_ slot: Int, _ k: String = "", _ f: (inout Key) -> Void) { edit(k.isEmpty ? "" : "\(slot)-\(k)") { p in if var b = p.own(slot) { f(&b); p.slots[slot] = b } } }
     func undo() {
         store.undo()
         if case .key(let i) = pick, page.slots[i] == nil { pick = .page }
@@ -98,24 +101,24 @@ final class Studio: ObservableObject {
 
     // ---------- Infobar ----------
     static let barRect = CGRect(x: 140, y: 286, width: 248, height: 58)
-    var overBar: Bool { barDrag.map { d in let k = neo.width / 528, r = Studio.barRect; return CGRect(x: neo.minX + r.minX * k, y: neo.minY + r.minY * k, width: r.width * k, height: r.height * k).insetBy(dx: -24, dy: -24).contains(d.at) } ?? false }
+    var overBar: Bool { barDrag.map { d in let k = neo.width / Board.now.face.width, r = Studio.barRect; return CGRect(x: neo.minX + r.minX * k, y: neo.minY + r.minY * k, width: r.width * k, height: r.height * k).insetBy(dx: -24, dy: -24).contains(d.at) } ?? false }
     func setBar(_ id: String) { edit { $0.bar.show = id }; pick = .bar }
     func dropBar() { if let d = barDrag, overBar { setBar(d.kind) }; barDrag = nil }
 
     // ---------- placing buttons ----------
-    static func rect(_ i: Int) -> CGRect { CGRect(x: 24 + 3 + 126 * (i % 4), y: 24 + 9 + 126 * (i / 4), width: 96, height: 96) }
+    static func rect(_ i: Int) -> CGRect { Board.now.place(i).offsetBy(dx: 24, dy: 24) }
     /// key under a point of the window; the gaps belong to the nearest key
     func slot(at p: CGPoint) -> Int? {
         guard neo.width > 0, neo.contains(p) else { return nil }
-        let k = neo.width / 528, x = (p.x - neo.minX) / k, y = (p.y - neo.minY) / k
-        return (0..<8).first { Studio.rect($0).insetBy(dx: -15, dy: -15).contains(CGPoint(x: x, y: y)) }
+        let k = neo.width / Board.now.face.width, x = (p.x - neo.minX) / k, y = (p.y - neo.minY) / k
+        return (0..<Board.now.keys).first { Studio.rect($0).insetBy(dx: -15, dy: -15).contains(CGPoint(x: x, y: y)) }
     }
     func covers(_ i: Int) -> Bool {
         guard let h = hot, let d = drag else { return false }
-        return i == h || (tall(d.key) && i % 4 == h % 4)
+        return i == h || (tall(d.key) && Board.now.pair(i) != nil && Board.now.pair(i) == Board.now.pair(h))
     }
-    /// the volume lies in this column (and is not being dragged away): both keys look like one
-    func whole(_ c: Int) -> Bool { tall(page.slots[c]) && drag?.from != c && !(drag != nil && hot.map { $0 % 4 == c } == true) }
+    /// the volume lies in this pair of keys (and is not being dragged away): both keys look like one
+    func whole(_ i: Int) -> Bool { guard let c = Board.now.pair(i) else { return false }; return tall(page.slots[c]) && drag?.from != c && !(drag != nil && hot.map { Board.now.pair($0) == c } == true) }
     private func tall(_ k: Key?) -> Bool { k.map { Kind.of($0).tall } ?? false }
     func drop() {
         guard let d = drag else { return }
@@ -128,19 +131,22 @@ final class Studio: ObservableObject {
         DispatchQueue.main.async { withAnimation(.pop) { self.landed = nil } }
     }
     func place(_ k: Key, from: Int?, to: Int, at point: CGPoint? = nil) {
-        let col = to % 4, before = page
+        // the volume needs two keys: it goes to the pair around this one
+        let b = Board.now, before = page, big = tall(k) || (from != nil && tall(page.slots[page.top(to)]))
+        guard !big || (b.pair(to) != nil && from.map { b.pair($0) != nil } != false) else { NSSound.beep(); if let from, let point { landed = (from, point) }; return }
+        let col = b.pair(to) ?? to
         var at = to
         edit { p in
             let target = p.top(to)
             if let f = from {
-                if self.tall(k) || self.tall(p.slots[target]) {         // the volume takes the whole column along
-                    let a = f % 4
+                if self.tall(k) || self.tall(p.slots[target]) {         // the volume takes both keys along
+                    let a = b.pair(f)!
                     guard a != col else { return }
-                    for r in [0, 4] { p.slots.swapAt(a + r, col + r) }
-                    at = self.tall(k) ? col : f / 4 * 4 + col
+                    for r in [0, b.cols] { p.slots.swapAt(a + r, col + r) }
+                    at = self.tall(k) ? col : f - a + col
                 } else { p.slots.swapAt(f, to) }
             } else if self.tall(k) {
-                p.slots[col] = k; p.slots[col + 4] = nil; at = col
+                p.slots[col] = k; p.slots[col + b.cols] = nil; at = col
             } else {
                 if self.tall(p.slots[target]) { p.slots[target] = nil }
                 p.slots[to] = k
@@ -155,7 +161,7 @@ final class Studio: ObservableObject {
     func add(_ k: Kind) {
         let p = page
         if !k.many, let i = p.slots.firstIndex(where: { $0?.kind == k.id }) { pick = .key(i); return }
-        let free = k.tall ? (0..<4).first { p.slots[$0] == nil && p.slots[$0 + 4] == nil } : (0..<8).first { p.key($0) == nil }
+        let free = k.tall ? Board.now.pairs.first { p.slots[$0] == nil && p.slots[$0 + Board.now.cols] == nil } : (0..<Board.now.keys).first { p.key($0) == nil }
         if let free { place(k.make(), from: nil, to: free) } else { NSSound.beep() }
     }
     func startDrag(_ k: Kind, at: CGPoint) {
@@ -174,7 +180,9 @@ final class Studio: ObservableObject {
     func show(_ i: Int) { deck.go(to: i); pick = .page }
     func addPage() {
         let id = (store.layout.pages.map(\.id).max() ?? 0) + 1, walls = ["std-dusk", "std-graphite", "std-violet", "std-dawn", "std-night"]
-        store.edit { $0.pages.append(Page(id: id, name: "Page \($0.pages.count + 1)", wall: walls[$0.pages.count % walls.count])) }
+        var p = Page(id: id, name: "Page \(store.layout.pages.count + 1)", wall: walls[store.layout.pages.count % walls.count])
+        if !Board.now.touch { p.slots[p.slots.count - 1] = Kind.all["folder"]!.make() }         // without touch points there would be no way back
+        store.edit { $0.pages.append(p) }
         show(store.layout.pages.count - 1)
     }
     func copyPage() {
@@ -231,6 +239,7 @@ final class Studio: ObservableObject {
     func forget(photo w: String) {          // to the Trash, so it can come back
         guard !store.layout.pages.contains(where: { $0.wall == w }), !(store.layout.suns ?? []).contains(where: { s in SunSet.phases.contains { s[$0.0] == w } }) else { NSSound.beep(); return }
         try? FileManager.default.trashItem(at: URL(fileURLWithPath: Walls.photos + "/" + w), resultingItemURL: nil)
+        for b in Board.all { try? FileManager.default.trashItem(at: URL(fileURLWithPath: "\(BASE)/walls-\(b.id)/\(w)"), resultingItemURL: nil) }
         photos = Walls.myPhotos()
     }
     static func chooseApp(_ done: @escaping (String, String) -> Void) {

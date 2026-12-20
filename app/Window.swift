@@ -1,4 +1,4 @@
-// The window: library, Neo, settings.
+// The window: library, deck, settings.
 import SwiftUI
 
 extension Color {
@@ -80,16 +80,16 @@ struct RootView: View {
                 TopBar().frame(height: 52)
                 HStack(spacing: 10) {
                     Library(s: s).frame(width: 238).panel().zIndex(-1)
-                    VStack(spacing: 22) { Spacer(minLength: 0); NeoView(s: s).zIndex(1); Pages(s: s); Spacer(minLength: 0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    VStack(spacing: 22) { Spacer(minLength: 0); NeoView(s: s).id(Board.now.id).zIndex(1); Pages(s: s); Spacer(minLength: 0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle()).onTapGesture { s.pick = .page }
                     Inspector(s: s).frame(width: 290).panel().zIndex(-1)
                 }.padding([.horizontal, .bottom], 10)
             }
-            if let d = s.drag, d.from == nil {       // from the library; buttons on the Neo move themselves
-                Ghost(drag: d, k: max(0.6, s.neo.width / 528)).position(d.at).allowsHitTesting(false)
+            if let d = s.drag, d.from == nil {       // from the library; buttons on the deck move themselves
+                Ghost(drag: d, k: max(0.6, s.neo.width / Board.now.face.width)).position(d.at).allowsHitTesting(false)
             }
         }
-        .overlay { if let d = s.barDrag { BarSample(kind: .of(d.kind), wall: s.page.wall, width: max(150, s.neo.width / 528 * 248) * 0.8, text: s.page.bar.text ?? "").lifted(true).position(d.at).allowsHitTesting(false) } }
+        .overlay { if let d = s.barDrag { BarSample(kind: .of(d.kind), wall: s.page.wall, width: max(150, s.neo.width / Board.now.face.width * 248) * 0.8, text: s.page.bar.text ?? "").lifted(true).position(d.at).allowsHitTesting(false) } }
         .coordinateSpace(.named("win"))
         .ignoresSafeArea()
         .frame(minWidth: 1020, minHeight: 640)
@@ -153,7 +153,7 @@ struct Library: View {
                 TextField(s.shelf == 0 ? "Search Buttons" : "Search Infobars", text: $s.query).textFieldStyle(.plain)
                 if !s.query.isEmpty { Button { s.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.5)) }.buttonStyle(.plain).accessibilityLabel("Clear search") }
             }.padding(.horizontal, 12).frame(height: 32).background(.black.opacity(0.22), in: .capsule).padding([.horizontal, .top], 14).padding(.bottom, 4)
-            Picker("", selection: $s.shelf) { Text("Buttons").tag(0); Text("Infobar").tag(1) }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 14).padding(.vertical, 6)
+            if Board.now.infobar { Picker("", selection: $s.shelf) { Text("Buttons").tag(0); Text("Infobar").tag(1) }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 14).padding(.vertical, 6) }
             ScrollView {
                 if s.shelf == 1 {
                     let bars = BarKind.all.filter { q.isEmpty || "\($0.name) \($0.detail)".lowercased().contains(q) }
@@ -194,28 +194,29 @@ struct LibraryItem: View {
     }
 }
 
-// ---------- the Neo ----------
+// ---------- the deck ----------
 struct NeoView: View {
     @ObservedObject var s: Studio
     var body: some View {
+        let b = Board.now, f = b.face
         GeometryReader { g in
-            let k = min(g.size.width / 528, g.size.height / 368, 1.6)
+            let k = min(g.size.width / f.width, g.size.height / f.height, 1.6)
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 38 * k, style: .continuous).fill(LinearGradient(colors: [Color(hex: "#494b52"), Color(hex: "#27282c"), Color(hex: "#222327")], startPoint: .top, endPoint: .bottom))
                     .overlay(RoundedRectangle(cornerRadius: 38 * k, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.4), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
                     .shadow(color: .black.opacity(0.5), radius: 26 * k, y: 18 * k)
-                ForEach(0..<8, id: \.self) { i in
-                    let r = Studio.rect(i), one = s.whole(i % 4)         // the volume sits in one tall key
-                    if !one || i < 4 { Well(s: s, i: i, tall: one, k: k).offset(x: r.minX * k, y: r.minY * k) }
+                ForEach(0..<b.keys, id: \.self) { i in
+                    let r = Studio.rect(i), one = s.whole(i)         // the volume sits in one tall key
+                    if !one || b.pair(i) == i { Well(s: s, i: i, tall: one, k: k).offset(x: r.minX * k, y: r.minY * k) }
                 }
-                BarView(s: s, faces: s.faces, k: k).frame(width: 248 * k, height: 58 * k).offset(x: 140 * k, y: 286 * k)
-                ForEach([27.0, 405.0], id: \.self) { x in TouchView(s: s, lamps: s.deck.lamps, side: x < 100 ? 0 : 1, k: k).offset(x: x * k, y: 296 * k) }
+                if b.infobar { BarView(s: s, faces: s.faces, k: k).frame(width: 248 * k, height: 58 * k).offset(x: 140 * k, y: 286 * k) }
+                if b.touch { ForEach([27.0, 405.0], id: \.self) { x in TouchView(s: s, lamps: s.deck.lamps, side: x < 100 ? 0 : 1, k: k).offset(x: x * k, y: 296 * k) } }
                 ForEach(s.page.items()) { it in KeyItem(s: s, faces: s.faces, it: it, k: k).zIndex(s.drag?.from == it.slot ? 4 : s.landed?.slot == it.slot ? 3 : s.alive.owner == "\(s.page.id)-\(it.slot)" ? 1 : 2) }
             }
-            .frame(width: 528 * k, height: 368 * k)
+            .frame(width: f.width * k, height: f.height * k)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("win")) } action: { s.neo = $0 }
             .frame(width: g.size.width, height: g.size.height)
-        }.aspectRatio(528 / 368, contentMode: .fit).frame(maxWidth: 845)
+        }.aspectRatio(f.width / f.height, contentMode: .fit).frame(maxWidth: f.width * 1.6)
     }
 }
 /// the place for a button: wallpaper, and a plus while it is free
@@ -237,7 +238,7 @@ struct Well: View {
         .accessibilityElement(children: .ignore).accessibilityLabel("Empty key \(i + 1)").accessibilityHidden(!free)
     }
 }
-/// a button on the Neo. While you drag it, it is this very piece of glass that moves
+/// a button on the deck. While you drag it, it is this very piece of glass that moves
 struct KeyItem: View {
     @ObservedObject var s: Studio
     @ObservedObject var faces: Faces
@@ -247,7 +248,7 @@ struct KeyItem: View {
         let r = Studio.rect(it.slot), tall = Kind.of(it.key).tall, dragged = s.drag?.from == it.slot
         let home = CGPoint(x: r.midX * k, y: (tall ? r.minY + 111 : r.midY) * k)
         let at = dragged ? s.drag!.at : s.landed?.slot == it.slot ? s.landed!.at : nil
-        let face = faces.now["\(s.page.id)-\(it.slot)"], low = faces.now["\(s.page.id)-\(it.slot + 4)"]
+        let face = faces.now["\(s.page.id)-\(it.slot)"], low = faces.now["\(s.page.id)-\(it.slot + Board.now.cols)"]
         Group {
             if GlassLayer.works, (tall ? low : face)?.glass != nil { SceneView(input: s.store.layout.scene(s.page, it.slot, faces, s.alive), unit: k).frame(width: 96 * k, height: (tall ? 222 : 96) * k) }
             else if tall { Tall(key: it.key, k: k) }
@@ -275,10 +276,11 @@ struct Slice: View {
     let wall: String, i: Int
     var tall = false
     var body: some View {
-        if tall, let c = Walls.tall(wall, i % 4) { Image(decorative: c, scale: 2).resizable().interpolation(.high) }
+        if tall, let c = Walls.tall(wall, i) { Image(decorative: c, scale: 2).resizable().interpolation(.high) }
         else if let w = Walls.preview(wall) {
+            let b = Board.now
             GeometryReader { g in
-                Image(nsImage: w).resizable().interpolation(.high).frame(width: g.size.width * 4, height: g.size.height * 2).offset(x: -g.size.width * CGFloat(i % 4), y: -g.size.height * CGFloat(i / 4))
+                Image(nsImage: w).resizable().interpolation(.high).frame(width: g.size.width * CGFloat(b.cols), height: g.size.height * CGFloat(b.rows)).offset(x: -g.size.width * CGFloat(b.col(i)), y: -g.size.height * CGFloat(b.row(i)))
             }.clipped()
         } else { Color(hex: "#1b1c20") }
     }
@@ -290,11 +292,11 @@ struct BarView: View {
     @State private var over = false
     var body: some View {
         ZStack {
-            if GlassLayer.works, let w = GlassRoom.backdrop(Walls.slices(s.page.wall), 8) {
+            if GlassLayer.works, let w = GlassRoom.backdrop(Walls.slices(s.page.wall), Board.now.bar) {
                 Image(decorative: w, scale: 2).resizable().interpolation(.high)
-                SceneView(input: s.store.layout.scene(s.page, 8, faces, s.alive), unit: k)
+                SceneView(input: s.store.layout.scene(s.page, Board.now.bar, faces, s.alive), unit: k)
             }
-            else if let im = faces.now["\(s.page.id)-8"]?.image { Image(decorative: im, scale: 2).resizable().interpolation(.high) }
+            else if let im = faces.now["\(s.page.id)-\(Board.now.bar)"]?.image { Image(decorative: im, scale: 2).resizable().interpolation(.high) }
             else { Color(hex: "#1b1c20"); Text("Infobar").font(.system(size: 14 * k, weight: .medium)).foregroundStyle(.white.opacity(0.5)) }
         }
         .clipShape(.rect(cornerRadius: 11 * k, style: .continuous))
@@ -352,17 +354,20 @@ struct Pages: View {
 struct Thumb: View {
     let page: Page
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<4, id: \.self) { c in VStack(spacing: 3) {
-                if page.slots[c].map({ Kind.of($0).tall }) == true {
-                    ZStack(alignment: .bottom) { Slice(wall: page.wall, i: c, tall: true); VStack(spacing: 0) { Color.white.opacity(0.3); Color.white.opacity(0.9) }.frame(width: 9, height: 32).clipShape(.capsule).padding(.bottom, 4) }
-                        .frame(width: 18.5, height: 40).clipShape(.rect(cornerRadius: 3))
-                } else { ForEach([c, c + 4], id: \.self) { i in
-                    ZStack {
-                        Slice(wall: page.wall, i: i)
-                        if let k = page.slots[i] { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(k.tint.map(Color.init(hex:)) ?? .white.opacity(0.3)).frame(width: 15, height: 15); Glyph(name: k.icon ?? Kind.of(k).icon, size: 7) }
-                    }.frame(width: 18.5, height: 18.5).clipShape(.rect(cornerRadius: 3))
-                } }
+        let b = Board.now, gap: CGFloat = b.cols > 4 ? 1.5 : 3, z = (83 - gap * CGFloat(b.cols - 1)) / CGFloat(b.cols), q = z / 18.5
+        HStack(spacing: gap) {
+            ForEach(0..<b.cols, id: \.self) { c in VStack(spacing: gap) {
+                ForEach(Array(stride(from: c, to: b.keys, by: b.cols)), id: \.self) { i in
+                    if page.own(i).map({ Kind.of($0).tall }) == true {
+                        ZStack(alignment: .bottom) { Slice(wall: page.wall, i: i, tall: true); VStack(spacing: 0) { Color.white.opacity(0.3); Color.white.opacity(0.9) }.frame(width: 9 * q, height: 32 * q).clipShape(.capsule).padding(.bottom, 4 * q) }
+                            .frame(width: z, height: 2 * z + gap).clipShape(.rect(cornerRadius: 3 * q))
+                    } else if page.top(i) == i {
+                        ZStack {
+                            Slice(wall: page.wall, i: i)
+                            if let k = page.own(i) { RoundedRectangle(cornerRadius: 4 * q, style: .continuous).fill(k.tint.map(Color.init(hex:)) ?? .white.opacity(0.3)).frame(width: 15 * q, height: 15 * q); Glyph(name: k.icon ?? Kind.of(k).icon, size: 7 * q) }
+                        }.frame(width: z, height: z).clipShape(.rect(cornerRadius: 3 * q))
+                    }
+                }
             } }
         }.frame(width: 94, height: 54).background(Color(hex: "#1b1c20"), in: .rect(cornerRadius: 12, style: .continuous))
     }

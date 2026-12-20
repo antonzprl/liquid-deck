@@ -1,7 +1,9 @@
 // Draws the built-in wallpapers, so the project contains no pictures by others. Run by ./neo build: LiquidDeck --walls <folder>
+// Models other than the Neo get theirs drawn on the first use (Walls.cut): raise `version` when the pictures change.
 import AppKit
 
 enum Scenery {
+    static let version = 1
     private struct Look { let sky: [String], hills: [(String, String)], sun: (x: Double, y: Double, r: Double, color: String)?, stars: Bool, seed: Double }
     private static let looks: [String: Look] = [
         "std-violet": Look(sky: ["#1b0f3f", "#4a2390", "#8c3fc0"], hills: [("#b45ad6", "#5b2aa6"), ("#8a3fd0", "#3d1c86"), ("#5f35c9", "#271163"), ("#3a27a0", "#150a3d")], sun: nil, stars: false, seed: 1.3),
@@ -12,16 +14,18 @@ enum Scenery {
         "std-night": Look(sky: ["#050a1f", "#0f1f4a", "#24407a"], hills: [("#2b4a80", "#172c58"), ("#1d3666", "#0f2046"), ("#132750", "#091635"), ("#0c1a3a", "#040a1c")], sun: (0.72, 0.2, 40, "#dfe9ff"), stars: true, seed: 2.2)]
 
     static func make(into dir: String) {
-        for (n, l) in looks { guard Walls.make(draw(l), dir + "/" + n) else { print("could not draw \(n)"); exit(1) } }
+        for (n, l) in looks { guard Walls.make(draw(l, .neo), dir + "/" + n, .neo) else { print("could not draw \(n)"); exit(1) } }
     }
+    static func picture(_ n: String, _ b: Board) -> CGImage? { looks[n].map { draw($0, b) } }
     private static func color(_ h: String, _ a: Double = 1) -> CGColor {
         let v = UInt32(h.dropFirst(), radix: 16)!
         return CGColor(srgbRed: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255, alpha: a)
     }
     private static func gradient(_ c: [CGColor]) -> CGGradient { CGGradient(colorsSpace: Glass.srgb, colors: c as CFArray, locations: nil)! }
-    private static func draw(_ l: Look) -> CGImage {
-        let W = Double(Walls.W), H = Double(Walls.H), g = Glass.context(Walls.W, Walls.H)
-        g.translateBy(x: 0, y: H); g.scaleBy(x: 1, y: -1)
+    private static func draw(_ l: Look, _ b: Board) -> CGImage {
+        // drawn as wide as for the Neo and enlarged, so hills and stars keep their proportions
+        let (w, h) = Walls.size(b), f = Double(w) / 1452, W = 1452.0, H = Double(h) / f, g = Glass.context(w, h)
+        g.translateBy(x: 0, y: Double(h)); g.scaleBy(x: f, y: -f)
         g.drawLinearGradient(gradient(l.sky.map { color($0) }), start: .zero, end: CGPoint(x: W * 0.08, y: H * 0.72), options: [.drawsAfterEndLocation])
         if l.stars {
             var n: UInt64 = 7
@@ -37,7 +41,7 @@ enum Scenery {
             let base = H * (0.42 + 0.155 * Double(i)), amp = 78 - 9 * Double(i), p = CGMutablePath()
             func y(_ x: Double) -> Double { let t = x / W * 2 * .pi, k = l.seed + Double(i) * 1.9; return base + amp * (0.62 * sin(t * 0.9 + k) + 0.3 * sin(t * 1.9 + k * 2.3) + 0.1 * sin(t * 4.1 + k)) }
             p.move(to: CGPoint(x: -20, y: H + 20)); for x in stride(from: -20.0, through: W + 20, by: 4) { p.addLine(to: CGPoint(x: x, y: y(x))) }; p.addLine(to: CGPoint(x: W + 20, y: H + 20)); p.closeSubpath()
-            g.saveGState(); g.setShadow(offset: CGSize(width: 0, height: 10), blur: 46, color: CGColor(gray: 0, alpha: 0.42)); g.addPath(p); g.setFillColor(color(h.1)); g.fillPath(); g.restoreGState()
+            g.saveGState(); g.setShadow(offset: CGSize(width: 0, height: 10 * f), blur: 46 * f, color: CGColor(gray: 0, alpha: 0.42)); g.addPath(p); g.setFillColor(color(h.1)); g.fillPath(); g.restoreGState()
             g.saveGState(); g.addPath(p); g.clip()
             g.drawLinearGradient(gradient([color(h.0), color(h.1)]), start: CGPoint(x: 0, y: base - amp), end: CGPoint(x: W * 0.1, y: base + H * 0.3), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
             g.addPath(p); g.setStrokeColor(CGColor(gray: 1, alpha: 0.22)); g.setLineWidth(3); g.strokePath()       // a lit rim the glass can bend

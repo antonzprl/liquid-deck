@@ -1,4 +1,4 @@
-// The kinds of Infobar: previews in the library, dragging them onto the Neo.
+// The kinds of Infobar: previews in the library, dragging them onto the Neo (other models have none).
 import SwiftUI
 
 struct BarKind: Identifiable {
@@ -23,7 +23,7 @@ struct BarSample: View {
     var body: some View {
         let k = width / 248
         ZStack {
-            if let w = GlassRoom.backdrop(Walls.slices(wall), 8) { Image(decorative: w, scale: 2).resizable().interpolation(.high) } else { Color(hex: "#1b1c20") }
+            if let w = GlassRoom.backdrop(Walls.slices(wall), Board.now.bar) { Image(decorative: w, scale: 2).resizable().interpolation(.high) } else { Color(hex: "#1b1c20") }
             if GlassLayer.works { SceneView(input: { var i = SceneInput(); i.form = .bar; i.look = look; i.below = Walls.slices(wall); return i }(), unit: k) }
             contents.frame(width: 200, height: 42).scaleEffect(k).frame(width: 200 * k, height: 42 * k)
         }

@@ -775,8 +775,8 @@ function drawPill(level) {
   const h = Math.min(580 * s * (1 + e), 672), w = 176 * s * (1 - e * 0.8), cy = 338 - pill.dir * (h - 580 * s) / 2;   // stretches towards the pressed side
   volCtx.forEach((which, ctx) => {
     if (!canFrame(ctx)) return;
-    const th = themeOf(ctx), c = (pos.get(ctx) || { c: 0 }).c, fc = (looks.get(ctx) || {}).tint;
-    const L = [{ t: "pill", top: which === "t", bg: path.join(th.bg, `c${c}r${which === "t" ? 0 : 1}.png`), p: path.join(th.dir, `pill-c${c}.png`),
+    const th = themeOf(ctx), at = pos.get(ctx) || { c: 0, r: which === "t" ? 0 : 1 }, c = at.c, pair = at.r >> 1, fc = (looks.get(ctx) || {}).tint;
+    const L = [{ t: "pill", top: which === "t", bg: path.join(th.bg, `c${c}r${at.r}.png`), p: path.join(th.dir, `pill-c${c}${pair ? "b" + pair : ""}.png`),
       lv: +(volMuted ? 0 : level / 100).toFixed(4), ...(fc ? { fc } : {}),
       w: +w.toFixed(2), h: +h.toFixed(2), cy: +cy.toFixed(2), glow: +pill.l.toFixed(3), q: +Math.max(0, Math.min(1, pill.p)).toFixed(3) }];
     if (which === "b") L.push({ ...(GLASS ? pillSymbolAt(154.88, 510.4, 338, level, volMuted) : pillSymbolAt(w, h, cy, level, volMuted)), ...(fc && !volMuted && level > 20 ? { c: "#ffffffe6" } : {}) }, ...remoteBadge());

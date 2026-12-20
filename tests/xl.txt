@@ -1,0 +1,34 @@
+wait 1
+state
+snap rest
+down 5
+wait .3
+snap press
+up 5
+key 18 {"kind": "vol"}
+key 31 {"kind": "blank", "icon": "star.fill"}
+wait .8
+down 26
+wait .3
+snap volume
+up 26
+page 1
+wait .8
+snap second
+window
+wait 1
+shot window
+key 20 {"kind": "lamp"}
+pick 20 2
+wait .6
+board neo
+wait 3
+state
+snap neo
+shot neowindow
+board xl
+wait 3
+state
+snap back
+shot xlwindow
+times

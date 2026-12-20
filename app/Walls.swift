@@ -24,12 +24,26 @@ enum Walls {
     static func folder(_ w: String) -> String {
         var w = sun(w)?[phase()] ?? w
         if !w.hasPrefix("std-") && !exists(photos + "/" + w) || w.hasPrefix("std-") && !builtIn.contains(where: { $0.0 == w }) { w = "std-violet" }
-        return (w.hasPrefix("std-") ? standard : photos) + "/" + w
+        return Board.now === Board.neo ? (w.hasPrefix("std-") ? standard : photos) + "/" + w : cut(w, Board.now)
+    }
+    /// set when the live glass does not work: then every wallpaper needs its calculated glass
+    static var calculated = false
+    private static var ready = Set<String>()
+    /// the wallpaper for a model other than the Neo, cut on the first use
+    private static func cut(_ w: String, _ b: Board) -> String {
+        let std = w.hasPrefix("std-"), dir = "\(BASE)/walls-\(b.id)/" + (std ? "v\(Scenery.version)-" : "") + w, fm = FileManager.default
+        if ready.contains(dir) { return dir }
+        if !fm.fileExists(atPath: dir + (calculated ? "/tile/done" : "/bg/done")) {
+            guard let im = std ? Scenery.picture(w, b) : Glass.load("\(photos)/\(w)/full.jpg") else { return std ? dir : cut("std-violet", b) }
+            let t = Date(); _ = make(im, dir, b, glass: calculated); log("wallpaper \(w) cut for \(b.name) in \(Int(-t.timeIntervalSinceNow * 1000)) ms")
+        }
+        ready.insert(dir)
+        return dir
     }
     static func slices(_ w: String) -> String { folder(w) + "/bg" }
     private static func exists(_ dir: String) -> Bool { FileManager.default.fileExists(atPath: dir + "/tile/done") }
     static func myPhotos() -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: photos)) ?? []).filter { $0.hasPrefix("photo-") && exists(photos + "/" + $0) }.sorted()
+        ((try? FileManager.default.contentsOfDirectory(atPath: photos)) ?? []).filter { $0.hasPrefix("photo-") && exists(photos + "/" + $0) && (Board.now === Board.neo || FileManager.default.fileExists(atPath: "\(photos)/\($0)/full.jpg")) }.sorted()
     }
     static func name(_ w: String) -> String {
         sun(w)?.name ?? builtIn.first { $0.0 == w }?.1 ?? (try? String(contentsOfFile: "\(photos)/\(w)/name.txt", encoding: .utf8)) ?? "Photo"
@@ -63,14 +77,15 @@ enum Walls {
         }
         return "night"
     }
-    /// all eight slices side by side, for previews and the window's background
+    /// all slices side by side, for previews and the window's background
     private static var cache: [String: NSImage] = [:]
     static func preview(_ w: String) -> NSImage? {
         let dir = slices(w)
         if let i = cache[dir] { return i }
-        let g = Glass.context(4 * 288, 2 * 288)
-        for c in 0..<4 { for r in 0..<2 { guard let im = Glass.load("\(dir)/c\(c)r\(r).png") else { return nil }; g.draw(im, in: CGRect(x: c * 288, y: (1 - r) * 288, width: 288, height: 288)) } }
-        let i = NSImage(cgImage: g.makeImage()!, size: NSSize(width: 576, height: 288))
+        let b = Board.now, s = b.cols > 4 ? 192 : 288
+        let g = Glass.context(b.cols * s, b.rows * s)
+        for c in 0..<b.cols { for r in 0..<b.rows { guard let im = Glass.load("\(dir)/c\(c)r\(r).png") else { return nil }; g.draw(im, in: CGRect(x: c * s, y: (b.rows - 1 - r) * s, width: s, height: s)) } }
+        let i = NSImage(cgImage: g.makeImage()!, size: NSSize(width: b.cols * s / 2, height: b.rows * s / 2))
         cache[dir] = i
         return i
     }
@@ -111,17 +126,19 @@ enum Walls {
         }
     }
 
-    /// a whole column with the strip behind the gap, for the volume in the window
+    /// two keys with the strip behind the gap, for the volume in the window
     private static var columns: [String: CGImage] = [:]
-    static func tall(_ w: String, _ c: Int) -> CGImage? {
-        let dir = slices(w), id = "\(dir)-\(c)"
+    static func tall(_ w: String, _ i: Int) -> CGImage? {
+        let dir = slices(w), id = "\(dir)-\(i)", c = Board.now.col(i), r = Board.now.row(i)
         if let i = columns[id] { return i }
-        guard let a = Glass.load("\(dir)/c\(c)r0.png"), let b = Glass.load("\(dir)/c\(c)r1.png") else { return nil }
-        let i = column(a, Glass.load("\(dir)/c\(c)gap.png"), b)
+        guard let a = Glass.load("\(dir)/c\(c)r\(r).png"), let b = Glass.load("\(dir)/c\(c)r\(r + 1).png") else { return nil }
+        let i = column(a, Glass.load("\(dir)/c\(c)gap\(nth(r / 2)).png"), b)
         columns[id] = i
         return i
     }
 
+    /// in file names: nothing for the first pair of rows, b1, b2 ... for the next ones
+    private static func nth(_ n: Int) -> String { n == 0 ? "" : "b\(n)" }
     private static func column(_ top: CGImage, _ gap: CGImage?, _ bottom: CGImage) -> CGImage {
         let g = Glass.context(576, 1352)
         g.draw(top, in: CGRect(x: 0, y: 776, width: 576, height: 576)); g.draw(bottom, in: CGRect(x: 0, y: 0, width: 576, height: 576))
@@ -142,17 +159,17 @@ enum Walls {
               let im = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                                                     kCGImageSourceThumbnailMaxPixelSize: 3000] as CFDictionary) else { return nil }
         let id = "photo-\(Int(Date().timeIntervalSince1970 * 10))"
-        let g = Glass.context(W, H), s = max(Double(W) / Double(im.width), Double(H) / Double(im.height))
-        g.draw(im, in: CGRect(x: (Double(W) - Double(im.width) * s) / 2, y: (Double(H) - Double(im.height) * s) / 2, width: Double(im.width) * s, height: Double(im.height) * s))
-        guard make(g.makeImage()!, photos + "/" + id) else { return nil }
+        guard make(im, photos + "/" + id, .neo) else { return nil }
+        try? Data(Painter.jpeg(im, 0.92)).write(to: URL(fileURLWithPath: "\(photos)/\(id)/full.jpg"))          // other models cut it differently
         try? String(url.deletingPathExtension().lastPathComponent.prefix(24)).write(toFile: "\(photos)/\(id)/name.txt", atomically: true, encoding: .utf8)
         return id
     }
-    /// the whole Neo in pixels: keys 288, gaps 100
-    static let W = 1452, H = 926
-    /// cuts a picture of that size into keys and calculates their glass
-    static func make(_ im: CGImage, _ dir: String) -> Bool {
-        let g = Glass.context(W, H); g.draw(im, in: CGRect(x: 0, y: 0, width: W, height: H))
+    /// the whole deck in pixels: keys 288, gaps 100, and 250 for the Infobar
+    static func size(_ b: Board) -> (Int, Int) { (b.cols * 388 - 100, b.rows * 388 - 100 + (b.infobar ? 250 : 0)) }
+    /// cuts a picture into keys, filling the whole deck, and calculates their glass
+    static func make(_ im: CGImage, _ dir: String, _ b: Board, glass calc: Bool = true) -> Bool {
+        let (W, H) = size(b), s = max(Double(W) / Double(im.width), Double(H) / Double(im.height))
+        let g = Glass.context(W, H); g.draw(im, in: CGRect(x: (Double(W) - Double(im.width) * s) / 2, y: (Double(H) - Double(im.height) * s) / 2, width: Double(im.width) * s, height: Double(im.height) * s))
         // white icons need a calm, rather dark picture
         let small = Glass.context(16, 16); small.draw(im, in: CGRect(x: 0, y: 0, width: 16, height: 16))
         let px = small.data!.bindMemory(to: UInt8.self, capacity: 1024)
@@ -160,26 +177,28 @@ enum Walls {
         if light > 92 { g.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: min(0.6, 1 - 92 / light))); g.fill(CGRect(x: 0, y: 0, width: W, height: H)) }
         let deck = g.makeImage()!
         func cut(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> CGImage { deck.cropping(to: CGRect(x: x, y: y, width: w, height: h))! }
-        for c in 0..<4 {
-            for r in 0..<2 { Glass.save(cut(c * 388, r * 388, 288, 288), "\(dir)/bg/c\(c)r\(r).png") }
-            Glass.save(cut(c * 388, 288, 288, 100), "\(dir)/bg/c\(c)gap.png")
-        }
-        Glass.save(cut((W - 696) / 2, H - 150, 696, 150), "\(dir)/bg/infobar.png")       // 232 x 50 at 1.5 times the size of the keys' pixels
-        return glass(dir, dark: light < 40)
+        DispatchQueue.concurrentPerform(iterations: b.cols) { c in autoreleasepool {
+            for r in 0..<b.rows { Glass.save(cut(c * 388, r * 388, 288, 288), "\(dir)/bg/c\(c)r\(r).png") }
+            for p in 0..<b.rows / 2 { Glass.save(cut(c * 388, p * 776 + 288, 288, 100), "\(dir)/bg/c\(c)gap\(nth(p)).png") }
+        } }
+        if b.infobar { Glass.save(cut((W - 696) / 2, H - 150, 696, 150), "\(dir)/bg/infobar.png") }       // 232 x 50 at 1.5 times the size of the keys' pixels
+        let ok = FileManager.default.createFile(atPath: dir + "/bg/done", contents: Data("ok".utf8))
+        return calc ? glass(dir, dark: light < 40, b) : ok
     }
     /// the calculated glass for a folder that has its slices
-    static func glass(_ dir: String, dark: Bool) -> Bool {
+    static func glass(_ dir: String, dark: Bool, _ b: Board = .neo) -> Bool {
         let hair = dark ? 0.45 : 0.62
-        guard let bar = Glass.load(dir + "/bg/infobar.png"), (0..<8).allSatisfy({ FileManager.default.fileExists(atPath: "\(dir)/bg/c\($0 % 4)r\($0 / 4).png") }) else { return false }
-        DispatchQueue.concurrentPerform(iterations: 4) { c in autoreleasepool {
-            let k = (0..<2).compactMap { Glass.load("\(dir)/bg/c\(c)r\($0).png") }
-            guard k.count == 2 else { return }
-            for r in 0..<2 {
+        let bar = b.infobar ? Glass.load(dir + "/bg/infobar.png") : nil
+        guard bar != nil || !b.infobar, (0..<b.keys).allSatisfy({ FileManager.default.fileExists(atPath: "\(dir)/bg/c\(b.col($0))r\(b.row($0)).png") }) else { return false }
+        DispatchQueue.concurrentPerform(iterations: b.cols) { c in autoreleasepool {
+            let k = (0..<b.rows).compactMap { Glass.load("\(dir)/bg/c\(c)r\($0).png") }
+            guard k.count == b.rows else { return }
+            for r in 0..<b.rows {
                 Glass.save(Glass.tile(k[r], hair: hair), "\(dir)/tile/c\(c)r\(r).png"); Glass.save(Glass.tile(k[r], white: 0.08, hair: hair), "\(dir)/tile/lit/c\(c)r\(r).png")
             }
-            Glass.save(Glass.pill(column(k[0], Glass.load("\(dir)/bg/c\(c)gap.png"), k[1]), hair: hair), "\(dir)/pill-c\(c).png")
+            for p in 0..<b.rows / 2 { Glass.save(Glass.pill(column(k[2 * p], Glass.load("\(dir)/bg/c\(c)gap\(nth(p)).png"), k[2 * p + 1]), hair: hair), "\(dir)/pill-c\(c)\(nth(p)).png") }
         } }
-        Glass.save(Glass.bar(bar, hair: hair), "\(dir)/tile/infobar.png")
+        if let bar { Glass.save(Glass.bar(bar, hair: hair), "\(dir)/tile/infobar.png") }
         return FileManager.default.createFile(atPath: dir + "/tile/done", contents: Data("ok".utf8))
     }
     /// an app's icon as a picture the engine can draw

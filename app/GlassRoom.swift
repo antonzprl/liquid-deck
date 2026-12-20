@@ -1,5 +1,5 @@
 // Draws every key with live Liquid Glass. Scene = one button (glass, light, contents); the window shows scenes directly,
-// GlassRoom holds a whole Neo of them in a window far outside the screen and photographs it for the device.
+// GlassRoom holds a whole deck of them in a window far outside the screen and photographs it for the device.
 import AppKit
 import SwiftUI
 
@@ -128,24 +128,25 @@ final class Alive: ObservableObject {
 }
 
 extension Layout {
-    func look(_ p: Page, _ slot: Int?) -> GlassLook { (slot.flatMap { $0 < 8 ? p.slots[p.top($0)]?.glass : nil }) ?? p.glass ?? glass ?? GlassLook() }
+    func look(_ p: Page, _ slot: Int?) -> GlassLook { (slot.flatMap { $0 < Board.now.keys ? p.slots[p.top($0)]?.glass : nil }) ?? p.glass ?? glass ?? GlassLook() }
     /// the same answer for the Neo and the window
     func scene(_ p: Page, _ slot: Int, _ faces: Faces, _ a: Alive) -> SceneInput {
+        let b = Board.now
         var i = SceneInput()
-        let k = slot < 8 ? p.slots[slot] : nil, tall = k.map { Kind.of($0).tall } ?? false, f = faces.now["\(p.id)-\(tall ? slot + 4 : slot)"]
-        i.form = slot == 8 ? .bar : tall ? .tall : .tile; i.below = Walls.slices(p.wall)
+        let k = slot < b.keys ? p.slots[slot] : nil, tall = k.map { Kind.of($0).tall } ?? false, f = faces.now["\(p.id)-\(tall ? slot + b.cols : slot)"]
+        i.form = slot == b.bar ? .bar : tall ? .tall : .tile; i.below = Walls.slices(p.wall)
         i.look = look(p, slot); i.pane = f?.glass ?? Pane(); i.image = f?.image
         if tall { i.fill = k?.tint ?? "#f8f8f8" } else if let t = k?.tint { i.look.tint = t; i.look.tintAmount = 0.8 }
         if i.look.album, i.look.tint == nil, let c = a.album { i.look.tint = c; i.look.tintAmount = 0.2 }
-        if i.look.voice, slot == 8 || k?.kind == "dictate" || k?.glass != nil { i.voice = (a.voice * 40).rounded() / 40 }
+        if i.look.voice, slot == b.bar || k?.kind == "dictate" || k?.glass != nil { i.voice = (a.voice * 40).rounded() / 40 }
         if i.look.sun { i.turn = Alive.sun() }
         if i.look.ripple > 0 { i.ripple = a.ripple("\(p.id)-\(slot)") }
-        guard i.look.merge, slot < 8, !tall else { return i }
+        guard i.look.merge, slot < b.keys, !tall else { return i }
         // merging drops: a pressed key reaches for its neighbours; those let it draw their glass
         func lift(_ s: Int) -> Double { faces.now["\(p.id)-\(s)"]?.glass?.lift ?? 0 }
-        func around(_ s: Int) -> [Int] { [s % 4 > 0 ? s - 1 : -1, s % 4 < 3 ? s + 1 : -1, s - 4, s + 4].filter { n in (0..<8).contains(n) && p.slots[n].map { !Kind.of($0).tall && $0.tint == k?.tint && ($0.glass == k?.glass) } == true } }
-        let owner = (0..<8).first { p.slots[$0].map { !Kind.of($0).tall } == true && lift($0) > 0.03 && look(p, $0).merge }
-        if owner == slot { i.near = around(slot).map { CGPoint(x: 126 * ($0 % 4 - slot % 4), y: 126 * ($0 / 4 - slot / 4)) } }
+        func around(_ s: Int) -> [Int] { (0..<b.keys).filter { n in b.besides(n, s) && p.slots[n].map { !Kind.of($0).tall && $0.tint == k?.tint && ($0.glass == k?.glass) } == true } }
+        let owner = (0..<b.keys).first { p.slots[$0].map { !Kind.of($0).tall } == true && lift($0) > 0.03 && look(p, $0).merge }
+        if owner == slot { i.near = around(slot).map { CGPoint(x: 126 * (b.col($0) - b.col(slot)), y: 126 * (b.row($0) - b.row(slot))) } }
         else if let o = owner, lift(slot) <= 0.03, around(o).contains(slot) { i.hidden = true }
         return i
     }
@@ -167,9 +168,10 @@ struct SceneView: NSViewRepresentable {
     func updateNSView(_ v: V, context: Context) { v.scene.show(input, unit: unit) }
 }
 
-/// the Neo made of glass, outside the screen
+/// the deck made of glass, outside the screen. Belongs to one model; another one gets a new room
 final class GlassRoom {
-    static let u: CGFloat = 2
+    private let board = Board.now, u: CGFloat, W: CGFloat, H: CGFloat          // u: points per key unit
+    private var closed = false
     static var blind = false              // tests: as if the display was asleep
     private final class OffWindow: NSWindow { override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r } }
     private let window: NSWindow, root = CALayer(), walls: [CALayer], old: [CALayer], scenes: [SceneLayer], bits: [CALayer]
@@ -179,25 +181,24 @@ final class GlassRoom {
     private var plain: [Int: SceneInput] = [:]           // keys currently shown without live glass
     private(set) var times: [Double] = []
 
-    static func place(_ i: Int) -> CGRect { i == 8 ? CGRect(x: 116, y: 262, width: 248, height: 58) : CGRect(x: 3 + 126 * (i % 4), y: 9 + 126 * (i / 4), width: 96, height: 96) }
-
     init?(faces: Faces, alive: Alive, layout: @escaping () -> (Layout, Page), out: @escaping (Int, Int, CGImage) -> Void) {
         guard GlassLayer.works else { return nil }
         self.faces = faces; self.alive = alive; self.layout = layout; self.out = out
-        let u = GlassRoom.u
-        window = OffWindow(contentRect: NSRect(x: 0, y: 0, width: 480 * u, height: 320 * u), styleMask: .borderless, backing: .buffered, defer: false)
-        walls = (0..<9).map { _ in CALayer() }; old = (0..<9).map { _ in CALayer() }; scenes = (0..<9).map { _ in SceneLayer() }; bits = (0..<6).map { _ in CALayer() }
+        u = CGFloat(Double(ENV["NEO_UNIT"] ?? "") ?? 2); W = board.width * u; H = board.height * u
+        let n = board.slots
+        window = OffWindow(contentRect: NSRect(x: 0, y: 0, width: W, height: H), styleMask: .borderless, backing: .buffered, defer: false)
+        walls = n.map { _ in CALayer() }; old = n.map { _ in CALayer() }; scenes = n.map { _ in SceneLayer() }; bits = (0..<6).map { _ in CALayer() }
         window.isReleasedWhenClosed = false; window.ignoresMouseEvents = true; window.hasShadow = false; window.isExcludedFromWindowsMenu = true
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]; window.animationBehavior = .none; window.setAccessibilityElement(false)
         window.backgroundColor = .black
         let v = FromTop(frame: window.contentView!.bounds); root.backgroundColor = .black; v.layer = root; v.wantsLayer = true; window.contentView = v
-        for i in 0..<9 {
-            let p = GlassRoom.place(i), m: CGFloat = i == 8 ? 0 : 15
+        for i in n {
+            let p = board.place(i), m: CGFloat = i == board.bar ? 0 : 15
             for l in [walls[i], old[i]] { l.frame = CGRect(x: (p.minX - m) * u, y: (p.minY - m) * u, width: (p.width + 2 * m) * u, height: (p.height + 2 * m) * u); l.delegate = Still.shared; root.addSublayer(l) }
             old[i].opacity = 0
         }
-        for i in 0..<9 { let p = GlassRoom.place(i); scenes[i].frame = CGRect(x: p.minX * u, y: p.minY * u, width: p.width * u, height: p.height * u); scenes[i].delegate = Still.shared; root.addSublayer(scenes[i]) }
-        for (n, b) in bits.enumerated() { b.frame = CGRect(x: CGFloat(n) * 8, y: 320 * u - 8, width: 8, height: 8); b.delegate = Still.shared; root.addSublayer(b) }
+        for i in n { let p = board.place(i); scenes[i].frame = CGRect(x: p.minX * u, y: p.minY * u, width: p.width * u, height: p.height * u); scenes[i].delegate = Still.shared; root.addSublayer(scenes[i]) }
+        for (n, b) in bits.enumerated() { b.frame = CGRect(x: CGFloat(n) * 8, y: H - 8, width: 8, height: 8); b.delegate = Still.shared; root.addSublayer(b) }
         park(); window.orderBack(nil)
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.park(); self?.refresh(all: true) }
         window.displayIfNeeded(); CATransaction.flush()
@@ -206,11 +207,14 @@ final class GlassRoom {
         log("glass room: \(ok ? "ready" : "no picture") after \(Int(-t0.timeIntervalSinceNow * 1000)) ms")
         guard ok else { window.orderOut(nil); return nil }
     }
-    func photo(_ path: String) { if let i = Shot.of(window) { Glass.save(i, path); print("ROOM \(i.width)x\(i.height) marker \(String(describing: GlassRoom.read(i))) want \(count)") } }      // tests
+    func photo(_ path: String) { if let i = Shot.of(window) { Glass.save(i, path); print("ROOM \(i.width)x\(i.height) marker \(String(describing: read(i))) want \(count)") } }      // tests
+    /// another model is there: this room's pictures no longer fit
+    func close() { closed = true; window.orderOut(nil) }
     private func park() { window.setFrameOrigin(NSPoint(x: (NSScreen.screens.map(\.frame.minX).min() ?? 0) - 4000, y: 0)) }
 
     /// something changed: take new pictures of the keys concerned. While one is being taken, the newest state waits
     func refresh(all: Bool = false) {
+        if closed { return }
         if all { shown = [:] }
         if busy { again = true; return }
         let (lay, p) = layout(), dir = Walls.slices(p.wall), fading = -fadeAt.timeIntervalSinceNow < 1.2
@@ -218,23 +222,23 @@ final class GlassRoom {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         if dir != wall {
             let soft = !wall.isEmpty && page == p.id           // the sun moved on: fade. Another page: at once
-            for i in 0..<9 { old[i].contents = soft ? walls[i].contents : nil; old[i].opacity = soft ? 1 : 0; walls[i].contents = GlassRoom.backdrop(dir, i) }
+            for i in board.slots { old[i].contents = soft ? walls[i].contents : nil; old[i].opacity = soft ? 1 : 0; walls[i].contents = GlassRoom.backdrop(dir, i) }
             wall = dir; fadeAt = soft ? Date() : .distantPast; shown = [:]
         } else if fading || old[0].opacity > 0 {
             let a = max(0, 1 + fadeAt.timeIntervalSinceNow / 1.1); for o in old { o.opacity = Float(a) }; shown = [:]
         }
         page = p.id
         var dirty: [Int] = []
-        for i in 0..<9 {
-            let empty = i < 8 && p.slots[i] == nil, s: SceneInput? = empty ? nil : { var x = lay.scene(p, i, faces, alive); if old[0].opacity > 0 { x.below += "~" }; return x }()
+        for i in board.slots {
+            let empty = i < board.keys && p.slots[i] == nil, s: SceneInput? = empty ? nil : { var x = lay.scene(p, i, faces, alive); if old[0].opacity > 0 { x.below += "~" }; return x }()
             if let l = shown[i], l.0 == s { continue }
             shown[i] = (s, dir); dirty.append(i)
-            if let s, s.form == .tall { dirty.append(i + 4) }
-            if let s, !s.near.isEmpty { dirty += (0..<8).filter { abs($0 % 4 - i % 4) + abs($0 / 4 - i / 4) == 1 } }
+            if let s, s.form == .tall { dirty.append(i + board.cols) }
+            if let s, !s.near.isEmpty { dirty += (0..<board.keys).filter { board.besides($0, i) } }
             scenes[i].isHidden = s == nil
             if let s {
-                if !s.near.isEmpty { root.insertSublayer(scenes[i], above: old[8]) }       // below its neighbours' icons, or it bends them
-                scenes[i].show(s, unit: GlassRoom.u)
+                if !s.near.isEmpty { root.insertSublayer(scenes[i], above: old.last!) }       // below its neighbours' icons, or it bends them
+                scenes[i].show(s, unit: u)
             }
         }
         if dirty.isEmpty { CATransaction.commit(); return next() }
@@ -245,15 +249,16 @@ final class GlassRoom {
         let want = count, id = p.id, t0 = Date(), slots = Set(dirty).sorted()
         q.async { [self] in
             var im: CGImage?
-            while -t0.timeIntervalSinceNow < (misses > 3 ? 0.02 : 0.15) { if !GlassRoom.blind, let x = Shot.of(window), GlassRoom.read(x) == want { im = x; break }; usleep(1500) }
+            while -t0.timeIntervalSinceNow < (misses > 3 ? 0.02 : 0.15) { if !GlassRoom.blind, let x = Shot.of(window), read(x) == want { im = x; break }; usleep(1500) }
             if let im {
                 if misses > 3 { log("glass room: live again") }
                 misses = 0
-                let z = CGFloat(im.width) / 960
-                for i in slots { let r = GlassRoom.place(i); if let c = im.cropping(to: CGRect(x: r.minX * 2 * z, y: r.minY * 2 * z, width: r.width * 2 * z, height: r.height * 2 * z)) { out(id, i, c) } }
+                let z = CGFloat(im.width) / W * u
+                for i in slots { let r = board.place(i); if let c = im.cropping(to: CGRect(x: r.minX * z, y: r.minY * z, width: r.width * z, height: r.height * z)) { out(id, i, c) } }
             } else { misses += 1; if misses == 4 { log("glass room: no new pictures (display asleep?)") } }
             let dt = -t0.timeIntervalSinceNow
             DispatchQueue.main.async { [self] in
+                if closed { return }
                 busy = false; times.append(dt); if times.count > 300 { times.removeFirst(100) }
                 if im == nil { for i in slots { shown[i] = nil }; if misses > 3 { simple() }; DispatchQueue.main.asyncAfter(deadline: .now() + (misses > 3 ? 1 : 0.05)) { self.refresh() }; return }
                 plain = [:]
@@ -263,14 +268,14 @@ final class GlassRoom {
     }
     /// while the display sleeps macOS draws no windows: the same picture with plain glass, so clock and icons stay right
     private func simple() {
-        let (lay, p) = layout(), dir = Walls.slices(p.wall), u = GlassRoom.u
-        for i in 0..<9 {
-            let empty = i < 8 && p.slots[i] == nil, under = i > 3 && i < 8 && p.slots[i - 4].map { Kind.of($0).tall } == true
-            let s = lay.scene(p, under ? i - 4 : i, faces, alive)
+        let (lay, p) = layout(), dir = Walls.slices(p.wall)
+        for i in board.slots {
+            let empty = i < board.keys && p.slots[i] == nil, under = i < board.keys && p.top(i) != i
+            let s = lay.scene(p, under ? i - board.cols : i, faces, alive)
             if plain[i] == s { continue }
             plain[i] = s
-            let r = GlassRoom.place(i), g = Glass.context(Int(r.width * u), Int(r.height * u))
-            if let b = GlassRoom.backdrop(dir, i) { let m: CGFloat = i == 8 ? 0 : 15; g.draw(b, in: CGRect(x: -m * u, y: -m * u, width: (r.width + 2 * m) * u, height: (r.height + 2 * m) * u)) }
+            let r = board.place(i), g = Glass.context(Int(r.width * u), Int(r.height * u))
+            if let b = GlassRoom.backdrop(dir, i) { let m: CGFloat = i == board.bar ? 0 : 15; g.draw(b, in: CGRect(x: -m * u, y: -m * u, width: (r.width + 2 * m) * u, height: (r.height + 2 * m) * u)) }
             if !empty || under {
                 g.translateBy(x: 0, y: CGFloat(g.height)); g.scaleBy(x: u, y: -u); if under { g.translateBy(x: 0, y: -126) }
                 let q = SceneLayer.rect(s), c = min(SceneLayer.radius(s, q), q.width / 2, q.height / 2), path = CGPath(roundedRect: q, cornerWidth: c, cornerHeight: c, transform: nil)
@@ -288,19 +293,19 @@ final class GlassRoom {
         else if alive.moving || old[0].opacity > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { self.refresh() } }
     }
     /// which state a picture shows: the six little squares in the corner count along
-    private static func read(_ im: CGImage) -> Int? {
+    private func read(_ im: CGImage) -> Int? {
         guard let d = im.dataProvider?.data, let p = CFDataGetBytePtr(d) else { return nil }
-        let z = im.width / 960, y = im.height - 4 * z
+        let z = im.width / Int(W), y = im.height - 4 * z
         return (0..<6).reduce(0) { $0 | (p[y * im.bytesPerRow + (8 * $1 + 4) * z * im.bitsPerPixel / 8 + 1] > 127 ? 1 << $1 : 0) }
     }
     private static var cache: [String: CGImage] = [:]
     /// wallpaper of a key; into the gaps it goes on mirrored, so the glass always has something to bend
     static func backdrop(_ dir: String, _ i: Int) -> CGImage? {
-        let f = i == 8 ? "infobar" : "c\(i % 4)r\(i / 4)"
+        let b = Board.now, f = i == b.bar ? "infobar" : "c\(b.col(i))r\(b.row(i))"
         if let c = cache[dir + f] { return c }
         guard let im = Glass.load("\(dir)/\(f).png") else { return nil }
         var r: CGImage
-        if i == 8 { r = Painter.barPicture(im, upright: true, scale: 2) }
+        if i == b.bar { r = Painter.barPicture(im, upright: true, scale: 2) }
         else {
             let g = Glass.context(252, 252)
             for x in -1...1 { for y in -1...1 {
@@ -309,7 +314,7 @@ final class GlassRoom {
             } }
             r = g.makeImage()!
         }
-        if cache.count > 80 { cache = [:] }
+        if cache.count > max(80, 4 * b.keys) { cache = [:] }
         cache[dir + f] = r
         return r
     }

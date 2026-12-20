@@ -8,7 +8,7 @@ struct Inspector: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 switch s.pick {
-                case .key(let i): if let k = s.page.slots[i] { KeyPanel(s: s, i: i, key: k).id("\(s.page.id)-\(i)") }
+                case .key(let i): if let k = s.page.own(i) { KeyPanel(s: s, i: i, key: k).id("\(s.page.id)-\(i)") }
                 case .bar: BarPanel(s: s)
                 case .touch: TouchPanel(s: s)
                 case .connections: ConnectionsPanel(s: s, c: s.deck.connections)
@@ -367,7 +367,7 @@ struct PagePanel: View {
     @ObservedObject var s: Studio
     var body: some View {
         let p = s.page, n = s.store.layout.pages.count
-        Head(title: p.name.isEmpty ? "Page" : p.name, detail: "Click anything on the Neo to change it") { EmptyView() }
+        Head(title: p.name.isEmpty ? "Page" : p.name, detail: "Click anything on the Stream Deck to change it") { EmptyView() }
         if GlassLayer.works { Picker("", selection: Binding(get: { s.tab == 2 ? 2 : 0 }, set: { s.tab = $0 })) { Text("Page").tag(0); Text("Glass").tag(2) }.pickerStyle(.segmented).labelsHidden() }
         if s.tab == 2 && GlassLayer.works { GlassPanel(s: s, slot: nil) } else { settings(p, n) }
     }

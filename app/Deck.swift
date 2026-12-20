@@ -64,7 +64,7 @@ final class Deck {
         if k.kind == "lamp" { s["shortcut"] = k.opts?["shortcut"]; s["status"] = k.opts?["status"] }
         if k.kind == "dictate" { s["hotkey"] = k.opts?["hotkey"] }
         if kind.tall { s["volStep"] = k.opts?["step"] == "fine" ? 3.125 : 6.25; if k.opts?["out"] == "mac" { s["volTarget"] = "mac" } }
-        return Live(ctx: ctx, action: kind.tall ? (slot < 4 ? "volup" : "voldown") : kind.engine, settings: s, place: p.wall)
+        return Live(ctx: ctx, action: kind.tall ? (p.top(slot) == slot ? "volup" : "voldown") : kind.engine, settings: s, place: p.wall)
     }
     /// buttons that can't do anything yet because something is not connected or chosen
     func needsSetup(_ k: Key) -> Bool {
@@ -78,7 +78,7 @@ final class Deck {
     private func send(_ name: String, _ l: Live, _ slot: Int) {
         let bar = slot == Painter.bar
         host.send(["event": name, "action": l.action, "context": l.ctx, "device": "neo", "payload": [
-            "coordinates": bar ? ["column": 1, "row": 0] : ["column": slot % 4, "row": slot / 4],
+            "coordinates": bar ? ["column": 1, "row": 0] : ["column": Board.now.col(slot), "row": Board.now.row(slot)],
             "settings": l.settings, "state": states[l.action] ?? 0, "controller": bar ? "Neo" : "Keypad", "isInMultiAction": false] as [String: Any]])
     }
     private func tell(_ event: String, _ ctx: String, _ payload: [String: Any] = [:]) { host.send(["event": event, "context": ctx, "payload": payload]) }
@@ -90,7 +90,7 @@ final class Deck {
         if page >= store.layout.pages.count { page = store.layout.pages.count - 1; onPage?() }
         painter.show(page: now.id); lights()
         guard host.connected else { return }
-        let want = (0...Painter.bar).map(wanted)
+        let want = Board.now.slots.map(wanted)
         func same(_ a: Live, _ b: Live) -> Bool { a.ctx == b.ctx && a.action == b.action && a.place == b.place }
         for (i, l) in live where !same(l, want[i]) { release(i); send("willDisappear", l, i); live[i] = nil }
         for (i, w) in want.enumerated() {
@@ -117,6 +117,8 @@ final class Deck {
         sync()                                // last known pictures at once, fresh ones follow
         onPage?()
     }
+    /// another model with its own layout; the engine was stopped and gets everything anew
+    func changed(page p: Int) { live = [:]; states = [:]; page = store.layout.pages.indices.contains(p) ? p : 0; painter.show(page: now.id); lights() }
     func go(id: String) {
         let n = store.layout.pages.count
         if id == "next" { go(to: (page + 1) % n) } else if id == "prev" { go(to: (page + n - 1) % n) }
@@ -125,8 +127,9 @@ final class Deck {
 
     // ---------- presses ----------
     func input(_ i: Int, _ on: Bool) {
-        if i >= 8 {
-            if on { run((i == 8 ? now.touch.left : now.touch.right) ?? Act(kind: "page", value: i == 8 ? "prev" : "next"), nil) }
+        let left = Board.now.keys
+        if i >= left {
+            if on { run((i == left ? now.touch.left : now.touch.right) ?? Act(kind: "page", value: i == left ? "prev" : "next"), nil) }
             return
         }
         guard host.connected else { return }
@@ -184,7 +187,7 @@ final class Deck {
         if e == "neoVoice" || e == "neoAlbum" { onAlive?(e, m["payload"] as? [String: Any] ?? [:]); return }
         if e == "neoState" { connections.heard(m["payload"] as? [String: Any] ?? [:]); return }
         guard let c = m["context"] as? String, c.hasPrefix("p"), let dash = c.firstIndex(of: "-"),
-              let p = Int(c[c.index(after: c.startIndex)..<dash]), let slot = Int(c[c.index(after: dash)...]), (0...Painter.bar).contains(slot) else { return }
+              let p = Int(c[c.index(after: c.startIndex)..<dash]), let slot = Int(c[c.index(after: dash)...]), Board.now.slots.contains(slot) else { return }
         let pay = m["payload"] as? [String: Any] ?? [:]
         switch e {
         case "setImage": if let s = pay["image"] as? String, !s.isEmpty { painter.picture(page: p, slot: slot, uri: s) }

@@ -7,7 +7,8 @@ final class EngineHost {
     var onReady: (() -> Void)?
     var onStopped: (() -> Void)?
     private(set) var connected = false
-    private let dir: String, env: [String: String]
+    private let dir: String
+    var env: [String: String]                     // for the next start
     private let q = DispatchQueue(label: "engine")
     private var listener: NWListener?, conn: NWConnection?, proc: Process?
     private var token = "", wanted = false, quickExits = 0, startedAt = Date(), generation = 0

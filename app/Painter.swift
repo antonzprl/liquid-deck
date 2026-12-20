@@ -1,8 +1,8 @@
-// Turns the engine's pictures into what the Neo wants and sends them. Only the newest picture per key counts.
+// Turns the engine's pictures into what the deck wants and sends them. Only the newest picture per key counts.
 import AppKit
 
 final class Painter {
-    static let bar = 8
+    static var bar: Int { Board.now.bar }
     private let q = DispatchQueue(label: "painter", qos: .userInteractive)
     private let lock = NSLock()
     private var waiting: [Int: (page: Int, uri: String, image: CGImage?)] = [:]
@@ -53,12 +53,16 @@ final class Painter {
         sendLight()
     }
     private func sendLight() {
-        guard let link, !asleep else { return }
-        for i in 0..<2 { _ = link.feature([0x03, 0x06, UInt8(8 + i)] + light[i]) }
+        guard let link, !asleep, Board.now.touch else { return }
+        for i in 0..<2 { _ = link.feature([0x03, 0x06, UInt8(Board.now.keys + i)] + light[i]) }
     }
 
     // ---------- state ----------
     func attach(_ l: Link) { q.async { self.link = l; self.asleep = false; self.sendBrightness(); self.repaint() } }
+    /// another model: nothing that was drawn for the old one may reach it
+    func change(to b: Board) {
+        q.sync { link = nil; shown = [:]; light = [[0, 0, 0], [0, 0, 0]]; lock.lock(); waiting = [:]; lock.unlock(); Board.now = b }
+    }
     /// show the Elgato logo and let go
     func detach(logo: Bool) { q.sync { if logo, let l = link { _ = l.feature([0x03, 0x02]) }; link = nil } }
     func show(page p: Int) { q.async { self.page = p; self.repaint() } }
@@ -69,7 +73,7 @@ final class Painter {
         q.sync {
             guard let link else { return }
             _ = link.feature([0x03, 0x05, 0, 0, 0])
-            for i: UInt8 in [8, 9] { _ = link.feature([0x03, 0x06, i, 0, 0, 0]) }
+            if Board.now.touch { for i in 0..<2 { _ = link.feature([0x03, 0x06, UInt8(Board.now.keys + i), 0, 0, 0]) } }
             asleep = true
         }
     }
@@ -77,7 +81,7 @@ final class Painter {
     /// a short red key; the engine only asks for it while its helper is down
     func alert(page p: Int, slot: Int) {
         q.async {
-            guard p == self.page, slot < 8, let link = self.link else { return }
+            guard p == self.page, slot < Board.now.keys, let link = self.link else { return }
             _ = link.feature([0x03, 0x06, UInt8(slot), 255, 69, 58])
             self.q.asyncAfter(deadline: .now() + 0.5) { if p == self.page, let ps = self.shown[p]?[slot] { self.send(ps) } }
         }
@@ -100,8 +104,8 @@ final class Painter {
         return cg
     }
     static func keyPicture(_ im: CGImage) -> CGImage {
-        let cg = canvas(96, 96)
-        cg.draw(im, in: CGRect(x: 0, y: 0, width: 96, height: 96))
+        let s = Board.now.px, cg = canvas(s, s)
+        cg.draw(im, in: CGRect(x: 0, y: 0, width: s, height: s))
         return cg.makeImage()!
     }
     /// 232×50 from the engine, centred in the visible part of the 248×58 Infobar (measured: 1 px hidden on the left, 7 on the right).

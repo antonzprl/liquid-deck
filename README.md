@@ -1,6 +1,6 @@
 # Liquid Deck
 
-Liquid Glass for the Elgato Stream Deck Neo. A Mac app that talks to the Neo directly, so Elgato's app is not needed.
+Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream Deck XL. A Mac app that talks to the Stream Deck directly, so Elgato's app is not needed.
 
 ![The Liquid Deck window](docs/window.png)
 
@@ -13,7 +13,7 @@ Liquid Glass for the Elgato Stream Deck Neo. A Mac app that talks to the Neo dir
 
 ## What you need
 
-- A Stream Deck Neo (other Stream Decks don't work)
+- A Stream Deck Neo. The Stream Deck XL and the 32-key Module are in beta: tested only on a simulated one, so please report how it goes. Other models don't work yet
 - macOS 26 or newer
 - Node.js 22 or newer, from [nodejs.org](https://nodejs.org) or with `brew install node`
 - Apple's command line tools: `xcode-select --install`
@@ -75,7 +75,7 @@ Switch off both Claude connections, quit Liquid Deck, then delete the app and th
 
 ## If something doesn't work
 
-- **The Neo stays dark:** check Input Monitoring in System Settings, and that Elgato's app is closed. The top of the window says what is wrong.
+- **The Stream Deck stays dark:** check Input Monitoring in System Settings, and that Elgato's app is closed. The top of the window says what is wrong.
 - **macOS asks for permissions after every build:** without an Apple developer certificate, every build looks like a new app to macOS. A free Apple account is enough: add it in Xcode under Settings, Accounts, and create an "Apple Development" certificate.
 - **The glass looks simpler after a macOS update:** the live glass uses parts of macOS that Apple does not document. If they change, Liquid Deck falls back to calculated glass.
 - **Anything else:** `./neo log` shows what happened.

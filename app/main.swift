@@ -1,4 +1,4 @@
-// Liquid Deck: drives the Stream Deck Neo directly, without Elgato's app.
+// Liquid Deck: drives a Stream Deck directly, without Elgato's app.
 import AppKit
 import ApplicationServices
 import SwiftUI
@@ -10,7 +10,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--glass") { exit(Walls.glass(Co
 
 let ELGATO = "com.elgato.StreamDeck"
 let ENV = ProcessInfo.processInfo.environment
-let FAKE = ENV["NEO_FAKE"]                                       // test folder: simulated Neo
+let FAKE = ENV["NEO_FAKE"]                                       // test folder: simulated deck, NEO_BOARD says which model
 let BASE = FAKE ?? NSHomeDirectory() + "/Library/Application Support/Liquid Deck"       // everything that is yours
 let logQ = DispatchQueue(label: "log")
 let stamp: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
@@ -41,7 +41,7 @@ final class FirstClick<V: View>: NSHostingView<V> { override func acceptsFirstMo
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, NSMenuItemValidation {
     let store = UserDefaults.standard
-    let layout = Store(path: BASE + "/layout.json")
+    let layout = Store(path: BASE + "/" + Board.now.file)
     let faces = Faces(), alive = Alive()
     var room: GlassRoom?                                  // live glass; nil = the engine draws
     var studio: Studio!, window: NSWindow?
@@ -49,7 +49,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     let painter = Painter()
     var host: EngineHost!, deck: Deck!
     var link: Link?
-    var fake: FakeNeo?, unplugged = false
+    var fake: FakeDeck?, plugged = Board.now, unplugged = false, switching = false
     var status = "Starting…" { didSet { if status != oldValue { log("status: \(status)"); studio?.status = status; studio?.connected = status == "Connected" } } }
     var item: NSStatusItem!
     var elgatoUntil = Date.distantPast, sleeping = false, quitting = false
@@ -57,12 +57,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func applicationDidFinishLaunching(_ n: Notification) {
         if FAKE == nil, let id = Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 { exit(0) }
         if ENV["NEO_OLDGLASS"] == nil {
-            room = GlassRoom(faces: faces, alive: alive, layout: { [unowned self] in (layout.layout, deck.now) }, out: { [painter] p, i, im in painter.picture(page: p, slot: i, image: im) })
+            room = makeRoom()
             if room == nil { log("live glass is not available on this macOS, using the calculated one") }
         }
+        Walls.calculated = room == nil
         host = EngineHost(dir: ENV["NEO_ENGINE"] ?? Bundle.main.resourcePath! + "/engine",
-                          env: ["NEO_DATA": BASE, "NEO_PX": "96"].merging(room == nil ? [:] : ["NEO_GLASS": "live"]) { $1 }.merging(ENV["NEO_HOME"].map { ["HOME": $0] } ?? [:]) { $1 })
-        deck = Deck(host: host, painter: painter, store: layout, connections: Connections(path: BASE + "/connections.json"), page: FAKE != nil ? 0 : store.integer(forKey: "page"))
+                          env: ["NEO_DATA": BASE, "NEO_PX": String(Board.now.px)].merging(room == nil ? [:] : ["NEO_GLASS": "live"]) { $1 }.merging(ENV["NEO_HOME"].map { ["HOME": $0] } ?? [:]) { $1 })
+        deck = Deck(host: host, painter: painter, store: layout, connections: Connections(path: BASE + "/connections.json"), page: FAKE != nil ? 0 : store.integer(forKey: Board.now.pageKey))
         deck.onSetup = { [unowned self] i in showWindow(); studio.setUp(i) }
         studio = Studio(store: layout, deck: deck, faces: faces, alive: alive, brightness: store.object(forKey: "brightness") as? Int)
         studio.setBrightness = { [unowned self] v in if FAKE == nil { store.set(v, forKey: "brightness") }; painter.brightness(v) }
@@ -74,7 +75,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                 moved()
             }
         }
-        deck.onPage = { [unowned self] in if FAKE == nil { store.set(deck.page, forKey: "page") }; studio.pageMoved(); room?.refresh() }
+        deck.onPage = { [unowned self] in if FAKE == nil { store.set(deck.page, forKey: Board.now.pageKey) }; studio.pageMoved(); room?.refresh() }
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [unowned self] _ in deck.sync(); moved() }       // the sun
         makeMainMenu()
         painter.onWriteError = { [weak self] in DispatchQueue.main.async { self?.lost("write failed") } }
@@ -104,10 +105,32 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
     let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 
-    // ---------- who owns the Neo ----------
+    // ---------- which model, and who owns it ----------
+    private func makeRoom() -> GlassRoom? {
+        let b = Board.now
+        return GlassRoom(faces: faces, alive: alive, layout: { [unowned self] in (layout.layout, deck.now) }, out: { [painter] p, i, im in if b === Board.now { painter.picture(page: p, slot: i, image: im) } })
+    }
+    /// another model was opened: its own layout, its own glass, and a fresh engine
+    func use(_ b: Board) {
+        guard b !== Board.now else { return }
+        switching = true; defer { switching = false }
+        log("now using \(b.name)")
+        host.stop(); deck.releaseAll(); autoPage = nil
+        let live = room != nil
+        room?.close(); room = nil
+        layout.save()
+        painter.change(to: b)
+        faces.now = [:]; alive.ripples = [:]; alive.owner = ""
+        layout.open(BASE + "/" + b.file)
+        deck.changed(page: FAKE != nil ? 0 : store.integer(forKey: b.pageKey))
+        studio.boardChanged()                 // before the new room: it lets the window draw while it starts
+        if live { room = makeRoom(); Walls.calculated = room == nil; if room == nil { log("live glass did not come back, quit and reopen Liquid Deck") } }
+        host.env["NEO_PX"] = String(b.px)
+        if FAKE == nil { store.set(b.id, forKey: "board") }
+    }
     var elgatoRuns: Bool { FAKE == nil && (!NSRunningApplication.runningApplications(withBundleIdentifier: ELGATO).isEmpty || Date() < elgatoUntil) }
     func tick() {
-        if quitting || sleeping { return }
+        if quitting || sleeping || switching { return }
         if elgatoRuns {                       // never both: step aside, including the engine (same ports, same files)
             letGo(); host.stop()
             status = "Paused: Elgato's app is running"
@@ -115,7 +138,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         if link == nil { connect() }
         if host.noNode && link != nil { status = "Node.js is missing, see the README" }
-        if link == nil && window?.isVisible == true { host.start() }       // without a Neo the window still shows live keys
+        if link == nil && window?.isVisible == true { host.start() }       // without a deck the window still shows live keys
     }
     /// pages that open with an app; leaving the app brings the page before back
     func front(_ id: String) {
@@ -135,7 +158,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if let g = pay["glass"] as? [String: Any] {
             let n = Pane(g), key = "\(p)-\(i)", was = faces.now[key]?.glass
             if n == was { return }
-            if n.lift > 0.02, (was?.lift ?? 0) <= 0.02, alive.ripple(key) < 0 { alive.ripples[key] = Date(); if i >= 4 { alive.ripples["\(p)-\(i - 4)"] = Date() }; run() }
+            if n.lift > 0.02, (was?.lift ?? 0) <= 0.02, alive.ripple(key) < 0 { alive.ripples[key] = Date(); if p == deck.now.id, i < Board.now.keys { alive.ripples["\(p)-\(deck.now.top(i))"] = Date() }; run() }
             faces.set(p, i) { $0.glass = n }; room?.refresh()
             if n.lift > 0.03, alive.owner != key, layout.layout.look(deck.now, i).merge { alive.owner = key; if window?.isVisible == true { studio.objectWillChange.send() } }
         }
@@ -225,20 +248,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func connect() {
         let l: Link
         if FAKE != nil {
-            if unplugged { status = "No Neo connected"; return }
-            let f = FakeNeo(); fake = f; l = f
+            if unplugged { status = "No Stream Deck connected"; return }
+            use(plugged); let f = FakeDeck(plugged); fake = f; l = f
         } else {
-            switch NeoDevice.open() {
-            case .ok(let d): l = d
-            case .missing: status = "No Neo connected"; return
-            case .busy: status = "Another program is using the Neo"; return
+            switch DeckDevice.open(prefer: Board.now) {
+            case .ok(let d): use(d.board); l = d
+            case .missing: status = "No Stream Deck connected"; return
+            case .busy: status = "Another program is using the Stream Deck"; return
             case .refused: status = "Not allowed: turn on Liquid Deck under Input Monitoring"; return
-            case .failed(let r): status = String(format: "Could not open the Neo (0x%08x)", UInt32(bitPattern: r)); return
+            case .failed(let r): status = String(format: "Could not open the Stream Deck (0x%08x)", UInt32(bitPattern: r)); return
             }
         }
         l.onInput = { [weak self] i, d in DispatchQueue.main.async { self?.deck.input(i, d) } }
         l.onGone = { [weak self, weak l] in DispatchQueue.main.async { if let self, let l, self.link === l { self.lost("unplugged") } } }
-        (l as? NeoDevice)?.start()
+        (l as? DeckDevice)?.start()
         link = l
         painter.attach(l)
         host.start()
@@ -246,9 +269,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
     func lost(_ why: String) {
         guard let l = link else { return }
-        log("Neo lost: \(why)")
+        log("\(Board.now.name) lost: \(why)")
         deck.releaseAll(); painter.detach(logo: false); link = nil; l.close()
-        status = "No Neo connected"
+        status = "No Stream Deck connected"
     }
     func letGo() {
         guard let l = link else { return }
@@ -283,6 +306,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         let b = NSMenu(), now = store.object(forKey: "brightness") as? Int
         for v in [25, 50, 75, 100] { add("\(v) %", #selector(pickBrightness), to: b, tag: v, on: v == now) }
         let bi = NSMenuItem(title: "Brightness", action: nil, keyEquivalent: ""); bi.submenu = b; m.addItem(bi)
+        let here = FAKE == nil ? DeckDevice.present() : []
+        if here.count > 1 {
+            let d = NSMenu(); for b in here { add(b.name, #selector(pickBoard), to: d, tag: Board.all.firstIndex { $0 === b }!, on: b === Board.now) }
+            let di = NSMenuItem(title: "Stream Deck", action: nil, keyEquivalent: ""); di.submenu = d; m.addItem(di)
+        }
         add("Restart Engine", #selector(restartEngine))
         add("Connections…", #selector(openConnections))
         add("Show Log", #selector(showLog))
@@ -293,6 +321,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
     @objc func pickPage(_ s: NSMenuItem) { deck.go(to: s.tag) }
     @objc func pickBrightness(_ s: NSMenuItem) { studio.brightness = Double(s.tag); studio.setBrightness(s.tag) }
+    @objc func pickBoard(_ s: NSMenuItem) { let b = Board.all[s.tag]; if b !== Board.now { letGo(); use(b); tick() } }
     @objc func restartEngine() { host.stop(); if link != nil { host.start() } }
     @objc func openConnections() { showWindow(); studio.pick = .connections }
     @objc func showLog() { NSWorkspace.shared.open(URL(fileURLWithPath: BASE + "/app.log")) }
@@ -304,7 +333,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, _ in DispatchQueue.main.async { NSApp.terminate(nil) } }
     }
 
-    // ---------- simulated Neo ----------
+    // ---------- simulated deck ----------
     func allClasses(_ v: NSView) -> [String] { v.layoutSubtreeIfNeeded(); return [NSStringFromClass(type(of: v))] + v.subviews.flatMap(allClasses) }
     func shot(_ name: String) {
         guard let w = window else { return }
@@ -334,6 +363,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "snap": fake?.snap("\(BASE)/\(w[1]).png")
                     case "unplug": unplugged = true; fake?.onGone?()
                     case "plug": unplugged = false; tick()
+                    case "board": plugged = .of(w[1]); fake?.onGone?(); tick()         // unplug this one, plug in another model
                     case "sleep": sleep()
                     case "wake": wake()
                     case "window": showWindow()
@@ -383,6 +413,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
 }
 
+Board.now = .of(FAKE != nil ? ENV["NEO_BOARD"] : UserDefaults.standard.string(forKey: "board"))        // the last one used
 let app = NSApplication.shared
 let delegate = App()
 app.delegate = delegate
