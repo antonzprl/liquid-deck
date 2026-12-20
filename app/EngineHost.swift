@@ -15,10 +15,10 @@ final class EngineHost {
 
     init(dir: String, env: [String: String]) { self.dir = dir; self.env = env }
 
-    /// the Node that built the app, or a newer one that took its place
+    /// the Node inside the app (downloaded version), the one that built it, or a newer one that took its place
     static var node: String? {
         let built = (try? String(contentsOfFile: (Bundle.main.resourcePath ?? "") + "/node.txt", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return [built, "/opt/homebrew/bin/node", "/usr/local/bin/node"].first { FileManager.default.isExecutableFile(atPath: $0) }
+        return [Bundle.main.bundlePath + "/Contents/Helpers/node", built, "/opt/homebrew/bin/node", "/usr/local/bin/node"].first { FileManager.default.isExecutableFile(atPath: $0) }
     }
     private(set) var noNode = false
 

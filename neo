@@ -14,7 +14,7 @@ need() {
 compile() {    # $1 result, then sources: only when one of them changed
   local out=$1 s new=0; shift
   for s in $@; do [[ $out -nt $s ]] || new=1; done
-  [[ $new == 0 ]] || { xcrun swiftc -O -swift-version 5 $@ -o $out.new && mv -f $out.new $out }
+  [[ $new == 0 ]] || { xcrun swiftc -O -swift-version 5 -target $(uname -m)-apple-macos26.0 $@ -o $out.new && mv -f $out.new $out }
 }
 engine() {     # $1 folder: the engine, its helper and the microphone meter
   local M="$1/Liquid Deck Mic Level.app/Contents"; mkdir -p "$M/MacOS"
@@ -50,6 +50,23 @@ build)         # a running copy keeps working until it is restarted
   codesign --verify --deep "$APP"
   [[ -n $CERT ]] || echo "Note: without an Apple Development certificate, macOS asks for the permissions again after every build (see README)."
   echo "Built: $APP";;
+release)       # the download for others: Node inside, signed without a name, for Apple silicon
+  need; [[ $(uname -m) == arm64 ]] || { echo "Build the release on a Mac with Apple silicon"; exit 1; }
+  NODE=v26.15.1 SHA=61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515      # from https://nodejs.org/dist/$NODE/SHASUMS256.txt
+  V=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' app/Info.plist) N=$ROOT/build/node-$NODE R=$ROOT/build/release; APP="$R/Liquid Deck.app" C="$APP/Contents"
+  if [[ ! -x $N/bin/node ]]; then mkdir -p $N; curl -fsSL -o $N.tar.gz https://nodejs.org/dist/$NODE/node-$NODE-darwin-arm64.tar.gz
+    echo "$SHA  $N.tar.gz" | shasum -a 256 -c - >/dev/null || { echo "The downloaded Node.js is not the expected one"; exit 1; }
+    tar -xzf $N.tar.gz -C $N --strip-components 1 node-$NODE-darwin-arm64/bin/node node-$NODE-darwin-arm64/LICENSE; fi
+  rm -rf "$APP" $R/*.zip; mkdir -p "$C/MacOS" "$C/Helpers" "$C/Resources/licenses"
+  engine "$C/Resources/engine" & a=$!; compile "$C/MacOS/LiquidDeck" app/*.swift & b=$!
+  wait $a; wait $b
+  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns "$C/Resources/"; cp $N/bin/node "$C/Helpers/node"      # keeps the signature of the Node.js Foundation
+  cp LICENSE "$C/Resources/licenses/Liquid Deck.txt"; cp $N/LICENSE "$C/Resources/licenses/Node.js.txt"; cp node_modules/ws/LICENSE "$C/Resources/licenses/ws.txt"
+  walls "$C/MacOS/LiquidDeck" "$C/Resources/walls"
+  for x in "$C/Resources/engine/helper" "$C/Resources/engine/Liquid Deck Mic Level.app" "$APP"; do codesign --force --sign - "$x" 2>/dev/null; done
+  codesign --verify --deep --strict "$APP"
+  ! grep -rlF -e "$HOME" -e "$(id -un)" "$APP" || { echo "These files name you or your folders"; exit 1; }
+  ditto -c -k --norsrc --noextattr --keepParent "$APP" "$R/Liquid-Deck-$V.zip"; (cd $R; shasum -a 256 Liquid-Deck-$V.zip);;
 run) [[ -d $APP ]] || ./neo build; osascript -e "if application id \"$ID\" is running then quit application id \"$ID\"" 2>/dev/null || true; sleep 2; open "$APP"; echo "Liquid Deck is running";;
 test)          # about half a minute; nothing reaches Spotify, your light, Claude, the volume or the real Neo
   prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect; jobs=()
@@ -77,6 +94,7 @@ version)       # ./neo version 2.0.1
 log) tail -${2:-25} "$DATA/app.log"; echo "--- engine"; tail -${2:-25} "$DATA/engine.log";;
 *) cat <<'H'
 ./neo build      build and sign the app
+./neo release    build the download for others into build/release/
 ./neo run        (re)start it, builds it the first time
 ./neo test       run all tests on simulated decks
 ./neo try NAME   run test commands from stdin on a simulated Neo, pictures in .test/NAME/ (NEO_BOARD=xl, classic, mini, plus or plusxl: on that model)

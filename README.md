@@ -19,10 +19,20 @@ Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream De
 
 - A Stream Deck Neo. The +, + XL, Classic (MK.2, 2019), XL, Mini and the Modules with 6, 15 and 32 keys are in beta: tested only on simulated ones, so please report how it goes. The first Stream Deck, the Studio and the Pedal don't work
 - macOS 26 or newer
-- Node.js 22 or newer, from [nodejs.org](https://nodejs.org) or with `brew install node`
-- Apple's command line tools: `xcode-select --install`
+- For the download, a Mac with Apple silicon (M1 or newer). On an Intel Mac, build it yourself
 
 ## Install
+
+1. Download the newest `Liquid-Deck` ZIP from the [releases page](https://github.com/antonzprl/liquid-deck/releases), open it and drag **Liquid Deck** into your Applications folder.
+2. Open it. macOS says it can't check the app, because it isn't notarized by Apple (that needs a paid developer account). Close that message.
+3. Open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to Liquid Deck. This is needed once for every new version.
+4. Allow **Input Monitoring** when asked, then quit and reopen Liquid Deck.
+
+If you'd rather not open an app macOS can't check, build it yourself.
+
+### Build it yourself
+
+You need Node.js 22 or newer, from [nodejs.org](https://nodejs.org) or with `brew install node`, and Apple's command line tools: `xcode-select --install`.
 
 ```bash
 git clone https://github.com/antonzprl/liquid-deck.git
@@ -31,6 +41,8 @@ cd liquid-deck
 ```
 
 This builds the app on your Mac (about a minute, the first time) and starts it. After that, open it like any other app from `build/Liquid Deck.app`. You can move it to Applications.
+
+### Permissions
 
 macOS asks for two permissions:
 
@@ -80,6 +92,7 @@ Switch off both Claude connections, quit Liquid Deck, then delete the app and th
 ## If something doesn't work
 
 - **The Stream Deck stays dark:** check Input Monitoring in System Settings, and that Elgato's app is closed. The top of the window says what is wrong.
+- **The buttons stopped reacting after an update:** to macOS, every downloaded version is a new app. Remove Liquid Deck from Input Monitoring and Accessibility in System Settings with the minus button, open it again and allow both.
 - **macOS asks for permissions after every build:** without an Apple developer certificate, every build looks like a new app to macOS. A free Apple account is enough: add it in Xcode under Settings, Accounts, and create an "Apple Development" certificate.
 - **The glass looks simpler after a macOS update:** the live glass uses parts of macOS that Apple does not document. If they change, Liquid Deck falls back to calculated glass.
 - **Anything else:** `./neo log` shows what happened.

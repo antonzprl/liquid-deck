@@ -33,6 +33,10 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - Look like Apple made it: dark, SF Symbols semibold, SF Pro, Apple's system colors.
 - Run `./neo test` before every commit, and look at the pictures in `.test/`.
 
+## Releases
+
+`./neo release` builds the download into `build/release/`: Node inside (`Contents/Helpers/node`, version and checksum are in `neo`), signed ad hoc. Never put `./neo build`'s app online: its signature names the owner of the certificate. Everything is compiled for macOS 26 (`-target` in `neo`); without that it only starts on the macOS it was built on.
+
 ## Trying things
 
 `./neo try NAME < commands.txt` runs commands on a simulated Neo. For example `down 5`, `up 5`, `snap NAME` (picture of the Neo), `window`, `shot NAME` (picture of the window), `wait 1`. All of them are in `listenForTestCommands` in `app/main.swift`.
