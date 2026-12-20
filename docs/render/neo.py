@@ -19,6 +19,9 @@ FACE = -2.2                   # the faceplate lies this much below the rim
 COLS, ROWS, TOP = [-30, -10, 10, 30], [18.2, -1.8], 18.2
 BAR_Y = TOP - 37.1
 TILT = math.radians(50)
+DOWN = 1.1 if LOOK.startswith("down") else 0     # all keys pressed, mm
+# how the app holds the Neo in Try: tipped back, turned, rolled (degrees); camera distance and width of the picture in mm. The same numbers are in app/Tilt.swift
+POSE, FAR, WIDE = (24, 15, -11), 420, 120
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -133,13 +136,13 @@ def build(screen_light, lights):
         for c, x in enumerate(COLS):
             # black frame, then the clear cap with its hollow top, the display underneath
             f = slab("frame", x, y, 17.5, 17.5, 4.2, [(0.25, FACE + 0.55), (0.1, FACE + 0.48), (0, FACE + 0.3), (0, -7.8)], black)
-            cut(f, [slab("t", x, y, 16.6, 16.6, 3.8, [(-0.12, FACE + 1), (-0.12, FACE + 0.5), (0, FACE + 0.35), (0, FACE - 2.45)], None)])
+            cut(f, [slab("t", x, y, 16.6, 16.6, 3.8, [(-0.12, FACE + 1), (-0.12, FACE + 0.5), (0, FACE + 0.35), (0, FACE - 2.45 - DOWN)], None)])
             o = even(ring(16.4, 16.4, 3.7, n=120), 320); hollow = lambda px, py: FACE + 0.8 + 0.5 * (abs(px / 8.2) ** 4.5 + abs(py / 8.2) ** 4.5)       # no folds, or reflections break into shards
             side = [(t * 0.955, None) for t in [0.02] + [i / 24 for i in range(1, 25)]] + [(0.968, FACE + 1.335), (0.98, FACE + 1.32), (0.99, FACE + 1.25), (0.997, FACE + 1.13), (1, FACE + 0.98), (1, FACE + 0.9), (1, FACE - 1.7), (1, FACE - 1.75), (0.99, FACE - 1.85)]
-            k = loft("key", [[(x + t * px, y + t * py, z or hollow(t * px, t * py)) for px, py in o] for t, z in side], glass, 50)
+            k = loft("key", [[(x + t * px, y + t * py, (z or hollow(t * px, t * py)) - DOWN) for px, py in o] for t, z in side], glass, 50)
             q = (3 + 126 * c, 9 + 126 * r)
-            d = plane("picture", x, y, FACE - 2.0, 96 * U, 96 * U, display, (q[0], q[1], q[0] + 96, q[1] + 96))
-            parts += [f, k, d, plane("edge", x, y, FACE - 2.05, 16.6, 16.6, matte)]
+            d = plane("picture", x, y, FACE - 2.0 - DOWN, 96 * U, 96 * U, display, (q[0], q[1], q[0] + 96, q[1] + 96))
+            parts += [f, k, d, plane("edge", x, y, FACE - 2.05 - DOWN, 16.6, 16.6, matte)]
     f = slab("bar frame", 0, BAR_Y, 37.9, 9.2, 2.25, [(0.1, FACE - 0.2), (0, FACE - 0.3), (0, -5.8)], black)
     cut(f, [slab("t", 0, BAR_Y, 37.5, 8.8, 2.05, [(0, FACE + 1), (0, FACE - 1.6)], None)])
     g = slab("bar glass", 0, BAR_Y, 37.4, 8.7, 2.0, [(0.22, FACE - 0.12), (0.08, FACE - 0.17), (0, FACE - 0.3), (0, FACE - 1.2)], glass)
@@ -222,10 +225,15 @@ def check():          # the angle of one of Elgato's photos, to compare the prop
 # "case" has a dark display: the case and what the clear keys reflect. "through" has a white display and no light:
 # how much of the display gets through at every point. docs/render/case.py puts them together
 def above():
-    sc.render.film_transparent = True; n = Vector((0, -math.sin(TILT), math.cos(TILT))); c = M0 @ Vector((0, 0, 0)); camera(c + n * 70, c, 50)
-    sc.camera.data.type = "ORTHO"; sc.camera.data.ortho_scale = W * S
+    sc.render.film_transparent = True
     for o in sc.objects:
         if o.name.split(".")[0] in ("cable", "base", "sole", "strut"): o.hide_render = True
+    if "-" in LOOK:           # tilted, for Try
+        a, b, c = map(math.radians, POSE); R = Matrix.Rotation(c, 4, "Z") @ Matrix.Rotation(-a, 4, "X") @ Matrix.Rotation(-b, 4, "Y")
+        cam = bpy.data.cameras.new("camera"); cam.sensor_fit = "HORIZONTAL"; cam.sensor_width = 36; cam.lens = 36 * FAR / WIDE; cam.clip_end = 1000
+        o = bpy.data.objects.new("camera", cam); sc.collection.objects.link(o); sc.camera = o; o.matrix_world = M0 @ R.inverted() @ Matrix.Translation((0, 0, FAR * S)); return
+    n = Vector((0, -math.sin(TILT), math.cos(TILT))); c = M0 @ Vector((0, 0, 0)); camera(c + n * 70, c, 50)
+    sc.camera.data.type = "ORTHO"; sc.camera.data.ortho_scale = W * S
 def case():
     global M0; M0 = build(0.0, [(0.03, 0.03, 0.03)] * 2); above(); world((0.5, 0.5, 0.54), 0.2)
     area((-20, 12, 24), 14, 3000, (1, 1, 1), on="neo"); area((24, 12, 14), 12, 3000, (0.85, 0.85, 1), on="neo")
@@ -233,7 +241,10 @@ def case():
 def through():
     global M0; M0 = build(1.0, [(0, 0, 0)] * 2); above(); world((0, 0, 0), 0)
     e = bpy.data.materials["display"].node_tree; n = next(x for x in e.nodes if x.type == "EMISSION"); e.links.remove(n.inputs["Color"].links[0]); n.inputs["Color"].default_value = (1, 1, 1, 1)
-LOOKS = dict(case=case, through=through, check=check, studio=studio, night=night, close=close)
+def real():           # with the picture on the display, to compare the app with
+    global M0; M0 = build(1.0, PINK); above(); world((0.5, 0.5, 0.54), 0.2); area((-12, -22, 26), 14, 9000, (0.93, 0.95, 1), seen=False)
+LOOKS = {"up-case": case, "up-through": through, "down-case": case, "down-through": through, "up-real": real}
+LOOKS |= dict(case=case, through=through, check=check, studio=studio, night=night, close=close)
 LOOKS[LOOK]()
 
 # ---------- render ----------
@@ -243,7 +254,7 @@ try: p.compute_device_type = "METAL"; p.get_devices(); [setattr(d, "use", d.type
 except Exception as e: print("no GPU:", e)
 cy.samples = SAMPLES; cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0.01; cy.use_denoising = True
 cy.max_bounces = 16; cy.transmission_bounces = 12; cy.glossy_bounces = 8; cy.caustics_refractive = False; cy.caustics_reflective = False; cy.sample_clamp_indirect = 6
-r = sc.render; r.resolution_x = WIDTH; r.resolution_y = round(WIDTH * H / W) if LOOK in ("case", "through") else WIDTH * 9 // 16; r.filepath = OUT; r.image_settings.file_format = "PNG"
-sc.view_settings.view_transform = "Standard" if LOOK == "through" else "Khronos PBR Neutral"       # keeps the colors of the display as they are
+r = sc.render; r.resolution_x = WIDTH; r.resolution_y = round(WIDTH * 0.8) if "-" in LOOK else round(WIDTH * H / W) if LOOK in ("case", "through") else WIDTH * 9 // 16; r.filepath = OUT; r.image_settings.file_format = "PNG"
+sc.view_settings.view_transform = "Standard" if LOOK.endswith("through") else "Khronos PBR Neutral"       # keeps the colors of the display as they are
 if len(a) > 6: bpy.ops.wm.save_as_mainfile(filepath=a[6])
 bpy.ops.render.render(write_still=True)

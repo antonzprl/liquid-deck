@@ -201,10 +201,12 @@ struct LibraryItem: View {
 // ---------- the deck ----------
 struct NeoView: View {
     @ObservedObject var s: Studio
+    @State private var tilted = false         // while you try it, and until it is straight again
     var body: some View {
         let b = Board.now, f = b.face
         GeometryReader { g in
             let k = min(g.size.width / f.width, g.size.height / f.height, 1.6)
+            ZStack {
             ZStack(alignment: .topLeading) {
                 if b.art != nil { RoundedRectangle(cornerRadius: b.corner * k, style: .continuous).fill(Color(hex: "#050507")).padding(4 * k).shadow(color: .black.opacity(0.55), radius: 26 * k, y: 20 * k) }
                 else { RoundedRectangle(cornerRadius: b.corner * k, style: .continuous).fill(LinearGradient(colors: [Color(hex: "#494b52"), Color(hex: "#27282c"), Color(hex: "#222327")], startPoint: .top, endPoint: .bottom))
@@ -228,9 +230,14 @@ struct NeoView: View {
                         RoundedRectangle(cornerRadius: 24 * k, style: .continuous).stroke(Color(hex: "#0a84ff"), lineWidth: 4 * k).frame(width: 106 * k, height: 106 * k).position(x: r.midX * k, y: r.midY * k).allowsHitTesting(false).zIndex(5.5)
                     }
                 }
-                if s.trying { PressPad(s: s).frame(width: f.width * k, height: f.height * k).zIndex(9) }
+            }
+            .frame(width: f.width * k, height: f.height * k).opacity(tilted ? 0 : 1)
+            if tilted { TryNeo(s: s, lamps: s.deck.lamps, pressed: s.deck.touched, k: k) { if !s.trying { tilted = false } } }
+            if s.trying { PressPad(s: s) }
             }
             .frame(width: f.width * k, height: f.height * k)
+            .onAppear { if b.art != nil { DispatchQueue.global(qos: .utility).async { _ = Tilt.pictures } } }        // ready before the first click on Try
+            .onChange(of: s.trying, initial: true) { if s.trying, Tilt.works { tilted = true } }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("win")) } action: { s.neo = $0 }
             .frame(width: g.size.width, height: g.size.height)
         }.aspectRatio(f.width / f.height, contentMode: .fit).frame(maxWidth: f.width * 1.6)
@@ -432,12 +439,16 @@ struct TouchView: View {
     let side: Int
     let k: CGFloat
     @State private var over = false
+    /// its color, and how far it shines
+    static func light(_ s: Studio, _ lamps: Lamps, _ side: Int) -> (fill: Color, glow: Double) {
+        let l = LEDS[s.page.touch.color] ?? [0, 0, 0], m = lamps.now[side], power = s.store.layout.lights ?? Layout.lights
+        if s.page.touch.color == "off" { return (Color(hex: "#3a3a3e"), 0) }
+        let c = s.page.touch.color == "match" ? Color(.sRGB, red: m[0], green: m[1], blue: m[2]) : Color(.sRGB, red: Double(l[0]) / 255, green: Double(l[1]) / 255, blue: Double(l[2]) / 255)
+        return (c.opacity(0.3 + 0.7 * power), power)
+    }
     var body: some View {
-        let l = LEDS[s.page.touch.color] ?? [0, 0, 0], off = s.page.touch.color == "off"
-        let m = lamps.now[side], match = s.page.touch.color == "match"
-        let c = off ? Color(hex: "#3a3a3e") : match ? Color(.sRGB, red: m[0], green: m[1], blue: m[2]) : Color(.sRGB, red: Double(l[0]) / 255, green: Double(l[1]) / 255, blue: Double(l[2]) / 255)
-        let power = s.store.layout.lights ?? Layout.lights
-        Capsule().fill(c.opacity(off ? 1 : 0.3 + 0.7 * power)).frame(width: (Board.now.art != nil ? 66 : 60) * k, height: 8 * k).shadow(color: off ? .clear : c.opacity(power), radius: (3 + 8 * power) * k)
+        let l = TouchView.light(s, lamps, side)
+        Capsule().fill(l.fill).frame(width: (Board.now.art != nil ? 66 : 60) * k, height: 8 * k).shadow(color: l.glow == 0 ? .clear : l.fill, radius: (3 + 8 * l.glow) * k)
             .frame(width: 96 * k, height: 38 * k)
             .overlay(Capsule().stroke(.white, lineWidth: 2.5).frame(width: 74 * k, height: 22 * k).opacity(s.pick == .touch ? 1 : over ? 0.35 : 0))
             .contentShape(Rectangle()).onHover { over = $0 }.onTapGesture { s.pick = .touch }

@@ -57,7 +57,7 @@ final class Studio: ObservableObject {
     @Published var barDrag: (kind: String, at: CGPoint)?      // an Infobar from the library
     @Published var shelf = 0                                  // library: 0 buttons, 1 Infobars
     @Published var pageIndex = 0
-    let faces: Faces, alive: Alive
+    let faces: Faces, alive: Alive, photosNow = Photos()      // photosNow: what the Neo shows right now
     @Published var shortcuts: [String] = []
     @Published var photos: [String] = Walls.myPhotos()
     @Published var busyPhoto = false
@@ -80,6 +80,8 @@ final class Studio: ObservableObject {
     /// key or touch point under a point of the window
     func spot(at p: CGPoint) -> Int? {
         let b = Board.now, k = neo.width / b.face.width
+        var p = p
+        if trying, Tilt.works, k > 0 { let q = Tilt.flat(CGPoint(x: (p.x - neo.minX) / k, y: (p.y - neo.minY) / k), b.face); p = CGPoint(x: neo.minX + q.x * k, y: neo.minY + q.y * k) }
         if b.touch, k > 0 { for i in 0..<2 { if CGRect(x: neo.minX + (b.pad.x + (i == 0 ? 3 : 381)) * k, y: neo.minY + (b.pad.y + 272) * k, width: 96 * k, height: 38 * k).contains(p) { return b.keys + i } } }
         return slot(at: p)
     }

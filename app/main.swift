@@ -118,7 +118,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     // ---------- which model, and who owns it ----------
     private func makeRoom() -> GlassRoom? {
         let b = Board.now
-        return GlassRoom(faces: faces, alive: alive, layout: { [unowned self] in (layout.layout, deck.now) }, out: { [painter] p, i, im in if b === Board.now { painter.picture(page: p, slot: i, image: im) } })
+        return GlassRoom(faces: faces, alive: alive, layout: { [unowned self] in (layout.layout, deck.now) }, out: { [unowned self, painter] p, i, im in if b === Board.now { painter.picture(page: p, slot: i, image: im); DispatchQueue.main.async { if b === Board.now, p == self.deck.now.id { self.studio.photosNow.now[i] = im } } } })
     }
     func present() -> [Board] { FAKE == nil ? DeckDevice.present() : unplugged ? [] : [plugged] }
     private func look(_ now: [Board]) { if studio.here.map(\.id) != now.map(\.id) { studio.here = now } }
@@ -138,7 +138,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         room?.close(); room = nil
         layout.save()
         painter.change(to: b)
-        faces.now = [:]; alive.ripples = [:]; alive.owner = ""
+        faces.now = [:]; studio.photosNow.now = [:]; alive.ripples = [:]; alive.owner = ""
         layout.open(BASE + "/" + b.file)
         deck.changed(page: FAKE != nil ? 0 : store.integer(forKey: b.pageKey))
         studio.boardChanged()                 // before the new room: it lets the window draw while it starts

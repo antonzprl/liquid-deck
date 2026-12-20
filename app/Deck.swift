@@ -159,8 +159,10 @@ final class Deck {
     private func light(_ v: Int) { let v = max(10, min(100, v)); knobs.brightness = Double(v); knobs.refresh(); setLight(v) }
 
     // ---------- presses ----------
+    let touched = Pressed()                   // for the window: which keys are down
     func input(_ i: Int, _ on: Bool) {
         let left = Board.now.keys
+        if i < left { if on { touched.now.insert(i) } else { touched.now.remove(i) } }
         if i >= left {
             if on { run((i == left ? now.touch.left : now.touch.right) ?? Act(kind: "page", value: i == left ? "prev" : "next"), nil) }
             return
@@ -204,6 +206,7 @@ final class Deck {
     }
     /// nothing may stay "held" when the page changes or the Neo is unplugged (a held volume key repeats)
     func releaseAll() {
+        if !touched.now.isEmpty { touched.now = [] }
         for i in pressed.keys { pressed[i]!.used = true }
         for i in Set(down.keys).union(pressed.keys) { release(i) }
         tapped.values.forEach { $0.cancel() }; tapped = [:]

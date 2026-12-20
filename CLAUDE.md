@@ -17,7 +17,8 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Walls.swift`, `Scenery.swift` | Wallpapers, the sun, drawing the built-in wallpapers |
 | `app/Connections.swift` | Spotify, Claude, permissions |
 | `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window |
-| `app/neo.heic`, `docs/render/` | The rendered case of the Neo in the window, and the Blender scripts that make it and the pictures in the README |
+| `app/Tilt.swift` | Try in 3D: the Neo tips back and its keys go down |
+| `app/neo*.heic`, `docs/render/` | The rendered case of the Neo in the window, and the Blender scripts that make it and the pictures in the README |
 | `engine/src/engine.js` | Logic of all buttons and the Infobar |
 | `engine/src/look.js` | What lies on the glass, as layers for the helper |
 | `engine/src/spotify.js`, `volume.js` | The Spotify app on this Mac (works without a login), the Mac's volume |
@@ -55,7 +56,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - **New connection:** `Connections.swift` for the switch, `neoConfig` and `neoState` for the messages between app and engine. Off by default, and say what it costs or changes.
 - **New built-in wallpaper:** `Scenery.looks` and `Walls.builtIn`.
 - **New model:** an entry in `Board.swift`. If it speaks another USB protocol or wants other pictures, also `packets`, `DeckDevice` and `Painter`. Add it to `tests/`.
-- **Another case for the window, or one for another model:** render `case` and `through` with `docs/render/neo.py` (2160 px), join them with `case.py`, load it in `Board.art` and set `pad`, `corner` and `face` to its real proportions. One Blender at a time: several at once corrupt each other's pictures.
+- **Another case for the window, or one for another model:** render `case` and `through` with `docs/render/neo.py` (2160 px), join them with `case.py`, load it in `Board.art` and set `pad`, `corner` and `face` to its real proportions. One Blender at a time: several at once corrupt each other's pictures. For Try also `up-case`, `up-through`, `down-case`, `down-through`; `up-real` shows a real display, to compare with. Their angle (`POSE`, `FAR`, `WIDE`) is in `neo.py`, `case.py` and `Tilt.swift` and must be the same in all three.
 - **New Swift file:** put it in `app/`, it is included automatically.
 
 ## Models
@@ -64,6 +65,8 @@ One deck at a time. `Board.now` is the model in use, only `App.use` changes it. 
 
 ## Learned the hard way
 
+- The tilted Neo shows the pictures `GlassRoom` takes for the real one (`Studio.photosNow`), because live glass cannot be turned in space. SwiftUI makes a second, invisible `TiltView` for VoiceOver: only the one with a window may listen for pictures.
+- Screenshots in tests fail while the display is off: `caffeinate -d ./neo try NAME`.
 - The rendered case lies on top of the keys (`zIndex` 5) and is clear where the displays are. Whatever is dragged or lands has to be above it, whatever belongs in a key below it. Never lay a tint over the clear parts, it changes the colors of the glass.
 - The window and the Neo draw glass through the same `Layout.scene()`. Never draw it separately for one of them.
 - `NSGlassEffectView` only renders fully in an active window. `GlassLayer` doesn't have that problem.

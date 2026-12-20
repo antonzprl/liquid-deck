@@ -64,4 +64,22 @@ click 405 495
 wait .3
 state
 shot case
+try on
+wait 1
+click 755 481
+wait .6
+state
+click 402 447
+wait .6
+state
+down 6
+wait .3
+shot try
+up 6
+try off
+wait 1
+click 780 387
+wait .3
+state
+shot straight
 times
