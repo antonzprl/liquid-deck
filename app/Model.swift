@@ -60,6 +60,14 @@ struct Layout: Codable, Equatable {
             Page(id: 0, name: "Home", wall: "sun-std", slots: [vol, Kind.all["play"]!.make(), Kind.all["skip"]!.make(), Key(kind: "focus"), nil, app("Safari", "/Applications/Safari.app", "safari"), shot, Kind.all["folder"]!.make()], touch: light),
             Page(id: 1, name: "Work", wall: "std-violet", slots: [vol, app("Calendar", "/System/Applications/Calendar.app", "calendar"), app("Notes", "/System/Applications/Notes.app", "note.text"), app("Reminders", "/System/Applications/Reminders.app", "checklist"), nil, nil, nil, Kind.all["folder"]!.make()], touch: light)])
     }
+    /// without wallpapers that don't exist for this model
+    func fitted() -> Layout {
+        var l = self
+        l.suns = l.suns?.filter { Walls.fits($0) }; if l.suns?.isEmpty == true { l.suns = nil }
+        let gone = Set((suns ?? []).map(\.id)).subtracting((l.suns ?? []).map(\.id))
+        for i in l.pages.indices where gone.contains(l.pages[i].wall) || !Walls.fits(l.pages[i].wall) { l.pages[i].wall = Walls.standardSun.id }
+        return l
+    }
     /// never trust a file: the right number of slots, no unknown buttons, nothing under the volume
     func checked() -> Layout? {
         var l = self, seen = Set<Int>(), seen2 = Set([Walls.standardSun.id])
@@ -120,7 +128,7 @@ final class Store: ObservableObject {
 
     init(path: String) {
         self.path = path
-        layout = Store.read(path) ?? .standard
+        layout = (Store.read(path) ?? .standard).fitted()
         Walls.suns = layout.suns ?? []; Walls.place = layout.place
     }
     /// the layout of another model; its first one keeps your glass and your sun sets
@@ -130,7 +138,7 @@ final class Store: ObservableObject {
         path = new; past = []; lastEdit = ("", .distantPast); state = .saved; last = nil
         var l = Store.read(new) ?? .standard
         if !FileManager.default.fileExists(atPath: new) { l.glass = old.glass; l.suns = old.suns; l.place = old.place; l.lights = old.lights }
-        layout = l
+        layout = l.fitted()
         Walls.suns = layout.suns ?? []; Walls.place = layout.place
     }
     private static func read(_ path: String) -> Layout? {

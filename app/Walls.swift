@@ -42,8 +42,11 @@ enum Walls {
     }
     static func slices(_ w: String) -> String { folder(w) + "/bg" }
     private static func exists(_ dir: String) -> Bool { FileManager.default.fileExists(atPath: dir + "/tile/done") }
+    /// photos added before 2.4 exist only cut for the Neo, so other models can't use them
+    static func fits(_ w: String) -> Bool { Board.now === Board.neo || !w.hasPrefix("photo-") || FileManager.default.fileExists(atPath: "\(photos)/\(w)/full.jpg") }
+    static func fits(_ s: SunSet) -> Bool { SunSet.phases.allSatisfy { fits(s[$0.0]) } }
     static func myPhotos() -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: photos)) ?? []).filter { $0.hasPrefix("photo-") && exists(photos + "/" + $0) && (Board.now === Board.neo || FileManager.default.fileExists(atPath: "\(photos)/\($0)/full.jpg")) }.sorted()
+        ((try? FileManager.default.contentsOfDirectory(atPath: photos)) ?? []).filter { $0.hasPrefix("photo-") && exists(photos + "/" + $0) && fits($0) }.sorted()
     }
     static func name(_ w: String) -> String {
         sun(w)?.name ?? builtIn.first { $0.0 == w }?.1 ?? (try? String(contentsOfFile: "\(photos)/\(w)/name.txt", encoding: .utf8)) ?? "Photo"
