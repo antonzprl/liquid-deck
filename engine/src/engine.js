@@ -405,6 +405,24 @@ function readUsage() {
   tellApp();
 }
 setInterval(readUsage, 3000);
+// the optional check for the desktop app: after something happened in Claude Code, at most every 10 minutes
+const CHECK_EVERY = 10 * 60000;
+let checkAt = 0, checking = false, checkNote = "", checkSoon = null, checkWatch = null;
+function checkUsage() {
+  checkSoon = null;
+  if (checking || !conf.check || !claudeState.usage) return;
+  checking = true; checkAt = Date.now();
+  claude.ask((note) => { checking = false; checkNote = note; readUsage(); tellApp(); });
+}
+function claudeActive() {
+  if (checkSoon || checking || !conf.check || !claudeState.usage) return;
+  checkSoon = setTimeout(checkUsage, Math.max(15000, checkAt + CHECK_EVERY - Date.now()));       // a moment later, so the answer you wait for comes first
+}
+function checkSetup() {
+  const on = conf.check && claudeState.usage;
+  if (on && !checkWatch) { checkWatch = claude.watch(claudeActive); if (!usage || Date.now() - usage.at > CHECK_EVERY) checkUsage(); }
+  if (!on) { if (checkWatch) checkWatch.close(); checkWatch = null; clearTimeout(checkSoon); checkSoon = null; checkNote = ""; }
+}
 
 function drawUsage(ctx) {
   const weekly = usageCtx.get(ctx) === "7d";
@@ -413,7 +431,7 @@ function drawUsage(ctx) {
 let battAC = null, battPct = null;
 const ACTION_BAR = "infobar";
 const barCtx = new Set();
-const conf = { h12: false, monthFirst: false, spotifyId: "", focusMusic: false };      // from the app
+const conf = { h12: false, monthFirst: false, spotifyId: "", focusMusic: false, check: false };      // from the app
 const clock = (d) => { const s = d.toLocaleTimeString(conf.h12 ? "en-US" : "de-DE", { hour: conf.h12 ? "numeric" : "2-digit", minute: "2-digit", hour12: conf.h12 }); return s.replace(/\s?[AP]M$/i, ""); };
 function drawBar(ctx) {
   const now = new Date();
@@ -1280,15 +1298,15 @@ ccSock.on("message", (m) => {
 ccSock.bind(claude.PORT, "127.0.0.1");
 // what the app's Connections page shows
 function tellApp() {
-  send({ event: "neoState", payload: { spotify: spotTok ? "on" : spotNote || "off", claude: claudeState, usageAt: usage ? usage.at : 0 } });
+  send({ event: "neoState", payload: { spotify: spotTok ? "on" : spotNote || "off", claude: claudeState, usageAt: usage ? usage.at : 0, checkNote } });
 }
-function configure(p) { Object.assign(conf, p); lastSpImage = null; drawAllUsage(); focusDraw(); tellApp(); }
+function configure(p) { Object.assign(conf, p); lastSpImage = null; drawAllUsage(); focusDraw(); checkSetup(); tellApp(); }
 function claudeSwitch(p) {
   let error = "";
   try { if ("usage" in p) claude.setUsage(!!p.usage); if ("messages" in p) claude.setMessages(!!p.messages); } catch (e) { error = e.message; log("claude: " + error); }
   claudeState = claude.status(); if (error) claudeState.error = error;
   usage = claudeState.usage ? claude.usage() : null;
-  drawAllUsage(); tellApp();
+  checkSetup(); drawAllUsage(); tellApp();
 }
 // 4) charging / low battery
 let battLowWarned = 100;

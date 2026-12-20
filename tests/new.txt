@@ -25,6 +25,10 @@ claude messages on
 wait 1
 connected
 snap usage
+pick page
+connections
+wait .6
+shot check
 claude usage off
 claude messages off
 wait 1

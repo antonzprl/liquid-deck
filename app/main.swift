@@ -362,6 +362,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "connections": studio.pick = .connections
                     case "pick!": studio.setUp(Int(w[1])!)
                     case "claude": deck.connections.claude(w[1], w[2] == "on")
+                    case "check": deck.connections.check = w[1] == "on"
                     case "connected": let c = deck.connections; print("CONNECTED spotify=\(c.spotify) usage=\(c.usage) messages=\(c.messages) error=\(c.error)")
                     case "opt": let i = Int(w[1])!; studio.editKey(i) { $0.opts = ($0.opts ?? [:]).merging([w[2]: w[3...].joined(separator: " ")]) { $1 } }
                     case "wall": studio.edit { $0.wall = w[1] }

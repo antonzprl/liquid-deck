@@ -51,6 +51,8 @@ Click **Connections** at the top of the window. Everything there is optional and
 
 **Claude usage.** Shows your 5-hour and weekly limits. Neo Keys never sees your Claude login: Claude Code passes these numbers to a [status line script](https://code.claude.com/docs/en/statusline), and Neo Keys reads them from there. They update while you use Claude Code in the terminal. If you already have a status line, it stays.
 
+The Claude desktop app doesn't run status lines. For it, you can switch on **Also Check for the Desktop App**. **This uses a little of your limit:** Neo Keys then sends a one-word message to Haiku through Claude Code and reads the limits from the reply. That is about 600 tokens per check, at most every 10 minutes, and only while you use Claude Code. It is off by default.
+
 **Claude Code messages.** The Infobar tells you when Claude Code finished or needs you, through [hooks](https://code.claude.com/docs/en/hooks).
 
 Both Claude switches add an entry to `~/.claude/settings.json` and remove it again when switched off. The file as it was before is kept next to it.
@@ -65,7 +67,7 @@ Add a photo in the page settings, or select "Follows the Sun", click "Use My Own
 
 ## Your data
 
-Everything stays on your Mac, in `~/Library/Application Support/Neo Keys`. There is no tracking and no server. The only connection to the internet is to Spotify: album covers, and the login if you use it.
+Everything stays on your Mac, in `~/Library/Application Support/Neo Keys`. There is no tracking and no server. The app itself only connects to Spotify: album covers, and the login if you use it. The optional usage check goes through Claude Code.
 
 ## Remove it
 

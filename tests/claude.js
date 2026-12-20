@@ -27,4 +27,14 @@ for (const before of [undefined, "{}", JSON.stringify(own)]) {
   assert.deepEqual(get(), old, "everything as before");
 }
 const b = home("{ broken"); assert.throws(() => b.c.setUsage(true)); assert.throws(() => b.c.setMessages(true)); assert.equal(b.raw(), "{ broken"); assert(b.c.status().error);
+// the optional check, with a pretend Claude Code
+const k = home("{}"), bin = path.join(process.env.HOME, ".local/bin"), prog = path.join(bin, "claude"); fs.mkdirSync(bin, { recursive: true });
+const pretend = (s) => { fs.writeFileSync(prog, "#!/bin/sh\n" + s); fs.chmodSync(prog, 0o755); };
+const ask = () => new Promise((r) => k.c.ask(r));
+(async () => {
+  process.env.ANTHROPIC_API_KEY = "secret";
+  pretend(`[ -z "$ANTHROPIC_API_KEY" ] || exit 1\ncase "$*" in *--no-session-persistence*) ;; *) exit 1;; esac\necho '{"type":"system"}'\necho '{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":0.87,"resetsAt":${Math.floor(Date.now() / 1000) + 900}},"seven_day":{"utilization":0.36,"resetsAt":${Math.floor(Date.now() / 1000) + 9000}}}}}'\n`);
+  assert.equal(await ask(), ""); assert.deepEqual([k.c.usage().five_hour.utilization, k.c.usage().seven_day.utilization], [87, 36]);
+  pretend("exit 1\n"); assert(await ask()); assert.equal(k.c.usage().five_hour.utilization, 87, "a failed check keeps the last numbers");
 console.log("claude connection: ok, settings restored exactly");
+})().catch((e) => { console.log("claude connection: FAILED " + e.message); process.exit(1); });

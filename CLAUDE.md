@@ -20,7 +20,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 ## Rules
 
 - New fields in `Layout`, `Page` and `Key` must be optional, or old layout files can't be read.
-- Never read or store a Claude login. Usage comes only from the status line.
+- Never read or store a Claude login. Usage comes only from Claude Code itself: the status line, or the optional check in `claude.js`.
 - Change `~/.claude/settings.json` only when the user flips a switch, and restore it exactly.
 - Nothing personal in the code: no names, places or paths of one person. User data belongs in the data folder.
 - No pictures by others in this project. Built-in wallpapers are drawn by `Scenery.swift`.

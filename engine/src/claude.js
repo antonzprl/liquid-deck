@@ -86,5 +86,33 @@ exit 0
       return { at, five_hour: w(u.five_hour), seven_day: w(u.seven_day) };
     } catch { return null; }
   }
-  return { PORT, USAGE, status, setUsage, setMessages, usage };
+
+  // ---------- the optional check, for the Claude desktop app, which runs no status line ----------
+  // Asks Claude Code itself for a one-word answer; it reports the limits along with it. Uses a little of the limit (about 600 tokens on Haiku).
+  function program() {
+    const home = path.dirname(HOME), app = path.join(home, "Library", "Application Support", "Claude", "claude-code");
+    let inApp = [];      // the copy inside the desktop app, newest version first
+    try { inApp = fs.readdirSync(app).sort((a, b) => b.localeCompare(a, "en", { numeric: true })).map((v) => path.join(app, v, "claude.app", "Contents", "MacOS", "claude")); } catch {}
+    return [path.join(home, ".local", "bin", "claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude", ...inApp].find((p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } });
+  }
+  function ask(done) {           // done(error text or "")
+    const bin = program();
+    if (!bin) return done("Claude Code was not found");
+    const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(ANTHROPIC|CLAUDE)/.test(k) || k === "NODE_OPTIONS") delete env[k];      // your plan, never an API key
+    fs.mkdirSync(DIR, { recursive: true });
+    // no tools, settings, hooks or saved chat
+    const p = require("child_process").execFile(bin, ["-p", "ok", "--model", "haiku", "--system-prompt", "Reply only: ok", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+      "--no-session-persistence", "--output-format", "stream-json", "--verbose"], { cwd: DIR, env, timeout: 60000, maxBuffer: 4 << 20 }, (e, out) => {
+      let w = null;
+      for (const l of String(out || "").split("\n")) try { const d = JSON.parse(l); if (d.type === "rate_limit_event") w = d.rate_limit_info.unifiedWindows || w; } catch {}
+      if (!w) { log("claude check: no limits" + (e ? ", " + String(e.code || e.signal || "failed") : "")); return done("The last check got no numbers"); }
+      const u = {}; for (const k of ["five_hour", "seven_day"]) if (w[k] && typeof w[k].utilization === "number") u[k] = { used_percentage: Math.round(w[k].utilization * 1000) / 10, resets_at: w[k].resetsAt };
+      fs.writeFileSync(USAGE + ".new", JSON.stringify(u)); fs.renameSync(USAGE + ".new", USAGE);
+      done("");
+    });
+    p.stdin.end();
+  }
+  /// calls back when a Claude Code session writes something. Only notices that a file changed, never reads it
+  function watch(f) { try { const w = fs.watch(path.join(HOME, "projects"), { recursive: true }, f); w.on("error", () => {}); return w; } catch { return null; } }
+  return { ask, watch, PORT, USAGE, status, setUsage, setMessages, usage };
 };

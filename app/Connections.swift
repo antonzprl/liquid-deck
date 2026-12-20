@@ -5,7 +5,7 @@ import IOKit.hid
 import SwiftUI
 
 final class Connections: ObservableObject {
-    private struct File: Codable { var spotifyId = "", focusMusic = false, usage = false }
+    private struct File: Codable { var spotifyId = "", focusMusic = false, usage = false, check: Bool? }
     static let redirect = "http://127.0.0.1:47812/callback"
     private static func template(_ t: String) -> String { DateFormatter.dateFormat(fromTemplate: t, options: 0, locale: .current) ?? "" }
     static let h12 = template("j").contains("a"), monthFirst = template("dMMMM").hasPrefix("M")
@@ -16,6 +16,7 @@ final class Connections: ObservableObject {
     @Published private(set) var messages = false
     @Published private(set) var error = ""
     @Published private(set) var usageAt: Date?
+    @Published private(set) var checkNote = ""
     var send: (String, [String: Any]) -> Void = { _, _ in }
     var onChange: () -> Void = {}
     private let path: String
@@ -32,14 +33,15 @@ final class Connections: ObservableObject {
     var usage: Bool { file.usage }
     var spotifyId: String { get { file.spotifyId } set { change { $0.spotifyId = newValue.trimmingCharacters(in: .whitespacesAndNewlines) }; tellEngine() } }
     var focusMusic: Bool { get { file.focusMusic } set { change { $0.focusMusic = newValue }; tellEngine() } }
-    func tellEngine() { send("neoConfig", ["h12": Connections.h12, "monthFirst": Connections.monthFirst, "spotifyId": file.spotifyId, "focusMusic": file.focusMusic]) }
+    var check: Bool { get { file.check == true } set { change { $0.check = newValue }; tellEngine() } }
+    func tellEngine() { send("neoConfig", ["h12": Connections.h12, "monthFirst": Connections.monthFirst, "spotifyId": file.spotifyId, "focusMusic": file.focusMusic, "check": check]) }
     func login(_ on: Bool) { send("neoSpotify", ["do": on ? "login" : "logout"]) }
     func claude(_ what: String, _ on: Bool) { send("neoClaude", [what: on]) }
 
     func heard(_ p: [String: Any]) {
         spotify = p["spotify"] as? String ?? "off"
         let c = p["claude"] as? [String: Any] ?? [:]
-        found = c["found"] as? Bool ?? false; messages = c["messages"] as? Bool ?? false; error = c["error"] as? String ?? ""
+        found = c["found"] as? Bool ?? false; messages = c["messages"] as? Bool ?? false; error = c["error"] as? String ?? ""; checkNote = p["checkNote"] as? String ?? ""
         let at = (p["usageAt"] as? NSNumber)?.doubleValue ?? 0; usageAt = at > 0 ? Date(timeIntervalSince1970: at / 1000) : nil
         let u = c["usage"] as? Bool ?? false
         if u != file.usage { change { $0.usage = u }; onChange() }
@@ -84,8 +86,14 @@ struct ConnectionsPanel: View {
         card("Claude", "sparkles") {
             if c.found || c.usage || c.messages {
                 toggle("Usage Limits", c.usage) { c.claude("usage", $0) }
-                text(c.usage ? c.usageAt.map { "Last numbers: " + $0.formatted(.relative(presentation: .named)) + ". They update while you use Claude Code." } ?? "The first numbers arrive after your next message in Claude Code."
+                text(c.usage ? c.usageAt.map { "Last numbers: " + $0.formatted(.relative(presentation: .named)) + ". They update while you use Claude Code" + (c.check ? "." : " in the terminal.") } ?? "The first numbers arrive after your next message in Claude Code\(c.check ? "" : " in the terminal")."
                              : "Shows your 5-hour and weekly limit. Claude Code passes them to a small script, so Neo Keys never needs your login.")
+                if c.usage {
+                    toggle("Also Check for the Desktop App", c.check) { c.check = $0 }
+                    Label("Uses a little of your limit. The desktop app doesn’t pass on the numbers, so Neo Keys sends Claude a one-word message and reads them from the reply: about 600 tokens on Haiku, at most every 10 minutes, only while you use Claude Code.", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Color(hex: "#ff9f0a")).fixedSize(horizontal: false, vertical: true)
+                    if !c.checkNote.isEmpty { state(c.checkNote, "#ff453a") }
+                }
                 toggle("Tell Me When It’s Done", c.messages) { c.claude("messages", $0) }
                 text("The Infobar shows when Claude Code finished or needs you.")
                 text("Switching these on adds an entry to Claude Code’s settings.json, switching them off removes it. A copy of the file is kept next to it.")
