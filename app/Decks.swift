@@ -58,6 +58,7 @@ struct DeckIcon: View {
                     let r = b.place(i).offsetBy(dx: 24, dy: 24)
                     RoundedRectangle(cornerRadius: 20 * k, style: .continuous).fill(.white.opacity(0.75)).frame(width: r.width * k, height: r.height * k).offset(x: r.minX * k, y: r.minY * k)
                 }
+                ForEach(0..<b.dials, id: \.self) { i in Circle().fill(.white.opacity(0.45)).frame(width: 92 * k, height: 92 * k).position(x: b.knob(i).x * k, y: b.knob(i).y * k) }
             }.frame(width: b.face.width * k, height: b.face.height * k).frame(width: g.size.width, height: g.size.height)
         }
     }

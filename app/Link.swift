@@ -46,13 +46,40 @@ extension Board {
     /// a picture from the engine as packets for this model
     func packets(_ slot: Int, _ im: CGImage) -> [[UInt8]] {
         if mini { return Mini.packets(slot, Mini.bmp(Painter.keyPicture(im, upright: true))) }
+        if slot == bar && dials > 0 { return jpegPackets(cmd: Cmd.bar, index: 0, Painter.jpeg(Painter.turned(im, 200 * dials, 100))) }
         return slot == bar && infobar ? jpegPackets(cmd: Cmd.bar, index: 0, Painter.jpeg(Painter.barPicture(im))) : jpegPackets(cmd: Cmd.key, index: UInt8(slot), Painter.jpeg(Painter.keyPicture(im), 1))
     }
     var logo: [UInt8] { mini ? [0x0b, 0x63] : [0x03, 0x02] }
     func light(_ v: Int) -> [UInt8] { let b = UInt8(max(5, min(100, v))); return mini ? [0x05, 0x55, 0xaa, 0xd1, 0x01, b] : [0x03, 0x08, b] }
 }
 
+/// what happens on a dial or on the touch strip
+enum DialEvent: Equatable { case turn(Int, Int), push(Int, Bool), tap(Int), flick(Int) }       // dial and ticks (right is plus), dial and down, field, direction
+struct DialReader {
+    let board: Board
+    private var last: [UInt8]
+    init(_ b: Board) { board = b; last = [UInt8](repeating: 0, count: b.dials) }
+    /// a whole report: 01 command size(2) type ...
+    mutating func read(_ p: [UInt8]) -> [DialEvent] {
+        let n = board.dials
+        guard n > 0, p.count >= 10 else { return [] }
+        if p[1] == 0x03, p.count >= 5 + n {
+            if p[4] == 1 { return (0..<n).compactMap { let t = Int(Int8(bitPattern: p[5 + $0])); return t == 0 ? nil : .turn($0, t) } }
+            guard p[4] == 0 else { return [] }
+            let was = last; last = Array(p[5..<5 + n])
+            return (0..<n).compactMap { (was[$0] != 0) == (last[$0] != 0) ? nil : .push($0, last[$0] != 0) }
+        }
+        if p[1] == 0x02 {
+            let x = Int(p[6]) | Int(p[7]) << 8
+            if p[4] == 3, p.count >= 14 { let d = (Int(p[10]) | Int(p[11]) << 8) - x; return abs(d) < 60 ? [] : [.flick(d > 0 ? 1 : -1)] }
+            if p[4] == 1 || p[4] == 2 { return [.tap(max(0, min(n - 1, x / 200)))] }
+        }
+        return []
+    }
+}
+
 protocol Link: AnyObject {
+    var onDial: ((DialEvent) -> Void)? { get set }
     /// index = keys row by row, then left / right touch point
     var onInput: ((Int, Bool) -> Void)? { get set }
     var onGone: (() -> Void)? { get set }
@@ -64,6 +91,8 @@ protocol Link: AnyObject {
 enum OpenResult { case ok(DeckDevice), missing, busy, refused, failed(IOReturn) }
 
 final class DeckDevice: Link {
+    var onDial: ((DialEvent) -> Void)?
+    private var reader: DialReader
     var onInput: ((Int, Bool) -> Void)?      // set before start()
     var onGone: (() -> Void)?
     private let dev: IOHIDDevice
@@ -94,7 +123,7 @@ final class DeckDevice: Link {
         case let r: return .failed(r)
         }
     }
-    private init(_ d: IOHIDDevice, _ m: IOHIDManager, _ b: Board) { dev = d; manager = m; board = b; last = [UInt8](repeating: 0, count: b.keys + (b.touch ? 2 : 0)) }
+    private init(_ d: IOHIDDevice, _ m: IOHIDManager, _ b: Board) { dev = d; manager = m; board = b; reader = DialReader(b); last = [UInt8](repeating: 0, count: b.keys + (b.touch ? 2 : 0)) }
     deinit { buf.deallocate() }
 
     func start() {
@@ -103,6 +132,7 @@ final class DeckDevice: Link {
             let mode = CFRunLoopMode.defaultMode.rawValue
             IOHIDDeviceRegisterInputReportCallback(dev, buf, 512, { ctx, _, _, _, id, p, len in
                 let s = Unmanaged<DeckDevice>.fromOpaque(ctx!).takeUnretainedValue()
+                if s.board.dials > 0, id == 1, len >= 10, p[1] != 0 { for e in s.reader.read(Array(UnsafeBufferPointer(start: p, count: len))) { s.onDial?(e) }; return }
                 let o = s.board.mini ? 1 : 4                 // the Mini sends the keys right away, the others a header first
                 guard id == 1, len >= o + s.last.count, s.board.mini || p[1] == 0 else { return }
                 for i in s.last.indices where p[o + i] != s.last[i] { s.last[i] = p[o + i]; s.onInput?(i, p[o + i] != 0) }
@@ -140,7 +170,11 @@ final class DeckDevice: Link {
 /// Controlled over stdin: down N, up N, snap NAME, unplug, plug, sleep, wake, quit
 final class FakeDeck: Link {
     let board: Board
-    init(_ b: Board) { board = b }
+    var onDial: ((DialEvent) -> Void)?
+    private var reader: DialReader
+    init(_ b: Board) { board = b; reader = DialReader(b) }
+    /// a report as a real one sends it
+    func report(_ p: [UInt8]) { for e in reader.read(p + [UInt8](repeating: 0, count: 64 - p.count)) { onDial?(e) } }
     var onInput: ((Int, Bool) -> Void)?
     var onGone: (() -> Void)?
     private var parts: [Int: [UInt8]] = [:], next: [Int: Int] = [:]
@@ -168,9 +202,9 @@ final class FakeDeck: Link {
             if p.count != 1024 || p[0] != 2 || len > 1016 || n != next[slot, default: 0] || !board.slots.contains(slot) || p[1] == Cmd.key && slot >= board.keys { errors += 1; continue }
             parts[slot, default: []] += p[8..<8 + len]; next[slot] = n + 1
             if p[3] == 1 {
-                let want = slot == board.bar ? (248, 58) : (board.px, board.px)
+                let side = board.turn == 90, want = slot != board.bar ? (board.px, board.px) : board.dials == 0 ? (248, 58) : side ? (100, 200 * board.dials) : (200 * board.dials, 100)
                 if let s = CGImageSourceCreateWithData(Data(parts[slot]!) as CFData, nil), let im = CGImageSourceCreateImageAtIndex(s, 0, nil),
-                   (im.width, im.height) == want { pics[slot] = im; count[slot, default: 0] += 1 } else { errors += 1 }
+                   (im.width, im.height) == want { pics[slot] = side ? FakeDeck.back(im) : im; count[slot, default: 0] += 1 } else { errors += 1 }
                 parts[slot] = []; next[slot] = 0
             }
         }
@@ -190,17 +224,23 @@ final class FakeDeck: Link {
         for y in 0..<n { for x in 0..<n { for c in 0..<4 { out[(y * n + x) * 4 + c] = p[(x * n + y) * 4 + c] } } }
         return g.makeImage()
     }
+    /// turned back by 90 degrees
+    private static func back(_ im: CGImage) -> CGImage {
+        let g = Glass.context(im.height, im.width); g.translateBy(x: 0, y: CGFloat(im.width)); g.rotate(by: -.pi / 2)
+        g.draw(im, in: CGRect(x: 0, y: 0, width: im.width, height: im.height)); return g.makeImage()!
+    }
     func close() { lock.lock(); closed = true; lock.unlock() }
     func snap(_ path: String) {
         lock.lock(); let p = pics, l = lights, c = count, e = errors; count = [:]; lock.unlock()
         let W = board.panel.width, H = board.panel.height
         let cg = CGContext(data: nil, width: Int(W), height: Int(H), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-        if !board.mini { cg.translateBy(x: W, y: H); cg.rotate(by: .pi) }         // the panel hangs upside down, so the pictures come out upright
+        let up = board.mini || board.turn != 180
+        if !up { cg.translateBy(x: W, y: H); cg.rotate(by: .pi) }         // the panel hangs upside down, so the pictures come out upright
         // in turned coordinates: origin = top right, x to the left, y down
         for (s, im) in p {
             let z = CGFloat(board.px) / 96, q = board.place(s), r = CGRect(x: board.first.x + (q.minX - 3) * z, y: board.first.y + (q.minY - 9) * z, width: q.width * z, height: q.height * z)
-            cg.draw(im, in: board.mini ? CGRect(x: r.minX, y: H - r.maxY, width: r.width, height: r.height) : CGRect(x: W - r.maxX, y: r.minY, width: r.width, height: r.height))
+            cg.draw(im, in: up ? CGRect(x: r.minX, y: H - r.maxY, width: r.width, height: r.height) : CGRect(x: W - r.maxX, y: r.minY, width: r.width, height: r.height))
         }
         for (s, v) in l where s >= board.keys {
             cg.setFillColor(CGColor(srgbRed: CGFloat(v[0]) / 255, green: CGFloat(v[1]) / 255, blue: CGFloat(v[2]) / 255, alpha: 1))

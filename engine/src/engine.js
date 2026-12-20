@@ -685,7 +685,7 @@ function recTick() {
 }
 
 // ---------- Apple-style volume slider (top key = up, bottom key = down) ----------
-const { readVolume, setVolume } = require("./volume");
+const { readVolume, setVolume, setMuted } = require("./volume");
 const ACTION_VUP = "volup";
 const ACTION_VDOWN = "voldown";
 const volCtx = new Map(); // context -> "t" | "b"
@@ -830,7 +830,16 @@ function animateTo(target, dir) {
   wake();
   drawVol();
 }
-async function volChange(delta) {
+// the newest value wins: a dial asks for more steps than macOS can follow
+let macNext = null, macBusy = false;
+async function setMacVolume(v) {
+  macNext = v;
+  if (macBusy) return;
+  macBusy = true;
+  while (macNext !== null) { const x = macNext; macNext = null; await setVolume(x).catch((e) => log("volume: " + e.message)); }
+  macBusy = false;
+}
+async function volChange(delta, step = volStep) {
   lastUserChange = Date.now();
   const rv = remoteVol();
   if (rv) {   // music plays on another device: the slider controls that device
@@ -852,11 +861,11 @@ async function volChange(delta) {
   }
   vol = target; volMuted = false;
   animateTo(target, delta > 0 ? 1 : -1);
-  setVolume(target).catch((e) => log("volume: " + e.message));
+  setMacVolume(target);
 }
 function volStopRepeat() { clearTimeout(repeatDelay); clearInterval(repeatTimer); repeatDelay = repeatTimer = null; }
 async function volPoll() {
-  if (volCtx.size === 0 || vAnim || repeatTimer || Date.now() - lastUserChange < 1500) return;
+  if ((volCtx.size === 0 && !stripHas("vol")) || vAnim || repeatTimer || Date.now() - lastUserChange < 1500) return;
   if (remoteVol()) return;            // showing the other device's volume
   try {
     const r = await readVolume();
@@ -976,7 +985,7 @@ function songInfo() {
 }
 let albumSent = "", sp = null, spArt = null, spBusy = false, lastSpImage = null, lastSpSig = "";
 async function spotifyTick() {
-  if (spCtx.size === 0 || spBusy) return;
+  if ((spCtx.size === 0 && !stripHas("spotify")) || spBusy) return;
   spBusy = true;
   try {
     sp = await spotifyRead();
@@ -1013,7 +1022,7 @@ setInterval(spotifyTick, 2000);
 const FOCUS_PRESETS = [5, 15, 25, 50];
 const FOCUS_FILE = path.join(DATA, "focus-minutes.txt");
 let FOCUS_MIN = 25;
-try { const v = parseInt(fs.readFileSync(FOCUS_FILE, "utf8"), 10); if (FOCUS_PRESETS.includes(v)) FOCUS_MIN = v; } catch (_) {}
+try { const v = parseInt(fs.readFileSync(FOCUS_FILE, "utf8"), 10); if (v >= 1 && v <= 180) FOCUS_MIN = v; } catch (_) {}
 let fPreviewUntil = 0, presetTimer = null;
 let fTotal = FOCUS_MIN * 60, fLeft = fTotal, fRunning = false, fEnd = 0, fDone = false;
 let fDrawnRunning = null;
@@ -1021,7 +1030,7 @@ function focusInfo() {
   const leftMs = fRunning ? Math.max(0, fEnd - Date.now()) : fLeft * 1000;
   const left = Math.ceil(leftMs / 1000);
   const end = fRunning ? clock(new Date(fEnd)) : "";
-  return { left, total: fTotal, frac: fTotal ? leftMs / (fTotal * 1000) : 0, running: fRunning, done: fDone, end, preview: Date.now() < fPreviewUntil ? FOCUS_MIN : 0,
+  return { left, total: fTotal, frac: fTotal ? Math.min(1, leftMs / (fTotal * 1000)) : 0, running: fRunning, done: fDone, end, preview: Date.now() < fPreviewUntil ? FOCUS_MIN : 0,
     glow: fDone ? 0.5 + 0.5 * Math.sin(Date.now() / 450) : 0 };
 }
 // shown on the Infobar while the timer is active (like a Live Activity)
@@ -1393,6 +1402,66 @@ function pollFocusMode() {
 }
 const focusPoll = setInterval(pollFocusMode, 3000); pollFocusMode();
 
+// ---------- dials (+ models): the app draws their strip and only needs to know what they are worth ----------
+const ACTION_STRIP = "strip";
+const stripCtx = new Map();      // ctx -> what its dials do
+const stripHas = (k) => [...stripCtx.values()].some((l) => l.includes(k));
+let stripSent = "";
+function tellStrip() {
+  if (!stripCtx.size) return;
+  const o = {}, rv = remoteVol();
+  if (stripHas("vol") && (volKnown || rv)) o.vol = { level: +(vol / 100).toFixed(4), muted: volMuted, out: rv ? LOOK.deviceSym(rv.type) : outSym() || "" };
+  if (stripHas("spotify") && sp) o.spotify = { running: !!sp.running, playing: Date.now() < spHoldUntil ? !spShownPaused : !!sp.playing, name: sp.running && sp.name || "", artist: sp.artist || "", art: sp.running && typeof spArt === "string" ? spArt : "" };
+  if (stripHas("focus")) {
+    const f = focusInfo(), idle = !fRunning && !fDone && fPausedMs === 0;
+    o.focus = { left: f.left, level: +(fDone ? 1 : idle ? FOCUS_MIN / 120 : f.frac).toFixed(3), running: fRunning, done: fDone, idle, min: FOCUS_MIN };
+  }
+  const s = JSON.stringify(o);
+  if (s !== stripSent) { stripSent = s; send({ event: "neoStrip", payload: o }); }
+}
+setInterval(tellStrip, 100);
+const DIAL_STEP = 2;             // percent a tick
+function dialMute() {
+  lastUserChange = Date.now();
+  const rv = remoteVol();
+  if (rv) {                      // other devices know no mute: down to 0 and back
+    if (vol > 0) { rv.before = vol; vol = 0; } else vol = rv.before || 30;
+    rv.volume = vol; animateTo(vol, vol ? 1 : -1); setRemoteVolume(vol); return;
+  }
+  volMuted = !volMuted;
+  animateTo(vol, volMuted ? -1 : 1);
+  setMuted(volMuted).catch((e) => log("mute: " + e.message));
+}
+let skipTicks = 0, skipTickAt = 0, skipAt = 0;
+function dialSkip(ctx, n) {      // two ticks a track, so a light touch does nothing and a spin doesn't run through the album
+  const now = Date.now();
+  if (now - skipAt < 450) return;
+  if (now - skipTickAt > 700 || Math.sign(n) !== Math.sign(skipTicks)) skipTicks = 0;
+  skipTicks += n; skipTickAt = now;
+  if (Math.abs(skipTicks) < 2) return;
+  skipTicks = 0; skipAt = now;
+  spotifyCmd(n > 0 ? "next track" : "previous track").then(() => setTimeout(spotifyTick, 300)).catch((e) => log("spotify: " + e.message));
+}
+function dialFocus(n) {
+  if (fDone) { fDone = false; fLeft = fTotal; fPausedMs = 0; }
+  const limit = (ms) => Math.max(60e3, Math.min(180 * 60e3, ms));
+  if (fRunning) { fEnd = Date.now() + limit(fEnd - Date.now() + n * 60e3); fLeft = Math.ceil((fEnd - Date.now()) / 1000); }
+  else if (fPausedMs > 0) { fPausedMs = limit(fPausedMs + n * 60e3); fLeft = Math.ceil(fPausedMs / 1000); }
+  else {
+    FOCUS_MIN = Math.max(5, Math.min(120, (n > 0 ? Math.floor(FOCUS_MIN / 5) : Math.ceil(FOCUS_MIN / 5)) * 5 + n * 5));
+    fTotal = fLeft = FOCUS_MIN * 60;
+    try { fs.writeFileSync(FOCUS_FILE, String(FOCUS_MIN)); } catch (_) {}
+  }
+  focusDraw(); barCtx.forEach(drawBar);
+}
+function dial(ctx, p) {
+  const n = Math.max(-12, Math.min(12, p.ticks || 0));
+  if (p.kind === "vol") { if (n) volChange(n * DIAL_STEP, DIAL_STEP); else dialMute(); }
+  else if (p.kind === "spotify") { if (n) dialSkip(ctx, n); else spTap(ctx); }
+  else if (p.kind === "focus") { if (n) dialFocus(n); else focusShort(); }
+  tellStrip();
+}
+
 function redrawAll() {
   if (!helper) return;
   try {
@@ -1460,6 +1529,7 @@ ws.on("message", (raw) => {
       ctxAction.set(m.context, m.action);
       if (m.payload && m.payload.coordinates) pos.set(m.context, { c: m.payload.coordinates.column, r: m.payload.coordinates.row });
       applySettings(m.context, (m.payload && m.payload.settings) || {});
+      if (m.action === ACTION_STRIP) { stripCtx.set(m.context, m.payload.settings.dials || []); stripSent = ""; volPoll(); spotifyTick(); tellStrip(); break; }
       if (m.action === ACTION_EMPTY) { blankCtx.add(m.context); blankFace(m.context); break; }
       if (m.action === ACTION_CUSTOM) { customCtx.set(m.context, m.payload.settings.icon || "sparkles"); face(m.context, customFace(m.context)); break; }
       if (m.action === ACTION_VUP || m.action === ACTION_VDOWN) {
@@ -1498,6 +1568,7 @@ ws.on("message", (raw) => {
     case "willDisappear":
       lastSpec.delete(m.context); clearTimeout(holdTimers.get(m.context)); holdTimers.delete(m.context); longDone.delete(m.context);
       staticCtx.delete(m.context); bub.delete(m.context); fx.delete(m.context); baseLayers.delete(m.context);
+      stripCtx.delete(m.context);
       volCtx.delete(m.context); ctxTheme.delete(m.context);
       spCtx.delete(m.context);
       focusCtx.delete(m.context);
@@ -1515,6 +1586,7 @@ ws.on("message", (raw) => {
       if (m.payload.down) { held.add(m.context); if (baseLayers.has(m.context)) bubDown(m.context); }
       else { held.delete(m.context); bubUp(m.context); }
       break;
+    case "neoDial": dial(m.context, m.payload); break;
     case "neoDo": defaultAction(m.context, m.payload.what); break;
     case "neoRun": runShortcut(m.payload.name).catch((e) => { log("shortcut: " + e.message); showError(m.context); }); break;
     case "neoMirror":
@@ -1555,6 +1627,7 @@ ws.on("message", (raw) => {
       break;
     case "didReceiveSettings":
       applySettings(m.context, (m.payload && m.payload.settings) || {});
+      if (stripCtx.has(m.context)) { stripCtx.set(m.context, m.payload.settings.dials || []); stripSent = ""; volPoll(); spotifyTick(); tellStrip(); break; }
       lastSpec.delete(m.context); framePending.delete(m.context);
       if (barCtx.has(m.context)) { drawBar(m.context); break; }
       if (volCtx.has(m.context)) { drawVol(); break; }

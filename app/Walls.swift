@@ -168,7 +168,8 @@ enum Walls {
         return id
     }
     /// the whole deck in pixels: keys 288, gaps 100, and 250 for the Infobar
-    static func size(_ b: Board) -> (Int, Int) { (b.cols * 388 - 100, b.rows * 388 - 100 + (b.infobar ? 250 : 0)) }
+    /// models with a touch strip: everything 3 times its key units, the strip included
+    static func size(_ b: Board) -> (Int, Int) { b.dials > 0 ? (Int(b.strip.width * 3), Int((b.strip.maxY - 9) * 3)) : (b.cols * 388 - 100, b.rows * 388 - 100 + (b.infobar ? 250 : 0)) }
     /// cuts a picture into keys, filling the whole deck, and calculates their glass
     static func make(_ im: CGImage, _ dir: String, _ b: Board, glass calc: Bool = true) -> Bool {
         let (W, H) = size(b), s = max(Double(W) / Double(im.width), Double(H) / Double(im.height))
@@ -180,11 +181,14 @@ enum Walls {
         if light > 92 { g.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: min(0.6, 1 - 92 / light))); g.fill(CGRect(x: 0, y: 0, width: W, height: H)) }
         let deck = g.makeImage()!
         func cut(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> CGImage { deck.cropping(to: CGRect(x: x, y: y, width: w, height: h))! }
+        let free = b.dials > 0, dy = free ? 378 : 388
         DispatchQueue.concurrentPerform(iterations: b.cols) { c in autoreleasepool {
-            for r in 0..<b.rows { Glass.save(cut(c * 388, r * 388, 288, 288), "\(dir)/bg/c\(c)r\(r).png") }
-            for p in 0..<b.rows / 2 { Glass.save(cut(c * 388, p * 776 + 288, 288, 100), "\(dir)/bg/c\(c)gap\(nth(p)).png") }
+            let x = free ? Int(b.place(c).minX * 3) : c * 388
+            for r in 0..<b.rows { Glass.save(cut(x, r * dy, 288, 288), "\(dir)/bg/c\(c)r\(r).png") }
+            for p in 0..<b.rows / 2 { Glass.save(cut(x, p * 2 * dy + 288, 288, dy - 288), "\(dir)/bg/c\(c)gap\(nth(p)).png") }
         } }
         if b.infobar { Glass.save(cut((W - 696) / 2, H - 150, 696, 150), "\(dir)/bg/infobar.png") }       // 232 x 50 at 1.5 times the size of the keys' pixels
+        if free { let y = Int((b.strip.minY - 9) * 3); Glass.save(cut(0, y, W, H - y), "\(dir)/bg/strip.png") }
         let ok = FileManager.default.createFile(atPath: dir + "/bg/done", contents: Data("ok".utf8))
         return calc ? glass(dir, dark: light < 40, b) : ok
     }

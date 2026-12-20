@@ -69,10 +69,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         deck.onSetup = { [unowned self] i in showWindow(); studio.setUp(i) }
         studio = Studio(store: layout, deck: deck, faces: faces, alive: alive, brightness: store.object(forKey: "brightness") as? Int)
         if FAKE == nil, let l = store.stringArray(forKey: "boards") { studio.boards = Board.all.filter { b in b === Board.now || l.contains(b.id) } }
+        alive.knobs = deck.knobs; deck.knobs.brightness = studio.brightness; deck.knobs.use(deck.now.knobs)
+        deck.setLight = { [unowned self] v in studio.brightness = Double(v); studio.setBrightness(v) }
+        deck.knobs.onChange = { [unowned self] in if let room { room.refresh() } else { strip() } }
         studio.choose = { [unowned self] b in choose(b) }
         studio.forget = { [unowned self] b in if b !== Board.now { studio.boards.removeAll { $0 === b }; saveBoards() } }
-        studio.setBrightness = { [unowned self] v in if FAKE == nil { store.set(v, forKey: "brightness") }; painter.brightness(v) }
-        layout.onChange = { [unowned self] in deck.sync(); studio.pageMoved(); room?.refresh() }
+        studio.setBrightness = { [unowned self] v in if FAKE == nil { store.set(v, forKey: "brightness") }; painter.brightness(v); if deck.knobs.brightness != Double(v) { deck.knobs.brightness = Double(v); deck.knobs.refresh() } }
+        layout.onChange = { [unowned self] in deck.sync(); studio.pageMoved(); room?.refresh(); strip() }
         if room != nil {
             deck.onMirror = { [unowned self] p, i, pay in face(p, i, pay) }
             deck.onAlive = { [unowned self] e, d in
@@ -80,8 +83,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                 moved()
             }
         }
-        deck.onPage = { [unowned self] in if FAKE == nil { store.set(deck.page, forKey: Board.now.pageKey) }; studio.pageMoved(); room?.refresh() }
-        Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [unowned self] _ in deck.sync(); moved() }       // the sun
+        deck.onPage = { [unowned self] in if FAKE == nil { store.set(deck.page, forKey: Board.now.pageKey) }; studio.pageMoved(); room?.refresh(); strip() }
+        Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [unowned self] _ in deck.sync(); moved(); strip() }       // the sun
         makeMainMenu()
         painter.onWriteError = { [weak self] in DispatchQueue.main.async { self?.lost("write failed") } }
         if FAKE == nil {
@@ -180,6 +183,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         guard let uri = pay["image"] as? String else { return }
         inbox.async { guard let im = Painter.decode(uri) else { return }; DispatchQueue.main.async { self.faces.set(p, i) { $0.image = im }; self.room?.refresh() } }
+    }
+    /// the touch strip on a Mac without live glass
+    func strip() {
+        guard room == nil, !switching, Board.now.dials > 0 else { return }
+        let b = Board.now, p = deck.now, s = layout.layout.scene(p, b.bar, faces, alive)
+        if let im = StripLayer.plain(s, GlassRoom.backdrop(Walls.slices(p.wall), b.bar), unit: 2) { painter.picture(page: p.id, slot: b.bar, image: im) }
     }
     private let inbox = DispatchQueue(label: "contents", qos: .userInteractive)
     func moved() { if window?.isVisible == true { faces.objectWillChange.send() }; room?.refresh() }
@@ -283,6 +292,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         l.onInput = { [weak self] i, d in DispatchQueue.main.async { self?.deck.byMouse = false; self?.deck.input(i, d) } }
         l.onGone = { [weak self, weak l] in DispatchQueue.main.async { if let self, let l, self.link === l { self.lost("unplugged") } } }
+        l.onDial = { [weak self] e in DispatchQueue.main.async { self?.deck.byMouse = false; self?.deck.dial(e) } }
         (l as? DeckDevice)?.start()
         link = l
         painter.attach(l)
@@ -382,6 +392,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "down": fake?.onInput?(Int(w[1])!, true)
                     case "up": fake?.onInput?(Int(w[1])!, false)
                     case "snap": fake?.snap("\(BASE)/\(w[1]).png")
+                    case "turn": var p = [UInt8](repeating: 0, count: 14); p[0] = 1; p[1] = 3; p[2] = UInt8(Board.now.dials + 1); p[4] = 1; p[5 + Int(w[1])!] = UInt8(bitPattern: Int8(w[2])!); fake?.report(p)
+                    case "push", "pull": var p = [UInt8](repeating: 0, count: 14); p[0] = 1; p[1] = 3; p[2] = UInt8(Board.now.dials + 1); if w[0] == "push" { p[5 + Int(w[1])!] = 1 }; fake?.report(p)
+                    case "tap": fake?.report([1, 2, 10, 0, 1, 0] + le(Int(w[1])!) + le(50))
+                    case "flick": fake?.report([1, 2, 14, 0, 3, 0] + le(Int(w[1])!) + le(50) + le(Int(w[2])!) + le(50))
+                    case "heard": deck.knobs.heard((try? JSONSerialization.jsonObject(with: Data(w[1...].joined(separator: " ").utf8))) as? [String: Any] ?? [:])
+                    case "strip": print("STRIP " + deck.knobs.faces(layout.layout, deck.now).map { "\($0.kind)|\($0.text)|\($0.title)|\($0.sub)|\(String(format: "%.2f", $0.grow))" }.joined(separator: ";"))
                     case "unplug": unplugged = true; fake?.onGone?()
                     case "plug": unplugged = false; tick()
                     case "board": plugged = .of(w[1]); fake?.onGone?(); tick()         // unplug this one, plug in another model
@@ -427,7 +443,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "sun": let f = ISO8601DateFormatter(); Walls.place = [Double(w[1])!, Double(w[2])!]; print("SUN", w[3], Walls.phase(f.date(from: w[3])!)); Walls.place = layout.layout.place
                     case "photo": studio.use(photo: URL(fileURLWithPath: w[1]))
                     case "page": deck.go(to: Int(w[1])!)
-                    case "pick": studio.pick = w[1] == "bar" ? .bar : w[1] == "touch" ? .touch : w[1] == "page" ? .page : .key(Int(w[1])!); studio.tab = w.count > 2 ? Int(w[2])! : 0
+                    case "pick": studio.pick = w[1] == "bar" ? .bar : w[1] == "touch" ? .touch : w[1] == "page" ? .page : w[1] == "dial" ? .dial(Int(w[2])!) : .key(Int(w[1])!); studio.tab = w.count > 2 ? Int(w[2])! : 0
                     case "key": let i = Int(w[1])!, d = Data(w[2...].joined(separator: " ").utf8); studio.edit { $0.slots[i] = try? JSONDecoder().decode(Key.self, from: d) }
                     case "quit": NSApp.terminate(nil)
                     default: print("?", line)

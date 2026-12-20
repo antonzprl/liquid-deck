@@ -15,5 +15,6 @@ async function readVolume() {
 }
 const setVolume = (v) => osa(`set volume output volume ${Math.max(0, Math.min(100, Math.round(v)))} without output muted`);
 
+const setMuted = (on) => osa(`set volume output muted ${on ? "true" : "false"}`);
 
-module.exports = { readVolume, setVolume };
+module.exports = { readVolume, setVolume, setMuted };

@@ -1,0 +1,71 @@
+wait 1.5
+strip
+snap rest
+down 1
+wait .3
+snap press
+up 1
+turn 0 3
+wait .02
+snap moving
+wait .6
+strip
+snap volume
+wait 1.7
+strip
+snap after
+turn 2 1
+wait .5
+strip
+snap timer
+push 2
+pull 2
+wait 1.5
+strip
+push 2
+pull 2
+turn 1 1
+wait .5
+snap song
+turn 3 1
+wait .6
+strip
+state
+snap pages
+flick 600 200
+wait .5
+state
+tap 700
+wait .5
+state
+window
+wait 1.2
+shot window
+pick dial 1
+wait .3
+shot panel
+try on
+wait .2
+click 360 550
+wait .4
+strip
+click 828 445
+drag 705 550 672 583
+wait .7
+strip
+shot trying
+try off
+board neo
+wait 2
+state
+snap neo
+board plus
+wait 2
+state
+snap back
+sleep
+wait .3
+snap asleep
+wake
+wait .5
+times

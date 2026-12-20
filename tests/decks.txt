@@ -2,7 +2,7 @@ window
 wait 1
 decks
 wait .5
-click 1080 433
+click 1080 580
 wait 2.5
 state
 shot window

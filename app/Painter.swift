@@ -36,7 +36,7 @@ final class Painter {
                 autoreleasepool {
                     guard let im = job.image ?? Painter.decode(job.uri) else { log("unreadable picture for slot \(slot)"); return }
                     let ps = Board.now.packets(slot, im)
-                    onFace?(page, slot, slot == Painter.bar ? Painter.barPicture(im, upright: true) : im)
+                    onFace?(page, slot, slot == Painter.bar && Board.now.infobar ? Painter.barPicture(im, upright: true) : im)
                     shown[page, default: [:]][slot] = ps
                     send(ps)
                 }
@@ -106,8 +106,17 @@ final class Painter {
     static func plain(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGImage {
         let c = Glass.context(8, 8); c.setFillColor(CGColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 8, height: 8)); return c.makeImage()!
     }
+    /// in the size the deck wants and turned the way it wants
+    static func turned(_ im: CGImage, _ w: Int, _ h: Int) -> CGImage {
+        let side = Board.now.turn == 90, cg = side ? canvas(h, w, true) : canvas(w, h, Board.now.turn == 0)
+        if side { cg.translateBy(x: CGFloat(h), y: 0); cg.rotate(by: .pi / 2) }
+        cg.draw(im, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return cg.makeImage()!
+    }
     static func keyPicture(_ im: CGImage, upright: Bool = false) -> CGImage {
-        let s = Board.now.px, cg = canvas(s, s, upright)
+        let s = Board.now.px
+        if Board.now.turn != 180 { return turned(im, s, s) }
+        let cg = canvas(s, s, upright)
         cg.draw(im, in: CGRect(x: 0, y: 0, width: s, height: s))
         return cg.makeImage()!
     }

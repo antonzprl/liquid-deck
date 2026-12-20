@@ -52,7 +52,7 @@ build)         # a running copy keeps working until it is restarted
   echo "Built: $APP";;
 run) [[ -d $APP ]] || ./neo build; osascript -e "if application id \"$ID\" is running then quit application id \"$ID\"" 2>/dev/null || true; sleep 2; open "$APP"; echo "Liquid Deck is running";;
 test)          # about half a minute; nothing reaches Spotify, your light, Claude, the volume or the real Neo
-  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/connect; jobs=()
+  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect; jobs=()
   for mode in live simple; do mkdir -p $T/home-$mode
     ( [[ $mode == live ]] && { export NEO_GLASS=live; p=28301 } || p=28302
       HOME=$T/home-$mode NEO_DATA=$T/home-$mode/data NEO_PX=96 NODE_OPTIONS="--require=\"$ROOT/tests/safe-nodraw.js\"" node tests/engine.js $p $T/walls/std-violet > $T/engine-$mode.txt 2>&1; c=$?; echo "engine, $mode glass: $(tail -1 $T/engine-$mode.txt)"; exit $c ) & jobs+=$!
@@ -60,6 +60,7 @@ test)          # about half a minute; nothing reaches Spotify, your light, Claud
   node tests/claude.js $T & jobs+=$!
   ( sim new < tests/new.txt > $T/new.txt; python3 -I tests/new.py $T/new.txt $T/new ) & jobs+=$!
   ( NEO_BOARD=xl sim xl < tests/xl.txt > $T/xl.txt; python3 -I tests/xl.py $T/xl.txt $T/xl ) & jobs+=$!
+  ( NEO_BOARD=plusxl sim plusxl < tests/plusxl.txt > $T/plusxl.txt & NEO_BOARD=plus sim plus < tests/plus.txt > $T/plus.txt; wait; python3 -I tests/plus.py $T/plus.txt $T/plusxl.txt ) & jobs+=$!
   ( mkdir -p $T/decks; cp tests/decks.json $T/decks/layout.json; cp tests/decks.json $T/decks/layout-classic.json      # a sun set of photos that exist only for the Neo
     sim decks < tests/decks.txt > $T/decks.txt; python3 -I tests/decks.py $T/decks.txt $T/decks ) & jobs+=$!
   ( sim restart < tests/restart.txt > /dev/null; cp $T/restart/layout.json $T/layout-1.json
@@ -78,7 +79,7 @@ log) tail -${2:-25} "$DATA/app.log"; echo "--- engine"; tail -${2:-25} "$DATA/en
 ./neo build      build and sign the app
 ./neo run        (re)start it, builds it the first time
 ./neo test       run all tests on simulated decks
-./neo try NAME   run test commands from stdin on a simulated Neo, pictures in .test/NAME/ (NEO_BOARD=xl, classic or mini: on that model)
+./neo try NAME   run test commands from stdin on a simulated Neo, pictures in .test/NAME/ (NEO_BOARD=xl, classic, mini, plus or plusxl: on that model)
 ./neo version    show or set the version
 ./neo log        newest lines of both logs
 H

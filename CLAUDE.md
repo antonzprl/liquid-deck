@@ -6,6 +6,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | --- | --- |
 | `app/main.swift` | Start, menus, who owns the Neo, test commands |
 | `app/Board.swift` | The Stream Deck models: keys, USB numbers, sizes, what each one has |
+| `app/Knobs.swift` | Dials and the touch strip of the + models |
 | `app/Decks.swift` | Choosing a Stream Deck in the window |
 | `app/Link.swift`, `Painter.swift` | USB packets, pictures for the deck, the simulated deck |
 | `app/Deck.swift` | Pages and presses: tells the engine what is on the page |
@@ -36,7 +37,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 
 `./neo try NAME < commands.txt` runs commands on a simulated Neo. For example `down 5`, `up 5`, `snap NAME` (picture of the Neo), `window`, `shot NAME` (picture of the window), `wait 1`. All of them are in `listenForTestCommands` in `app/main.swift`.
 
-`NEO_BOARD=xl ./neo try NAME` simulates an XL (also `classic`, `mini`). `board xl` plugs in another model while it runs, `choose xl` picks it in the window without plugging it in, `try on` makes clicks press buttons. Keys count row by row from 0; on the Neo 8 and 9 are the touch points. Look at the pictures before saying something looks right.
+`NEO_BOARD=xl ./neo try NAME` simulates an XL (also `classic`, `mini`, `plus`, `plusxl`). `board xl` plugs in another model while it runs, `choose xl` picks it in the window without plugging it in, `try on` makes clicks press buttons. Keys count row by row from 0; on the Neo 8 and 9 are the touch points. `turn 0 3` turns the first dial, `push`/`pull`, `tap X` and `flick X X2` are the other things a + reports, `strip` prints what its fields show. Look at the pictures before saying something looks right.
 
 ## Common changes
 
@@ -45,6 +46,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - **New action for a press:** `Actions.swift`, its settings in `ActDetail` (`Inspector.swift`).
 - **New glass setting:** a property in `GlassLook`, read it in `init(from:)`, use it in `GlassLayer.show` or `SceneLayer.show`, add a `Dial` in `GlassPanel.swift` and a value in `tests/restart.txt`.
 - **New Infobar:** `BarKind.all` and its preview in `Infobars.swift`, the face in `infobarExtra` (`look.js`), the choice in `drawBar` (`engine.js`).
+- **New job for a dial:** `Knob.all`, `faces` and `target` in `Knobs.swift`; `Deck.dial` if the app does it itself, otherwise `tellStrip` and `dial` in `engine.js`.
 - **New connection:** `Connections.swift` for the switch, `neoConfig` and `neoState` for the messages between app and engine. Off by default, and say what it costs or changes.
 - **New built-in wallpaper:** `Scenery.looks` and `Walls.builtIn`.
 - **New model:** an entry in `Board.swift`. If it speaks another USB protocol or wants other pictures, also `packets`, `DeckDevice` and `Painter`. Add it to `tests/`.
@@ -52,7 +54,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 
 ## Models
 
-One deck at a time. `Board.now` is the model in use, only `App.use` changes it. It doesn't have to be plugged in: the window and the engine run without one. A model you chose stays until another one is newly plugged in, or the window closes while a different one is there. Every model has its own layout file, its own `GlassRoom` and its own cut of the wallpapers (`walls-xl/`, made on the first use; the Neo's are made by the build). Never write 8, 4 or 2 for keys, columns or rows: ask `Board.now`. XL, Classic and Mini were tested only on simulated ones so far. XL and Classic follow Elgato's USB documentation. The Mini speaks its own language (`Mini` in `Link.swift`): its picture format follows two drivers that are in use, because Elgato's text describes the turning differently.
+One deck at a time. `Board.now` is the model in use, only `App.use` changes it. It doesn't have to be plugged in: the window and the engine run without one. A model you chose stays until another one is newly plugged in, or the window closes while a different one is there. Every model has its own layout file, its own `GlassRoom` and its own cut of the wallpapers (`walls-xl/`, made on the first use; the Neo's are made by the build). Never write 8, 4 or 2 for keys, columns or rows: ask `Board.now`. All except the Neo were tested only on simulated ones so far. They follow Elgato's USB documentation. The engine only reports what a dial is worth (`neoStrip`), the app draws the strip, because it moves with every turn. Gaps between keys and the size of the dials on the + models are estimated. The Mini speaks its own language (`Mini` in `Link.swift`): its picture format follows two drivers that are in use, because Elgato's text describes the turning differently.
 
 ## Learned the hard way
 

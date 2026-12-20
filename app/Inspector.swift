@@ -11,6 +11,7 @@ struct Inspector: View {
                 case .key(let i): if let k = s.page.own(i) { KeyPanel(s: s, i: i, key: k).id("\(s.page.id)-\(i)") }
                 case .bar: BarPanel(s: s)
                 case .touch: TouchPanel(s: s)
+                case .dial(let i): if i < Board.now.dials { DialPanel(s: s, i: i) }
                 case .connections: ConnectionsPanel(s: s, c: s.deck.connections)
                 case .decks: DecksPanel(s: s)
                 case .page: PagePanel(s: s).id(s.page.id)
@@ -167,7 +168,7 @@ struct FocusRow: View {
     let s: Studio
     @State private var min = 25
     var body: some View {
-        Row(name: "Length") { Menu1(options: [5, 15, 25, 50].map { ($0, "\($0) min") }, value: Binding(get: { min }, set: { min = $0; s.deck.focus(minutes: $0) })) }
+        Row(name: "Length") { Menu1(options: Set([5, 15, 25, 50, min]).sorted().map { ($0, "\($0) min") }, value: Binding(get: { min }, set: { min = $0; s.deck.focus(minutes: $0) })) }
             .onAppear { min = Int((try? String(contentsOfFile: BASE + "/focus-minutes.txt", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 25 }
             .help("Changes while the timer isn’t running")
     }
@@ -362,6 +363,30 @@ struct TouchPanel: View {
             ActRow(s: s, name: "Right", standard: "Next Page", act: t.right) { a in s.edit("right") { $0.touch.right = a } }
             Row(name: "Bright Red While Dictating") { Toggle("", isOn: Binding(get: { t.rec }, set: { v in s.edit { $0.touch.rec = v } })).toggleStyle(.switch).labelsHidden() }
         }
+    }
+}
+struct DialPanel: View {
+    @ObservedObject var s: Studio
+    let i: Int
+    var body: some View {
+        let now = s.page.knob(i)
+        Head(title: "Dial \(i + 1)", detail: "What turning and pressing it does on this page") { EmptyView() }
+        VStack(spacing: 7) {
+            ForEach(Knob.all) { k in
+                Button { s.setDial(i, k.id) } label: {
+                    HStack(spacing: 11) {
+                        Image(systemName: k.icon).font(.system(size: 16, weight: .semibold)).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(k.name).fontWeight(.medium)
+                            if !k.press.isEmpty { Text("Turn: \(k.turn)\nPress: \(k.press)").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true) }
+                        }
+                        Spacer(minLength: 0)
+                        if now == k.id { Image(systemName: "checkmark").fontWeight(.semibold) }
+                    }.padding(9).frame(maxWidth: .infinity, alignment: .leading).background(.white.opacity(now == k.id ? 0.16 : 0.06), in: .rect(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+        }
+        Text("A tap on its field presses it too. Swiping over the strip changes the page.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
     }
 }
 struct PagePanel: View {

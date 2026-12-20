@@ -22,6 +22,7 @@ struct Page: Codable, Equatable, Identifiable {
     var slots: [Key?] = Array(repeating: nil, count: Board.now.keys)       // row by row; the volume sits in the upper key of a pair and covers the one below
     var bar = Bar(), touch = Touch()
     var glass: GlassLook?                                     // nil = like everything else
+    var dials: [Knob]?                                        // what the dials do; nil = the standard ones
     var app: String?, appName: String?                        // opens by itself with this app (bundle id)
 
     /// the button that starts at this key; nil too for keys only the previous model had, the window may still ask for them once
@@ -41,6 +42,12 @@ struct Layout: Codable, Equatable {
         func app(_ n: String, _ path: String, _ icon: String) -> Key { Key(kind: "app", icon: icon, press: Act(kind: "app", value: path, name: n)) }
         let vol = Key(kind: "vol"), light = Touch(color: "match")
         let shot = Key(kind: "keys", icon: "camera.viewfinder", press: Act(kind: "hotkey", name: "⇧⌘5", code: 23, mods: NSEvent.ModifierFlags([.shift, .command]).rawValue))
+        if Board.now.dials > 0 {        // volume, music, timer and pages are on the dials
+            func page(_ id: Int, _ name: String, _ wall: String, _ keys: [Key]) -> Page { var p = Page(id: id, name: name, wall: wall); for (i, k) in keys.enumerated() { p.slots[i] = k }; return p }
+            let safari = app("Safari", "/Applications/Safari.app", "safari"), calendar = app("Calendar", "/System/Applications/Calendar.app", "calendar"), mail = app("Mail", "/System/Applications/Mail.app", "envelope.fill")
+            let notes = app("Notes", "/System/Applications/Notes.app", "note.text"), todo = app("Reminders", "/System/Applications/Reminders.app", "checklist"), chat = app("Messages", "/System/Applications/Messages.app", "message.fill")
+            return Layout(pages: [page(0, "Home", "sun-std", [safari, mail, calendar, notes, todo, chat, shot, Kind.all["folder"]!.make()]), page(1, "Work", "std-violet", [calendar, notes, todo, mail])])
+        }
         if Board.now !== Board.neo {
             func page(_ id: Int, _ name: String, _ wall: String, _ keys: [Key?]) -> Page {
                 var p = Page(id: id, name: name, wall: wall)

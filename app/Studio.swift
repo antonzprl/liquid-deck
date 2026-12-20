@@ -2,7 +2,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum Pick: Equatable { case page, key(Int), bar, touch, connections, decks
+enum Pick: Equatable { case page, key(Int), bar, touch, dial(Int), connections, decks
     var isPanel: Bool { self == .connections || self == .decks }        // has nothing to do with the page
 }
 struct Drag { var key: Key, from: Int?, at: CGPoint }
@@ -82,6 +82,26 @@ final class Studio: ObservableObject {
         if b.touch, k > 0 { for i in 0..<2 { if CGRect(x: neo.minX + (i == 0 ? 27 : 405) * k, y: neo.minY + 296 * k, width: 96 * k, height: 38 * k).contains(p) { return b.keys + i } } }
         return slot(at: p)
     }
+    // ---------- dials ----------
+    func middle(of i: Int) -> CGPoint { let b = Board.now, k = neo.width / b.face.width, p = b.knob(i); return CGPoint(x: neo.minX + p.x * k, y: neo.minY + p.y * k) }
+    func onStrip(_ p: CGPoint) -> Bool { let b = Board.now, k = neo.width / b.face.width, r = b.strip.offsetBy(dx: 24, dy: 24); return b.dials > 0 && CGRect(x: neo.minX + r.minX * k, y: neo.minY + r.minY * k, width: r.width * k, height: r.height * k).contains(p) }
+    /// the dial under a point of the window, or the one whose field on the strip is there
+    func knob(at p: CGPoint) -> Int? {
+        let b = Board.now, k = neo.width / b.face.width
+        guard b.dials > 0, k > 0 else { return nil }
+        if onStrip(p) {
+            let z = b.strip.height / 80 * k, f = StripLayer.fields(deck.knobs.faces(store.layout, page).map(\.grow))
+            return f.firstIndex { p.x - neo.minX - 24 * k < ($0.maxX + 5) * z } ?? b.dials - 1
+        }
+        return (0..<b.dials).first { let c = middle(of: $0); return hypot(p.x - c.x, p.y - c.y) < 48 * k }
+    }
+    /// one that another dial of the page already has changes places
+    func setDial(_ i: Int, _ kind: String) {
+        var l = page.knobs; guard l.indices.contains(i) else { return }
+        if kind != "none", let o = l.firstIndex(of: kind) { l[o] = l[i] }
+        l[i] = kind
+        edit { $0.dials = l.map { Knob(kind: $0) } }
+    }
     private var bag: [Any] = []
 
     init(store: Store, deck: Deck, faces: Faces, alive: Alive, brightness: Int?) {
@@ -119,7 +139,7 @@ final class Studio: ObservableObject {
 
     // ---------- Infobar ----------
     static let barRect = CGRect(x: 140, y: 286, width: 248, height: 58)
-    var overBar: Bool { barDrag.map { d in let k = neo.width / Board.now.face.width, r = Studio.barRect; return CGRect(x: neo.minX + r.minX * k, y: neo.minY + r.minY * k, width: r.width * k, height: r.height * k).insetBy(dx: -24, dy: -24).contains(d.at) } ?? false }
+    var overBar: Bool { barDrag.map { d in let k = neo.width / Board.now.face.width, r = Studio.barRect; return Board.now.infobar && CGRect(x: neo.minX + r.minX * k, y: neo.minY + r.minY * k, width: r.width * k, height: r.height * k).insetBy(dx: -24, dy: -24).contains(d.at) } ?? false }
     func setBar(_ id: String) { edit { $0.bar.show = id }; pick = .bar }
     func dropBar() { if let d = barDrag, overBar { setBar(d.kind) }; barDrag = nil }
 
@@ -199,7 +219,7 @@ final class Studio: ObservableObject {
     func addPage() {
         let id = (store.layout.pages.map(\.id).max() ?? 0) + 1, walls = ["std-dusk", "std-graphite", "std-violet", "std-dawn", "std-night"]
         var p = Page(id: id, name: "Page \(store.layout.pages.count + 1)", wall: walls[store.layout.pages.count % walls.count])
-        if !Board.now.touch { p.slots[p.slots.count - 1] = Kind.all["folder"]!.make() }         // without touch points there would be no way back
+        if !Board.now.touch && Board.now.dials == 0 { p.slots[p.slots.count - 1] = Kind.all["folder"]!.make() }         // without touch points there would be no way back
         store.edit { $0.pages.append(p) }
         show(store.layout.pages.count - 1)
     }

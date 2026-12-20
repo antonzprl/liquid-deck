@@ -214,6 +214,10 @@ struct NeoView: View {
                     if !one || b.pair(i) == i { Well(s: s, i: i, tall: one, k: k).offset(x: r.minX * k, y: r.minY * k) }
                 }
                 if b.infobar { BarView(s: s, faces: s.faces, k: k).frame(width: 248 * k, height: 58 * k).offset(x: 140 * k, y: 286 * k) }
+                if b.dials > 0 {
+                    StripView(s: s, faces: s.faces, knobs: s.deck.knobs, k: k).frame(width: b.strip.width * k, height: b.strip.height * k).offset(x: 24 * k, y: (24 + b.strip.minY) * k)
+                    ForEach(0..<b.dials, id: \.self) { i in KnobView(s: s, knobs: s.deck.knobs, i: i, k: k).position(x: b.knob(i).x * k, y: b.knob(i).y * k) }
+                }
                 if b.touch { ForEach([27.0, 405.0], id: \.self) { x in TouchView(s: s, lamps: s.deck.lamps, side: x < 100 ? 0 : 1, k: k).offset(x: x * k, y: 296 * k) } }
                 ForEach(s.page.items()) { it in KeyItem(s: s, faces: s.faces, it: it, k: k).zIndex(s.drag?.from == it.slot ? 4 : s.landed?.slot == it.slot ? 3 : s.alive.owner == "\(s.page.id)-\(it.slot)" ? 1 : 2) }
                 if s.trying { PressPad(s: s).frame(width: f.width * k, height: f.height * k).zIndex(9) }
@@ -229,20 +233,54 @@ struct ModeSwitch: View {
     @ObservedObject var s: Studio
     var body: some View {
         Picker("", selection: $s.trying) { Text("Edit").tag(false); Text("Try").tag(true) }.pickerStyle(.segmented).labelsHidden().frame(width: 150)
-            .help("Edit: click a button to change it. Try: click a button to press it")
+            .help("Edit: click a button to change it. Try: click a button to press it" + (Board.now.dials > 0 ? ", drag around a dial or scroll over it to turn it" : ""))
     }
 }
 /// lies over the deck while you try it: the button goes down with the mouse and comes up with it
 struct PressPad: View {
     @ObservedObject var s: Studio
     @State private var held: Int?
+    @State private var dial: Int?
+    @State private var from = 0.0         // dial: last angle of the mouse
+    @State private var way = 0.0          // and degrees since the last tick
+    @State private var moved = false
+    @State private var monitor: Any?
+    @State private var rolled = 0.0
     var body: some View {
         Color.clear.contentShape(Rectangle())
+            .onAppear { if Board.now.dials > 0 { monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in roll(e) ? nil : e } } }
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("win"))
-                .onChanged { g in if held == nil, let i = s.spot(at: g.startLocation) { held = i; s.press(i, true) } }
-                .onEnded { _ in if let i = held { s.press(i, false) }; held = nil })
-            .onDisappear { if let i = held { s.press(i, false) } }
+                .onChanged { g in
+                    if held == nil && dial == nil {
+                        if let i = s.spot(at: g.startLocation) { held = i; s.press(i, true) }
+                        else if let i = s.knob(at: g.startLocation) { dial = i; way = 0; moved = false; from = angle(g.startLocation, i); s.deck.knobs.push(i, true) }
+                    } else if let i = dial, !s.onStrip(g.startLocation) { turn(i, g.location) }
+                }
+                .onEnded { g in
+                    if let i = held { s.press(i, false) }
+                    if let i = dial {
+                        s.deck.knobs.push(i, false); s.deck.byMouse = true
+                        if s.onStrip(g.startLocation), abs(g.translation.width) > 40 { s.deck.dial(.flick(g.translation.width > 0 ? 1 : -1)) } else if !moved { s.deck.dial(.tap(i)) }
+                    }
+                    held = nil; dial = nil
+                })
+            .onDisappear { if let i = held { s.press(i, false) }; if let i = dial { s.deck.knobs.push(i, false) }; if let m = monitor { NSEvent.removeMonitor(m) }; monitor = nil }
             .accessibilityHidden(true)
+    }
+    private func angle(_ p: CGPoint, _ i: Int) -> Double { let c = s.middle(of: i); return atan2(p.y - c.y, p.x - c.x) * 180 / .pi }
+    /// dragging around the middle: every 15 degrees is a tick
+    private func turn(_ i: Int, _ p: CGPoint) {
+        let c = s.middle(of: i); guard hypot(p.x - c.x, p.y - c.y) > 8 else { return }
+        let a = angle(p, i); var d = a - from; if d > 180 { d -= 360 }; if d < -180 { d += 360 }
+        from = a; way += d
+        let n = Int(way / 15); if n != 0 { way -= Double(n) * 15; moved = true; s.deck.dial(.turn(i, n)) }
+    }
+    /// two fingers or the wheel over a dial turn it
+    private func roll(_ e: NSEvent) -> Bool {
+        guard let w = e.window, let h = w.contentView?.bounds.height, let i = s.knob(at: CGPoint(x: e.locationInWindow.x, y: h - e.locationInWindow.y)) else { return false }
+        rolled += (e.isDirectionInvertedFromDevice ? -1 : 1) * e.scrollingDeltaY / (e.hasPreciseScrollingDeltas ? 14 : 1)
+        let n = Int(rolled); if n != 0 { rolled -= Double(n); s.deck.dial(.turn(i, n)) }
+        return true
     }
 }
 /// the place for a button: wallpaper, and a plus while it is free
@@ -329,6 +367,53 @@ struct BarView: View {
         .overlay(RoundedRectangle(cornerRadius: 11 * k, style: .continuous).stroke(s.overBar ? Color(hex: "#0a84ff") : .white, lineWidth: s.overBar ? 4 : 2.5).opacity(s.pick == .bar || s.overBar ? 1 : over || s.barDrag != nil ? 0.35 : 0))
         .contentShape(Rectangle()).onHover { over = $0 }.onTapGesture { s.pick = .bar }
         .accessibilityElement(children: .ignore).accessibilityLabel("Infobar").accessibilityAddTraits(.isButton).accessibilityAction { s.pick = .bar }
+    }
+}
+/// the touch strip of the + models
+struct StripView: View {
+    @ObservedObject var s: Studio
+    @ObservedObject var faces: Faces
+    @ObservedObject var knobs: Knobs
+    let k: CGFloat
+    var body: some View {
+        let b = Board.now
+        ZStack {
+            if GlassLayer.works, let w = GlassRoom.backdrop(Walls.slices(s.page.wall), b.bar) {
+                Image(decorative: w, scale: 2).resizable().interpolation(.high)
+                SceneView(input: s.store.layout.scene(s.page, b.bar, faces, s.alive), unit: k)
+            } else if let im = faces.now["\(s.page.id)-\(b.bar)"]?.image { Image(decorative: im, scale: 2).resizable().interpolation(.high) }
+            else { Color(hex: "#1b1c20") }
+            HStack(spacing: 0) { ForEach(0..<b.dials, id: \.self) { i in
+                Color.clear.contentShape(Rectangle())
+                    .overlay { if s.page.knob(i) == "none", !s.trying { Image(systemName: "plus").font(.system(size: 17 * k)).foregroundStyle(.white.opacity(0.7)) } }
+                    .overlay(RoundedRectangle(cornerRadius: 27 * k, style: .continuous).stroke(.white, lineWidth: 2.5).padding(5 * k).opacity(s.pick == .dial(i) ? 1 : 0))
+                    .onTapGesture { s.pick = .dial(i) }.accessibilityHidden(true)
+            } }
+        }
+        .clipShape(.rect(cornerRadius: 12 * k, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: 15 * k, style: .continuous).fill(Color(hex: "#0c0c0e")).padding(-3 * k))
+    }
+}
+struct KnobView: View {
+    @ObservedObject var s: Studio
+    @ObservedObject var knobs: Knobs
+    let i: Int, k: CGFloat
+    @State private var over = false
+    var body: some View {
+        func fill(_ a: String, _ b: String) -> LinearGradient { LinearGradient(colors: [Color(hex: a), Color(hex: b)], startPoint: .top, endPoint: .bottom) }
+        let kind = Knob.of(s.page.knob(i))
+        return ZStack {
+            Circle().fill(Color(hex: "#0c0c0e")).frame(width: 92 * k, height: 92 * k)
+            Circle().fill(fill("#5a5c64", "#2b2c31")).frame(width: 84 * k, height: 84 * k).shadow(color: .black.opacity(0.6), radius: 6 * k, y: 5 * k)
+            Circle().fill(fill("#35363c", "#43454c")).frame(width: 70 * k, height: 70 * k)
+            Capsule().fill(.white.opacity(0.7)).frame(width: 4 * k, height: 14 * k).offset(y: -25 * k).rotationEffect(.degrees(knobs.angle.indices.contains(i) ? knobs.angle[i] : 0))
+            Circle().stroke(.white, lineWidth: 2.5).frame(width: 98 * k, height: 98 * k).opacity(s.pick == .dial(i) ? 1 : over && !s.trying ? 0.35 : 0)
+        }
+        .animation(.easeOut(duration: 0.12), value: knobs.angle)
+        .contentShape(Circle()).onHover { over = $0 }.onTapGesture { s.pick = .dial(i) }.help("\(kind.name). Turn: \(kind.turn)")
+        .accessibilityElement(children: .ignore).accessibilityLabel("Dial \(i + 1), \(kind.name)").accessibilityAddTraits(.isButton)
+        .accessibilityAction { if s.trying { s.deck.dial(.tap(i)) } else { s.pick = .dial(i) } }
+        .accessibilityAdjustableAction { d in if s.trying { s.deck.dial(.turn(i, d == .increment ? 1 : -1)) } }
     }
 }
 struct TouchView: View {

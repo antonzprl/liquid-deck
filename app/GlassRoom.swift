@@ -5,14 +5,16 @@ import SwiftUI
 
 /// everything one button looks like right now. Lengths in key units: a key is 96, the next one starts 126 further
 struct SceneInput: Equatable {
-    enum Form { case tile, tall, bar }
+    enum Form { case tile, tall, bar, strip }
     var form = Form.tile, look = GlassLook(), pane = Pane(), image: CGImage?, fill = "#f8f8f8"
     var near: [CGPoint] = []                // neighbours this drop flows into (offsets in units)
     var hidden = false                      // its glass is drawn by the neighbour it has merged with
     var ripple = -1.0, voice = 0.0, turn = 0.0, glass = true
+    var strip: [KnobFace] = []              // the fields of the touch strip
     var below = ""                          // wallpaper under the glass
     static func == (a: SceneInput, b: SceneInput) -> Bool {
-        a.form == b.form && a.look == b.look && a.pane == b.pane && a.image === b.image && a.fill == b.fill && a.near == b.near && a.hidden == b.hidden
+        guard a.strip == b.strip else { return false }
+        return a.form == b.form && a.look == b.look && a.pane == b.pane && a.image === b.image && a.fill == b.fill && a.near == b.near && a.hidden == b.hidden
             && a.ripple == b.ripple && a.voice == b.voice && a.turn == b.turn && a.glass == b.glass && a.below == b.below
     }
 }
@@ -21,7 +23,7 @@ final class SceneLayer: CALayer {
     fileprivate let top = CALayer()
     private var glass = GlassLayer()
     private let shade = CALayer(), hole = CAShapeLayer(), clip = CALayer(), fill = CALayer(), glow = CAGradientLayer(), ring = CAGradientLayer(), edge = CAGradientLayer()
-    private var last: (SceneInput, CGFloat)?
+    private var last: (SceneInput, CGFloat)?, strip: StripLayer?
     override init() {
         super.init()
         shade.mask = hole; hole.fillRule = .evenOdd; shade.shadowColor = .black
@@ -38,6 +40,7 @@ final class SceneLayer: CALayer {
     static func rect(_ i: SceneInput) -> CGRect {
         let p = i.pane
         switch i.form {
+        case .strip: return Board.now.strip
         case .bar: return CGRect(x: 9, y: 8, width: 224, height: 42)
         case .tall:
             let z = min(1.1, i.look.size), w = min(96, p.w / 3 * z), h = min(220, p.h / 3 * 222 / 225), y = 111 + (p.cy - 338) / 3 * 222 / 225
@@ -48,6 +51,10 @@ final class SceneLayer: CALayer {
     static func radius(_ i: SceneInput, _ r: CGRect) -> CGFloat { min(r.width, r.height) / 2 * (i.form == .tile ? max(0.02, min(1, i.look.round)) : max(0.02, min(1, i.look.round * (i.form == .tall ? 1.9 : 1.6)))) }
 
     func show(_ i: SceneInput, unit u: CGFloat) {
+        if i.form == .strip {
+            if strip == nil { let s = StripLayer(); sublayers?.forEach { $0.isHidden = true }; addSublayer(s); strip = s }
+            strip!.show(i, unit: u); return
+        }
         if let l = last, l.0 == i, l.1 == u { return }
         let stale = last.map { $0.0.below != i.below } ?? false
         last = (i, u)
@@ -60,7 +67,7 @@ final class SceneLayer: CALayer {
         var look = i.look
         if i.voice > 0 { look.glow = min(1, look.glow + i.voice * 0.9); look.light *= 1 + i.voice; look.bend *= 1 + 0.7 * i.voice }
         glass.isHidden = i.hidden || !i.glass
-        let m: CGFloat = i.near.isEmpty ? 30 : 140
+        let m: CGFloat = i.near.isEmpty ? 30 : max(140, Board.now.dx + 14)
         let whole = CGRect(x: -m, y: -m, width: (i.form == .bar ? 248 : 96) + 2 * m, height: (i.form == .bar ? 58 : i.form == .tall ? 222 : 96) + 2 * m)
         glass.frame = px(whole)
         if i.glass {
@@ -94,6 +101,7 @@ final class SceneLayer: CALayer {
         // what the engine draws, growing along with the glass
         top.contents = i.image; top.isHidden = i.image == nil
         switch i.form {
+        case .strip: break
         case .bar: top.frame = px(CGRect(x: 5, y: 4, width: 232, height: 50))
         case .tile: let s = 96 * i.pane.k * min(1.15, 0.4 + 0.6 * i.look.size); top.frame = px(CGRect(x: 48 - s / 2, y: 48 - s / 2, width: s, height: s))
         case .tall:          // the engine draws the symbol for the resting slider; it keeps its distance to the lower end
@@ -106,6 +114,7 @@ final class SceneLayer: CALayer {
 /// things that move by themselves
 final class Alive: ObservableObject {
     @Published var owner = ""            // pressed key that flows into its neighbours
+    var knobs = Knobs()
     var voice = 0.0, album: String?, ripples: [String: Date] = [:]
     static let rippleTime = 0.55
     func ripple(_ k: String) -> Double { ripples[k].map { -$0.timeIntervalSinceNow / Alive.rippleTime }.flatMap { $0 < 1 ? $0 : nil } ?? -1 }
@@ -133,6 +142,13 @@ extension Layout {
     func scene(_ p: Page, _ slot: Int, _ faces: Faces, _ a: Alive) -> SceneInput {
         let b = Board.now
         var i = SceneInput()
+        if slot == b.bar, b.dials > 0 {
+            i.form = .strip; i.below = Walls.slices(p.wall); i.look = look(p, nil); i.strip = a.knobs.faces(self, p)
+            if i.look.album, i.look.tint == nil, let c = a.album { i.look.tint = c; i.look.tintAmount = 0.2 }
+            if i.look.voice { i.voice = (a.voice * 40).rounded() / 40 }
+            if i.look.sun { i.turn = Alive.sun() }
+            return i
+        }
         let k = slot < b.keys ? p.slots[slot] : nil, tall = k.map { Kind.of($0).tall } ?? false, f = faces.now["\(p.id)-\(tall ? slot + b.cols : slot)"]
         i.form = slot == b.bar ? .bar : tall ? .tall : .tile; i.below = Walls.slices(p.wall)
         i.look = look(p, slot); i.pane = f?.glass ?? Pane(); i.image = f?.image
@@ -146,7 +162,7 @@ extension Layout {
         func lift(_ s: Int) -> Double { faces.now["\(p.id)-\(s)"]?.glass?.lift ?? 0 }
         func around(_ s: Int) -> [Int] { (0..<b.keys).filter { n in b.besides(n, s) && p.slots[n].map { !Kind.of($0).tall && $0.tint == k?.tint && ($0.glass == k?.glass) } == true } }
         let owner = (0..<b.keys).first { p.slots[$0].map { !Kind.of($0).tall } == true && lift($0) > 0.03 && look(p, $0).merge }
-        if owner == slot { i.near = around(slot).map { CGPoint(x: 126 * (b.col($0) - b.col(slot)), y: 126 * (b.row($0) - b.row(slot))) } }
+        if owner == slot { i.near = around(slot).map { n -> CGPoint in let x = b.dx * CGFloat(b.col(n) - b.col(slot)), y = CGFloat(126 * (b.row(n) - b.row(slot))); return CGPoint(x: x, y: y) } }
         else if let o = owner, lift(slot) <= 0.03, around(o).contains(slot) { i.hidden = true }
         return i
     }
@@ -274,6 +290,7 @@ final class GlassRoom {
             let s = lay.scene(p, under ? i - board.cols : i, faces, alive)
             if plain[i] == s { continue }
             plain[i] = s
+            if s.form == .strip { if let im = StripLayer.plain(s, GlassRoom.backdrop(dir, i), unit: u) { out(p.id, i, im) }; continue }
             let r = board.place(i), g = Glass.context(Int(r.width * u), Int(r.height * u))
             if let b = GlassRoom.backdrop(dir, i) { let m: CGFloat = i == board.bar ? 0 : 15; g.draw(b, in: CGRect(x: -m * u, y: -m * u, width: (r.width + 2 * m) * u, height: (r.height + 2 * m) * u)) }
             if !empty || under {
@@ -301,11 +318,11 @@ final class GlassRoom {
     private static var cache: [String: CGImage] = [:]
     /// wallpaper of a key; into the gaps it goes on mirrored, so the glass always has something to bend
     static func backdrop(_ dir: String, _ i: Int) -> CGImage? {
-        let b = Board.now, f = i == b.bar ? "infobar" : "c\(b.col(i))r\(b.row(i))"
+        let b = Board.now, f = i == b.bar ? (b.dials > 0 ? "strip" : "infobar") : "c\(b.col(i))r\(b.row(i))"
         if let c = cache[dir + f] { return c }
         guard let im = Glass.load("\(dir)/\(f).png") else { return nil }
         var r: CGImage
-        if i == b.bar { r = Painter.barPicture(im, upright: true, scale: 2) }
+        if i == b.bar { r = b.dials > 0 ? im : Painter.barPicture(im, upright: true, scale: 2) }
         else {
             let g = Glass.context(252, 252)
             for x in -1...1 { for y in -1...1 {

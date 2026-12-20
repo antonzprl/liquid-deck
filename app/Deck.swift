@@ -16,7 +16,8 @@ final class Deck {
     var onMirror: ((Int, Int, [String: Any]) -> Void)?    // page id, slot, contents or glass for the window
     var onAlive: ((String, [String: Any]) -> Void)?    // voice level and album cover
     var mirror = false { didSet { if mirror != oldValue { sendMirror() } } }
-    let lamps = Lamps(), connections: Connections
+    let lamps = Lamps(), knobs = Knobs(), connections: Connections
+    var setLight: (Int) -> Void = { _ in }        // brightness of the deck, from a dial
     var onSetup: ((Int) -> Void)?                 // a key was pressed that needs to be set up first
     private var drift: Timer?
     private var states: [String: Int] = [:]
@@ -46,6 +47,7 @@ final class Deck {
         var s: [String: Any] = ["theme": Walls.folder(p.wall)]
         let g = store.layout.look(p, slot)
         if g.grow != 1 || g.bounce != 0.5 { s["feel"] = ["grow": g.grow, "bounce": g.bounce] }
+        if slot == Painter.bar, Board.now.dials > 0 { return Live(ctx: ctx, action: "strip", settings: s.merging(["dials": p.knobs]) { $1 }, place: p.wall) }
         if slot == Painter.bar {
             if p.bar != Bar() { s["bar"] = ["show": p.bar.show, "dictation": p.bar.dictation, "volume": p.bar.volume, "text": p.bar.text ?? ""] as [String: Any] }
             return Live(ctx: ctx, action: "infobar", settings: s, place: p.wall)
@@ -88,7 +90,7 @@ final class Deck {
     /// brings the engine and the Neo up to date with the layout: only what really changed
     func sync() {
         if page >= store.layout.pages.count { page = store.layout.pages.count - 1; onPage?() }
-        painter.show(page: now.id); lights()
+        painter.show(page: now.id); lights(); knobs.use(now.knobs)
         guard host.connected else { return }
         let want = Board.now.slots.map(wanted)
         func same(_ a: Live, _ b: Live) -> Bool { a.ctx == b.ctx && a.action == b.action && a.place == b.place }
@@ -118,12 +120,43 @@ final class Deck {
         onPage?()
     }
     /// another model with its own layout; the engine was stopped and gets everything anew
-    func changed(page p: Int) { live = [:]; states = [:]; page = store.layout.pages.indices.contains(p) ? p : 0; painter.show(page: now.id); lights() }
+    func changed(page p: Int) { live = [:]; states = [:]; page = store.layout.pages.indices.contains(p) ? p : 0; painter.show(page: now.id); lights(); knobs.use(now.knobs) }
     func go(id: String) {
         let n = store.layout.pages.count
         if id == "next" { go(to: (page + 1) % n) } else if id == "prev" { go(to: (page + n - 1) % n) }
         else if let i = store.layout.pages.firstIndex(where: { String($0.id) == id }) { go(to: i) }
     }
+
+    // ---------- dials ----------
+    private var pageAt = Date.distantPast, dimmed: Int?
+    func dial(_ e: DialEvent) {
+        let k = now.knobs
+        switch e {
+        case .turn(let i, let n):
+            guard k.indices.contains(i), n != 0 else { return }
+            knobs.turned(i, n)
+            switch k[i] {
+            case "pages": if -pageAt.timeIntervalSinceNow > 0.14 { pageAt = Date(); go(id: n > 0 ? "next" : "prev") }
+            case "light": dimmed = nil; light(Int(knobs.brightness) + 5 * n)
+            case "none": break
+            default: tellDial(k[i], n)
+            }
+        case .push(let i, let on):
+            guard k.indices.contains(i) else { return }
+            knobs.push(i, on)
+            guard on else { return }
+            switch k[i] {
+            case "pages": go(to: 0)
+            case "light": if knobs.brightness < 100 { dimmed = Int(knobs.brightness); light(100) } else { light(dimmed ?? 50) }
+            case "none": break
+            default: tellDial(k[i], 0)
+            }
+        case .tap(let i): dial(.push(i, true)); DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { self.knobs.push(i, false) }
+        case .flick(let d): go(id: d < 0 ? "next" : "prev")             // like turning a page with the finger
+        }
+    }
+    private func tellDial(_ kind: String, _ n: Int) { if host.connected { tell("neoDial", "p\(now.id)-\(Painter.bar)", ["kind": kind, "ticks": n]) } }
+    private func light(_ v: Int) { let v = max(10, min(100, v)); knobs.brightness = Double(v); knobs.refresh(); setLight(v) }
 
     // ---------- presses ----------
     func input(_ i: Int, _ on: Bool) {
@@ -194,6 +227,7 @@ final class Deck {
         guard let e = m["event"] as? String else { return }
         if e == "logMessage" { return }       // the engine writes its own log file
         if e == "neoVoice" || e == "neoAlbum" { onAlive?(e, m["payload"] as? [String: Any] ?? [:]); return }
+        if e == "neoStrip" { knobs.heard(m["payload"] as? [String: Any] ?? [:]); return }
         if e == "neoState" { connections.heard(m["payload"] as? [String: Any] ?? [:]); return }
         guard let c = m["context"] as? String, c.hasPrefix("p"), let dash = c.firstIndex(of: "-"),
               let p = Int(c[c.index(after: c.startIndex)..<dash]), let slot = Int(c[c.index(after: dash)...]), Board.now.slots.contains(slot) else { return }

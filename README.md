@@ -1,11 +1,14 @@
 # Liquid Deck
 
-Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream Deck Classic, XL and Mini. A Mac app that talks to the Stream Deck directly, so Elgato's app is not needed.
+Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream Deck +, + XL, Classic, XL and Mini. A Mac app that talks to the Stream Deck directly, so Elgato's app is not needed.
 
 ![The Liquid Deck window](docs/window.png)
 
+![A Stream Deck + while its volume is being turned](docs/plus.png)
+
 - **Real Liquid Glass on the keys.** Every button bends the wallpaper behind it, swells when you press it, and can be adjusted: frost, depth, edges, light, color.
 - **Try before you plug in.** Add any supported model, set it up and press its buttons right in the window, even without owning it.
+- **Dials and touch strip.** On the + models every dial has its own piece of glass on the strip. Turn it and the glass grows into a big slider: volume, Spotify, focus timer, pages, brightness.
 - **Drag and drop.** Pull buttons and Infobars from the library onto the Neo. Everything saves by itself and can be undone.
 - **Your own buttons.** Open apps and websites, run Apple Shortcuts, press hotkeys, type text, or do several things in a row. Each with its own icon, color and name, and different actions for press, hold and double press.
 - **Wallpapers.** Use the built-in ones or your own photos. A set of four can follow the sun through dawn, day, dusk and night.
@@ -14,7 +17,7 @@ Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream De
 
 ## What you need
 
-- A Stream Deck Neo. The Classic (MK.2, 2019), XL, Mini and the Modules with 6, 15 and 32 keys are in beta: tested only on simulated ones, so please report how it goes. The first Stream Deck, the + models, the Studio and the Pedal don't work
+- A Stream Deck Neo. The +, + XL, Classic (MK.2, 2019), XL, Mini and the Modules with 6, 15 and 32 keys are in beta: tested only on simulated ones, so please report how it goes. The first Stream Deck, the Studio and the Pedal don't work
 - macOS 26 or newer
 - Node.js 22 or newer, from [nodejs.org](https://nodejs.org) or with `brew install node`
 - Apple's command line tools: `xcode-select --install`
