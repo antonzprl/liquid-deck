@@ -1,6 +1,6 @@
 {
   "name": "neo-keys",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "private": true,
   "license": "MIT",
   "description": "Liquid Glass buttons for the Stream Deck Neo, no Elgato app needed",

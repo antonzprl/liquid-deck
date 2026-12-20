@@ -30,3 +30,30 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 ## Trying things
 
 `./neo try NAME < commands.txt` runs commands on a simulated Neo. For example `down 5`, `up 5`, `snap NAME` (picture of the Neo), `window`, `shot NAME` (picture of the window), `wait 1`. All of them are in `listenForTestCommands` in `app/main.swift`.
+
+Keys are 0 to 7 (row by row), 8 and 9 are the touch points. Look at the pictures before saying something looks right.
+
+## Common changes
+
+- **New button:** add a `Kind` to the list in `Model.swift`. Without engine code it does one fixed action (`first:`). With a face of its own: its action name in `Kind.engine`, the face in `look.js`, the logic in `engine.js`.
+- **New button that needs setting up first:** add it to `needsSetup` in `Deck.swift` and `setUp` in `Studio.swift`.
+- **New action for a press:** `Actions.swift`, its settings in `ActDetail` (`Inspector.swift`).
+- **New glass setting:** a property in `GlassLook`, read it in `init(from:)`, use it in `GlassLayer.show` or `SceneLayer.show`, add a `Dial` in `GlassPanel.swift` and a value in `tests/restart.txt`.
+- **New Infobar:** `BarKind.all` and its preview in `Infobars.swift`, the face in `infobarExtra` (`look.js`), the choice in `drawBar` (`engine.js`).
+- **New connection:** `Connections.swift` for the switch, `neoConfig` and `neoState` for the messages between app and engine. Off by default, and say what it costs or changes.
+- **New built-in wallpaper:** `Scenery.looks` and `Walls.builtIn`.
+- **New Swift file:** put it in `app/`, it is included automatically.
+
+## Learned the hard way
+
+- The window and the Neo draw glass through the same `Layout.scene()`. Never draw it separately for one of them.
+- `NSGlassEffectView` only renders fully in an active window. `GlassLayer` doesn't have that problem.
+- Photographing our own window needs no Screen Recording permission, but stops while the display sleeps. `GlassRoom.simple()` covers that.
+- macOS sometimes keeps bending the old wallpaper after it changed. `SceneInput.below` rebuilds the glass then.
+- The pressed key must lie below its neighbours when drops flow together, or it bends their icons.
+- Globals in `main.swift` start in file order.
+- The app's name must not start with "Claude": such processes count as dictation using the microphone.
+- Sign with the same certificate every time, or macOS asks for all permissions again.
+- Only one program can own the Neo, and only one can listen on port 47811. Two copies of the app get in each other's way.
+- Claude Code only runs a status line in the terminal, not in the Claude desktop app. That is why the optional usage check exists.
+- Spotify renews its login with a new token each time, so two programs can't share one.
