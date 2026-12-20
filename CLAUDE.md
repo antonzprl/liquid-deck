@@ -7,6 +7,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/main.swift` | Start, menus, who owns the Neo, test commands |
 | `app/Link.swift`, `Painter.swift` | USB packets, pictures for the Neo, the simulated Neo |
 | `app/Deck.swift` | Pages and presses: tells the engine what is on the page |
+| `app/EngineHost.swift` | Starts the engine and passes messages between it and the app |
 | `app/Model.swift` | The layout, its file, undo, the list of buttons (`Kind.list`) |
 | `app/LiquidGlass.swift`, `GlassRoom.swift` | Live glass, photographed from a window outside the screen |
 | `app/Glass.swift` | Calculated glass, used if the live one does not work |
@@ -15,6 +16,8 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window |
 | `engine/src/engine.js` | Logic of all buttons and the Infobar |
 | `engine/src/look.js` | What lies on the glass, as layers for the helper |
+| `engine/src/spotify.js`, `volume.js` | The Spotify app on this Mac (works without a login), the Mac's volume |
+| `engine/miclevel.swift` | Small app of its own that measures the microphone level for the waveform |
 | `engine/src/claude.js` | Status line and hooks for Claude Code |
 
 ## Rules

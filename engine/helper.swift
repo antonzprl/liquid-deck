@@ -823,7 +823,7 @@ DispatchQueue.global().async {
                 }
             }
         } else if line.hasPrefix("mirror ") || line.hasPrefix("mirrorclear ") {
-            // mirror <seq> <w> <h> <json>: the same picture at twice the size, for Liquid Deck' window
+            // mirror <seq> <w> <h> <json>: the same picture at twice the size, for Liquid Deck's window
             let parts = line.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
             if parts.count == 5 {
                 let w = Int(parts[2]) ?? 144, h = Int(parts[3]) ?? 144

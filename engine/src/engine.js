@@ -697,7 +697,7 @@ let disp = 50;             // what the keys currently show (animated)
 let vAnim = null;           // { from, to, start, dir }
 let volAnimTimer = null, repeatTimer = null, repeatDelay = null, lastUserChange = 0;
 
-// Liquid Deck' window draws the glass itself (Apple's real one, live). It gets what lies on the glass as a clear picture, and the glass's size and light
+// Liquid Deck's window draws the glass itself (Apple's real one, live). It gets what lies on the glass as a clear picture, and the glass's size and light
 let mirrorOn = false;
 const mirrorT = new Map(), mirrorSent = new Map();      // ctx -> timer, last contents
 function sendSpec(ctx, seq, w, h, spec) {

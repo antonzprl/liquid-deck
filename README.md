@@ -35,7 +35,7 @@ macOS asks for two permissions:
 | Input Monitoring | To read the Neo's keys. Nothing works without it. Quit and reopen Liquid Deck after allowing it. |
 | Accessibility | For media keys, hotkeys, typed text and dictation |
 
-It also asks before it controls Spotify or Shortcuts for the first time, and for the microphone only if you use the Dictate button.
+It also asks before it controls Spotify or Shortcuts for the first time, for Bluetooth to show when headphones or a speaker connect, and for the microphone only if you use the Dictate button.
 
 Quit Elgato's app if it runs. Liquid Deck steps aside while it is open, because only one program can use the Neo.
 
