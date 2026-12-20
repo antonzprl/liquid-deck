@@ -20,6 +20,7 @@ enum Tilt {
         guard let a = load("up"), let b = load("down"), a.width == b.width, a.height == b.height else { return nil }
         return (a, b)
     }()
+    static var seen = -1.0                                  // tests: how far it is tipped back on the screen right now
     /// this model can be shown tilted
     static var works: Bool { Board.now === Board.neo && Board.now.art != nil && GlassLayer.works && !Walls.calculated && pictures != nil }
 
@@ -125,11 +126,12 @@ struct TiltView: NSViewRepresentable {
         }
         /// only the one on the screen: SwiftUI makes a second one for VoiceOver
         private func listen() { if window != nil, let n = now { n.photos.onChange = { [weak self] in self?.pictures() } } }
-        func stop() { link?.invalidate(); link = nil; if window != nil { now?.photos.onChange = nil } }
+        func stop() { if window != nil { Tilt.seen = -1 }; link?.invalidate(); link = nil; if window != nil { now?.photos.onChange = nil } }
         private var settled: Bool { abs(goal - t) < 0.0005 && abs(speed) < 0.005 && deep.allSatisfy { $0.value == (now?.keys.contains($0.key) == true ? 1 : 0) } }
         private func start() {
+            guard window != nil else { return }              // the one for VoiceOver is always straight and must not say it is done
             if settled { t = goal; speed = 0; place(); if goal == 0 { DispatchQueue.main.async { [done] in done() } }; return }
-            guard link == nil, window != nil else { return }
+            guard link == nil else { return }
             last = CACurrentMediaTime(); link = displayLink(target: self, selector: #selector(step)); link?.add(to: .main, forMode: .common)
         }
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if window != nil, now != nil { listen(); pictures(); start() } else { link?.invalidate(); link = nil } }
@@ -143,6 +145,7 @@ struct TiltView: NSViewRepresentable {
         private func place() {
             guard bounds.width > 0 else { return }
             CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
+            if window != nil { Tilt.seen = t }
             let m = Tilt.mm * k, mid = CGPoint(x: bounds.midX, y: bounds.midY), v = max(0, min(1, t)), o = min(1, v / 0.55)
             func put(_ l: CALayer, _ w: CGFloat, _ h: CGFloat, _ H: simd_double3x3, _ at: CGPoint = .zero) {
                 // the layer's points (y down, from its middle) -> mm on the plane -> screen -> points again

@@ -405,6 +405,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "forget": studio.forget(.of(w[1]))
                     case "decks": studio.pick = .decks
                     case "try": studio.trying = w[1] == "on"
+                    case "tilt": print("TILT \(String(format: "%.2f", Tilt.seen))")
                     case "sleep": sleep()
                     case "wake": wake()
                     case "window": showWindow()

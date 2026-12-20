@@ -21,6 +21,10 @@ Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream De
 
 ![The Liquid Deck window](docs/window.png)
 
+![The Neo tipped back in Try mode](docs/try.png)
+
+<sub>Click Try and the Neo tips back. Its keys go down when you click them, or press them on the real one.</sub>
+
 ![A Stream Deck + while its volume is being turned](docs/plus.png)
 
 ## What you need
