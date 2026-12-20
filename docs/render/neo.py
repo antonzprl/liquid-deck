@@ -218,7 +218,22 @@ def close():          # near the glass
 def check():          # the angle of one of Elgato's photos, to compare the proportions
     build(1.0, [(0.9, 0.9, 0.9)] * 2); floor((0.78, 0.8, 0.9), 0.5); world((0.9, 0.93, 1), 0.8); area((0, 10, 36), 16, 4000)
     camera((0, -44, 17), (0, 0.5, 3.1), 85)
-LOOKS = dict(check=check, studio=studio, night=night, close=close)
+# For the app's window: app/neo.heic is made from two pictures, both straight from above without perspective.
+# "case" has a dark display: the case and what the clear keys reflect. "through" has a white display and no light:
+# how much of the display gets through at every point. docs/render/case.py puts them together
+def above():
+    sc.render.film_transparent = True; n = Vector((0, -math.sin(TILT), math.cos(TILT))); c = M0 @ Vector((0, 0, 0)); camera(c + n * 70, c, 50)
+    sc.camera.data.type = "ORTHO"; sc.camera.data.ortho_scale = W * S
+    for o in sc.objects:
+        if o.name.split(".")[0] in ("cable", "base", "sole", "strut"): o.hide_render = True
+def case():
+    global M0; M0 = build(0.0, [(0.03, 0.03, 0.03)] * 2); above(); world((0.5, 0.5, 0.54), 0.2)
+    area((-20, 12, 24), 14, 3000, (1, 1, 1), on="neo"); area((24, 12, 14), 12, 3000, (0.85, 0.85, 1), on="neo")
+    area((-12, -22, 26), 14, 9000, (0.93, 0.95, 1), seen=False); area((-6, 4, 36), 14, 4500, (0.93, 0.95, 1), on="shell"); area((-18, -34, 16), 12, 2500, (0.93, 0.95, 1), on="shell")
+def through():
+    global M0; M0 = build(1.0, [(0, 0, 0)] * 2); above(); world((0, 0, 0), 0)
+    e = bpy.data.materials["display"].node_tree; n = next(x for x in e.nodes if x.type == "EMISSION"); e.links.remove(n.inputs["Color"].links[0]); n.inputs["Color"].default_value = (1, 1, 1, 1)
+LOOKS = dict(case=case, through=through, check=check, studio=studio, night=night, close=close)
 LOOKS[LOOK]()
 
 # ---------- render ----------
@@ -228,7 +243,7 @@ try: p.compute_device_type = "METAL"; p.get_devices(); [setattr(d, "use", d.type
 except Exception as e: print("no GPU:", e)
 cy.samples = SAMPLES; cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0.01; cy.use_denoising = True
 cy.max_bounces = 16; cy.transmission_bounces = 12; cy.glossy_bounces = 8; cy.caustics_refractive = False; cy.caustics_reflective = False; cy.sample_clamp_indirect = 6
-r = sc.render; r.resolution_x = WIDTH; r.resolution_y = WIDTH * 9 // 16; r.filepath = OUT; r.image_settings.file_format = "PNG"
-sc.view_settings.view_transform = "Khronos PBR Neutral"       # keeps the colors of the display as they are
+r = sc.render; r.resolution_x = WIDTH; r.resolution_y = round(WIDTH * H / W) if LOOK in ("case", "through") else WIDTH * 9 // 16; r.filepath = OUT; r.image_settings.file_format = "PNG"
+sc.view_settings.view_transform = "Standard" if LOOK == "through" else "Khronos PBR Neutral"       # keeps the colors of the display as they are
 if len(a) > 6: bpy.ops.wm.save_as_mainfile(filepath=a[6])
 bpy.ops.render.render(write_still=True)

@@ -63,7 +63,8 @@ final class Studio: ObservableObject {
     @Published var busyPhoto = false
     @Published var trusted = AXIsProcessTrusted()
     @Published var brightness: Double
-    @Published var landed: (slot: Int, at: CGPoint)?     // button that was just let go: it springs from there into its slot
+    @Published var settling: Int?                        // and stays above the case until it is there
+    @Published var landed: (slot: Int, at: CGPoint)? { didSet { if let l = landed { settling = l.slot; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if self.landed == nil { self.settling = nil } } } } }     // button that was just let go: it springs from there into its slot
     var neo = CGRect.zero                                // the deck inside the window
     var setBrightness: (Int) -> Void = { _ in }
 
@@ -79,7 +80,7 @@ final class Studio: ObservableObject {
     /// key or touch point under a point of the window
     func spot(at p: CGPoint) -> Int? {
         let b = Board.now, k = neo.width / b.face.width
-        if b.touch, k > 0 { for i in 0..<2 { if CGRect(x: neo.minX + (i == 0 ? 27 : 405) * k, y: neo.minY + 296 * k, width: 96 * k, height: 38 * k).contains(p) { return b.keys + i } } }
+        if b.touch, k > 0 { for i in 0..<2 { if CGRect(x: neo.minX + (b.pad.x + (i == 0 ? 3 : 381)) * k, y: neo.minY + (b.pad.y + 272) * k, width: 96 * k, height: 38 * k).contains(p) { return b.keys + i } } }
         return slot(at: p)
     }
     // ---------- dials ----------
@@ -138,13 +139,13 @@ final class Studio: ObservableObject {
     }
 
     // ---------- Infobar ----------
-    static let barRect = CGRect(x: 140, y: 286, width: 248, height: 58)
+    static var barRect: CGRect { let b = Board.now; return b.place(b.bar).offsetBy(dx: b.pad.x, dy: b.pad.y) }
     var overBar: Bool { barDrag.map { d in let k = neo.width / Board.now.face.width, r = Studio.barRect; return Board.now.infobar && CGRect(x: neo.minX + r.minX * k, y: neo.minY + r.minY * k, width: r.width * k, height: r.height * k).insetBy(dx: -24, dy: -24).contains(d.at) } ?? false }
     func setBar(_ id: String) { edit { $0.bar.show = id }; pick = .bar }
     func dropBar() { if let d = barDrag, overBar { setBar(d.kind) }; barDrag = nil }
 
     // ---------- placing buttons ----------
-    static func rect(_ i: Int) -> CGRect { Board.now.place(i).offsetBy(dx: 24, dy: 24) }
+    static func rect(_ i: Int) -> CGRect { let b = Board.now; return b.place(i).offsetBy(dx: b.pad.x, dy: b.pad.y) }
     /// key under a point of the window; the gaps belong to the nearest key
     func slot(at p: CGPoint) -> Int? {
         guard neo.width > 0, neo.contains(p) else { return nil }

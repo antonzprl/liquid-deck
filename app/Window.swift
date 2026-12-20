@@ -206,20 +206,28 @@ struct NeoView: View {
         GeometryReader { g in
             let k = min(g.size.width / f.width, g.size.height / f.height, 1.6)
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 38 * k, style: .continuous).fill(LinearGradient(colors: [Color(hex: "#494b52"), Color(hex: "#27282c"), Color(hex: "#222327")], startPoint: .top, endPoint: .bottom))
-                    .overlay(RoundedRectangle(cornerRadius: 38 * k, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.4), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.5), radius: 26 * k, y: 18 * k)
+                if b.art != nil { RoundedRectangle(cornerRadius: b.corner * k, style: .continuous).fill(Color(hex: "#050507")).padding(4 * k).shadow(color: .black.opacity(0.55), radius: 26 * k, y: 20 * k) }
+                else { RoundedRectangle(cornerRadius: b.corner * k, style: .continuous).fill(LinearGradient(colors: [Color(hex: "#494b52"), Color(hex: "#27282c"), Color(hex: "#222327")], startPoint: .top, endPoint: .bottom))
+                    .overlay(RoundedRectangle(cornerRadius: b.corner * k, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.4), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.5), radius: 26 * k, y: 18 * k) }
                 ForEach(0..<b.keys, id: \.self) { i in
                     let r = Studio.rect(i), one = s.whole(i)         // the volume sits in one tall key
                     if !one || b.pair(i) == i { Well(s: s, i: i, tall: one, k: k).offset(x: r.minX * k, y: r.minY * k) }
                 }
-                if b.infobar { BarView(s: s, faces: s.faces, k: k).frame(width: 248 * k, height: 58 * k).offset(x: 140 * k, y: 286 * k) }
+                if b.infobar { BarView(s: s, faces: s.faces, k: k).frame(width: 248 * k, height: 58 * k).offset(x: Studio.barRect.minX * k, y: Studio.barRect.minY * k) }
                 if b.dials > 0 {
                     StripView(s: s, faces: s.faces, knobs: s.deck.knobs, k: k).frame(width: b.strip.width * k, height: b.strip.height * k).offset(x: 24 * k, y: (24 + b.strip.minY) * k)
                     ForEach(0..<b.dials, id: \.self) { i in KnobView(s: s, knobs: s.deck.knobs, i: i, k: k).position(x: b.knob(i).x * k, y: b.knob(i).y * k) }
                 }
-                if b.touch { ForEach([27.0, 405.0], id: \.self) { x in TouchView(s: s, lamps: s.deck.lamps, side: x < 100 ? 0 : 1, k: k).offset(x: x * k, y: 296 * k) } }
-                ForEach(s.page.items()) { it in KeyItem(s: s, faces: s.faces, it: it, k: k).zIndex(s.drag?.from == it.slot ? 4 : s.landed?.slot == it.slot ? 3 : s.alive.owner == "\(s.page.id)-\(it.slot)" ? 1 : 2) }
+                if b.touch { ForEach(0..<2, id: \.self) { i in TouchView(s: s, lamps: s.deck.lamps, side: i, k: k).offset(x: (b.pad.x + (i == 0 ? 3 : 381)) * k, y: (b.pad.y + 272) * k).zIndex(6) } }
+                ForEach(s.page.items()) { it in KeyItem(s: s, faces: s.faces, it: it, k: k).zIndex(s.drag?.from == it.slot ? 8 : s.landed?.slot == it.slot || s.settling == it.slot ? 7 : s.alive.owner == "\(s.page.id)-\(it.slot)" ? 1 : 2) }
+                if let art = b.art {          // the case: lets the glass through where the clear keys are
+                    Image(decorative: art, scale: 2).resizable().interpolation(.high).frame(width: f.width * k, height: f.height * k).allowsHitTesting(false).zIndex(5)
+                    ForEach((0..<b.keys).filter { s.covers($0) }, id: \.self) { i in
+                        let r = Studio.rect(i)
+                        RoundedRectangle(cornerRadius: 24 * k, style: .continuous).stroke(Color(hex: "#0a84ff"), lineWidth: 4 * k).frame(width: 106 * k, height: 106 * k).position(x: r.midX * k, y: r.midY * k).allowsHitTesting(false).zIndex(5.5)
+                    }
+                }
                 if s.trying { PressPad(s: s).frame(width: f.width * k, height: f.height * k).zIndex(9) }
             }
             .frame(width: f.width * k, height: f.height * k)
@@ -296,7 +304,9 @@ struct Well: View {
                 Image(systemName: "plus").font(.system(size: 19 * k, weight: .regular)).foregroundStyle(.white.opacity(0.7))
             }
         }
-        .frame(width: 96 * k, height: (tall ? 222 : 96) * k).clipShape(.rect(cornerRadius: 14 * k, style: .continuous))
+        .frame(width: 96 * k, height: (tall ? 222 : 96) * k).clipShape(.rect(cornerRadius: (Board.now.art != nil ? 0 : 14) * k, style: .continuous))
+        // the edges of the clear keys show a little more than the display
+        .background { if Board.now.art != nil { Slice(wall: s.page.wall, i: i, tall: tall).scaleEffect(x: 106 / 96, y: tall ? 232 / 222 : 106 / 96) } }
         .background(RoundedRectangle(cornerRadius: 17 * k, style: .continuous).fill(s.covers(i) ? Color(hex: "#0a84ff") : Color(hex: "#0c0c0e")).padding(-3 * k))
         .contentShape(Rectangle()).onTapGesture { s.pick = .page }
         .accessibilityElement(children: .ignore).accessibilityLabel("Empty key \(i + 1)").accessibilityHidden(!free)
@@ -427,7 +437,7 @@ struct TouchView: View {
         let m = lamps.now[side], match = s.page.touch.color == "match"
         let c = off ? Color(hex: "#3a3a3e") : match ? Color(.sRGB, red: m[0], green: m[1], blue: m[2]) : Color(.sRGB, red: Double(l[0]) / 255, green: Double(l[1]) / 255, blue: Double(l[2]) / 255)
         let power = s.store.layout.lights ?? Layout.lights
-        Capsule().fill(c.opacity(off ? 1 : 0.3 + 0.7 * power)).frame(width: 60 * k, height: 8 * k).shadow(color: off ? .clear : c.opacity(power), radius: (3 + 8 * power) * k)
+        Capsule().fill(c.opacity(off ? 1 : 0.3 + 0.7 * power)).frame(width: (Board.now.art != nil ? 66 : 60) * k, height: 8 * k).shadow(color: off ? .clear : c.opacity(power), radius: (3 + 8 * power) * k)
             .frame(width: 96 * k, height: 38 * k)
             .overlay(Capsule().stroke(.white, lineWidth: 2.5).frame(width: 74 * k, height: 22 * k).opacity(s.pick == .touch ? 1 : over ? 0.35 : 0))
             .contentShape(Rectangle()).onHover { over = $0 }.onTapGesture { s.pick = .touch }

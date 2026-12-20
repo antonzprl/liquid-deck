@@ -52,4 +52,16 @@ sun 37.8 -122.4 2026-03-20T14:10:00Z
 page 1
 wait .6
 snap second
+page 0
+wait .6
+drag 530 262 655 380
+wait .6
+state
+click 590 495
+wait .3
+state
+click 405 495
+wait .3
+state
+shot case
 times

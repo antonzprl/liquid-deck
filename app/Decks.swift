@@ -53,9 +53,9 @@ struct DeckIcon: View {
         GeometryReader { g in
             let k = min(g.size.width / b.face.width, g.size.height / b.face.height)
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 38 * k, style: .continuous).fill(Color(hex: "#2a2b30")).overlay(RoundedRectangle(cornerRadius: 38 * k, style: .continuous).strokeBorder(.white.opacity(0.3), lineWidth: 0.7))
+                RoundedRectangle(cornerRadius: b.corner * k, style: .continuous).fill(Color(hex: "#2a2b30")).overlay(RoundedRectangle(cornerRadius: b.corner * k, style: .continuous).strokeBorder(.white.opacity(0.3), lineWidth: 0.7))
                 ForEach(b.slots, id: \.self) { i in
-                    let r = b.place(i).offsetBy(dx: 24, dy: 24)
+                    let r = b.place(i).offsetBy(dx: b.pad.x, dy: b.pad.y)
                     RoundedRectangle(cornerRadius: 20 * k, style: .continuous).fill(.white.opacity(0.75)).frame(width: r.width * k, height: r.height * k).offset(x: r.minX * k, y: r.minY * k)
                 }
                 ForEach(0..<b.dials, id: \.self) { i in Circle().fill(.white.opacity(0.45)).frame(width: 92 * k, height: 92 * k).position(x: b.knob(i).x * k, y: b.knob(i).y * k) }

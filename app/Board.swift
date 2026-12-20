@@ -1,5 +1,5 @@
 // The Stream Deck models: everything that differs between them stands here and nowhere else.
-import Foundation
+import AppKit
 
 final class Board {
     let id, name, detail: String, products: [Int], cols, rows: Int
@@ -48,8 +48,13 @@ final class Board {
     var strip: CGRect { let z = 96 / CGFloat(px); return CGRect(x: 0, y: CGFloat(7 + 126 * rows), width: CGFloat(200 * dials) * z, height: 100 * z) }
     var width: CGFloat { dials > 0 ? strip.width.rounded(.up) : CGFloat(126 * cols - 24) }
     var height: CGFloat { infobar ? 320 : dials > 0 ? (strip.maxY + 8).rounded(.up) : CGFloat(126 * rows + 8) }
+    /// rendered case for the window (docs/render), nil: a drawn one. It lies on top of the keys and is clear where the displays are
+    private(set) lazy var art: CGImage? = self === Board.neo ? Glass.load((Bundle.main.resourcePath ?? "") + "/neo.heic") : nil
+    /// where the display begins inside the deck in the window. The Neo has its real proportions there: 107 x 78 mm, keys 20 mm apart
+    var pad: CGPoint { self === Board.neo ? CGPoint(x: 97, y: 74) : CGPoint(x: 24, y: 24) }
+    var corner: CGFloat { self === Board.neo ? 108 : 38 }
     /// the deck in the window, with its frame
-    var face: CGSize { CGSize(width: width + 48, height: infobar ? height + 48 : dials > 0 ? strip.maxY + 166 : CGFloat(126 * rows + 36)) }
+    var face: CGSize { self === Board.neo ? CGSize(width: 674, height: 491.4) : CGSize(width: width + 48, height: dials > 0 ? strip.maxY + 166 : CGFloat(126 * rows + 36)) }
     /// middle of a dial in the window's deck
     func knob(_ i: Int) -> CGPoint { CGPoint(x: 24 + strip.width / CGFloat(dials) * (CGFloat(i) + 0.5), y: strip.maxY + 92) }
 
