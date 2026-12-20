@@ -358,6 +358,7 @@ function runHelper() {
       if (l === "EXCL ok") { if (meterPid) meterOk = true; continue; }
       if (l === "EXCL no") { log("meter: per-process mic check not available, keeping the drawn waveform"); stopMeter(); continue; }
       if (l.startsWith("PRIV ")) { onPrivacy(l.slice(5)); continue; }
+      if (l === "USED") { claudeActive(); continue; }
       if (l.startsWith("FRONT ")) {
         const [bid, name] = l.slice(6).split("\t");
         const was = claudeFront;
@@ -405,14 +406,14 @@ function readUsage() {
   tellApp();
 }
 setInterval(readUsage, 3000);
-// the optional check for the desktop app: after something happened in Claude Code, at most every 10 minutes
+// the optional check for the desktop app: after something happened in Claude Code or the Claude app, at most every 10 minutes
 const CHECK_EVERY = 10 * 60000;
 let checkAt = 0, checking = false, checkNote = "", checkSoon = null, checkWatch = null;
 function checkUsage() {
   checkSoon = null;
   if (checking || !conf.check || !claudeState.usage) return;
   checking = true; checkAt = Date.now();
-  claude.ask((note) => { checking = false; checkNote = note; readUsage(); tellApp(); });
+  claude.ask((note) => { checking = false; checkNote = note; if (!note) log("claude check: ok"); readUsage(); tellApp(); });
 }
 function claudeActive() {
   if (checkSoon || checking || !conf.check || !claudeState.usage) return;

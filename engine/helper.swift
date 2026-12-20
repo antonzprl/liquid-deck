@@ -790,6 +790,9 @@ let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
     }
     privTick += 1
     if privTick % 10 == 0 {                 // once a second
+        // somebody is using the Claude app (only when the last key or click was, never which one): its usage may have changed
+        let idle = min(CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown), CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown))
+        if idle < 1.2, NSWorkspace.shared.frontmostApplication?.bundleIdentifier?.lowercased().contains("claude") == true { print("USED") }
         let p = "\(cameraInUse() ? 1 : 0)\t\(micApp())"
         if p != lastPriv { lastPriv = p; print("PRIV \(p)") }
         let o = outputDevice()
