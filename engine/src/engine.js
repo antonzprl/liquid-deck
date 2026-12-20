@@ -396,7 +396,7 @@ const ACTION_5H = "usage5h";
 const ACTION_7D = "usage7d";
 const usageCtx = new Map(); // context -> "5h" | "7d"
 const claude = require("./claude")(DATA, log);
-let usage = null, claudeState = claude.status();
+let claudeState = claude.status(), usage = claudeState.usage ? claude.usage() : null;
 function readUsage() {
   const before = usage;
   usage = claudeState.usage ? claude.usage() : null;
@@ -408,7 +408,7 @@ function readUsage() {
 setInterval(readUsage, 3000);
 // the optional check for the desktop app: after something happened in Claude Code or the Claude app, at most every 10 minutes
 const CHECK_EVERY = 10 * 60000;
-let checkAt = 0, checking = false, checkNote = "", checkSoon = null, checkWatch = null;
+let checkAt = usage ? usage.at : 0, checking = false, checkNote = "", checkSoon = null, checkWatch = null;
 function checkUsage() {
   checkSoon = null;
   if (checking || !conf.check || !claudeState.usage) return;
