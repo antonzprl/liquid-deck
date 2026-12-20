@@ -2,16 +2,19 @@
 import Foundation
 
 final class Board {
-    let id, name: String, products: [Int], cols, rows: Int
+    let id, name, detail: String, products: [Int], cols, rows: Int
     let infobar, touch: Bool                // a small screen below the keys; two touch points with lights
     let panel: CGSize, first: CGPoint       // the whole display in its own pixels, and where its first key begins (simulated deck only)
-    let px = 96                             // side of a key's picture
-    init(_ id: String, _ name: String, _ products: [Int], cols: Int, rows: Int, infobar: Bool = false, touch: Bool = false, panel: CGSize, first: CGPoint) {
-        self.id = id; self.name = name; self.products = products; self.cols = cols; self.rows = rows; self.infobar = infobar; self.touch = touch; self.panel = panel; self.first = first
+    let px: Int                             // side of a key's picture
+    let mini: Bool                          // speaks the Mini's own USB language (see Link.swift)
+    init(_ id: String, _ name: String, _ detail: String, _ products: [Int], cols: Int, rows: Int, infobar: Bool = false, touch: Bool = false, px: Int = 96, mini: Bool = false, panel: CGSize, first: CGPoint) {
+        self.id = id; self.name = name; self.detail = detail; self.px = px; self.mini = mini; self.products = products; self.cols = cols; self.rows = rows; self.infobar = infobar; self.touch = touch; self.panel = panel; self.first = first
     }
-    static let neo = Board("neo", "Stream Deck Neo", [0x009a], cols: 4, rows: 2, infobar: true, touch: true, panel: CGSize(width: 480, height: 320), first: CGPoint(x: 3, y: 9))
-    static let xl = Board("xl", "Stream Deck XL", [0x006c, 0x008f, 0x00ba], cols: 8, rows: 4, panel: CGSize(width: 1024, height: 600), first: CGPoint(x: 23, y: 63))
-    static let all = [neo, xl]
+    static let neo = Board("neo", "Stream Deck Neo", "8 keys, Infobar and touch points", [0x009a], cols: 4, rows: 2, infobar: true, touch: true, panel: CGSize(width: 480, height: 320), first: CGPoint(x: 3, y: 9))
+    static let xl = Board("xl", "Stream Deck XL", "32 keys, also the 32‑key Module", [0x006c, 0x008f, 0x00ba], cols: 8, rows: 4, panel: CGSize(width: 1024, height: 600), first: CGPoint(x: 23, y: 63))
+    static let classic = Board("classic", "Stream Deck Classic", "15 keys: MK.2, 2019 and the 15‑key Module", [0x006d, 0x0080, 0x00a5, 0x00b9], cols: 5, rows: 3, px: 72, panel: CGSize(width: 480, height: 272), first: CGPoint(x: 15, y: 5))
+    static let small = Board("mini", "Stream Deck Mini", "6 keys, also the 6‑key Module", [0x0063, 0x0090, 0x00b3, 0x00b8], cols: 3, rows: 2, px: 80, mini: true, panel: CGSize(width: 320, height: 240), first: CGPoint(x: 15, y: 27))
+    static let all = [neo, classic, xl, small]
     static func of(_ id: String?) -> Board { all.first { $0.id == id } ?? neo }
     /// the model in use. Changed only by App.use, on the main thread
     static var now = neo

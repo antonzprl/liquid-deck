@@ -175,7 +175,16 @@ final class Deck {
         for i in Set(down.keys).union(pressed.keys) { release(i) }
         tapped.values.forEach { $0.cancel() }; tapped = [:]
     }
+    var byMouse = false                       // the last press was a click in the window
+    var lastApp: NSRunningApplication?        // the app that was in front before Liquid Deck
     private func run(_ a: Act, _ ctx: String?) {
+        // keystrokes belong to the app you came from, not to our own window
+        if byMouse, NSApp.isActive, ["hotkey", "text", "steps"].contains(a.kind), let app = lastApp, !app.isTerminated {
+            NSApp.yieldActivation(to: app); app.activate()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.perform(a, ctx) }
+        } else { perform(a, ctx) }
+    }
+    private func perform(_ a: Act, _ ctx: String?) {
         Actions.run(a, page: { [weak self] in self?.go(id: $0) },
                     shortcut: { [weak self] in self?.tell("neoRun", ctx ?? "", ["name": $0]) },
                     failed: { [weak self] in log("action \(a.kind): \($0)"); if let ctx { self?.tell("neoError", ctx) } })

@@ -44,7 +44,8 @@ struct Layout: Codable, Equatable {
         if Board.now !== Board.neo {
             func page(_ id: Int, _ name: String, _ wall: String, _ keys: [Key?]) -> Page {
                 var p = Page(id: id, name: name, wall: wall)
-                for (i, k) in keys.enumerated() where i < p.slots.count - 1 { p.slots[i] = k }
+                var rest = keys[...]
+                for i in 0..<p.slots.count - 1 where i != Board.now.cols { p.slots[i] = rest.popFirst() ?? nil }          // the volume covers the key below the first
                 p.slots[p.slots.count - 1] = Kind.all["folder"]!.make()        // no touch points: this is the way to the other page
                 return p
             }
@@ -52,7 +53,7 @@ struct Layout: Codable, Equatable {
             let mail = app("Mail", "/System/Applications/Mail.app", "envelope.fill"), notes = app("Notes", "/System/Applications/Notes.app", "note.text")
             return Layout(pages: [
                 page(0, "Home", "sun-std", [vol, Kind.all["play"]!.make(), Kind.all["skip"]!.make(), Key(kind: "spotify"), Key(kind: "focus"), safari, mail, calendar,
-                                           nil, notes, app("Reminders", "/System/Applications/Reminders.app", "checklist"), app("Messages", "/System/Applications/Messages.app", "message.fill"), shot]),
+                                           notes, app("Reminders", "/System/Applications/Reminders.app", "checklist"), app("Messages", "/System/Applications/Messages.app", "message.fill"), shot]),
                 page(1, "Work", "std-violet", [vol, safari, mail, calendar, notes])])
         }
         return Layout(pages: [

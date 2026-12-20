@@ -2,7 +2,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum Pick: Equatable { case page, key(Int), bar, touch, connections }
+enum Pick: Equatable { case page, key(Int), bar, touch, connections, decks
+    var isPanel: Bool { self == .connections || self == .decks }        // has nothing to do with the page
+}
 struct Drag { var key: Key, from: Int?, at: CGPoint }
 extension Animation { static let pop = Animation.spring(response: 0.34, dampingFraction: 0.68) }
 
@@ -64,6 +66,22 @@ final class Studio: ObservableObject {
     @Published var landed: (slot: Int, at: CGPoint)?     // button that was just let go: it springs from there into its slot
     var neo = CGRect.zero                                // the deck inside the window
     var setBrightness: (Int) -> Void = { _ in }
+
+    // ---------- which Stream Deck ----------
+    @Published var boards: [Board] = [.now]              // the ones you added or connected once
+    @Published var here: [Board] = []                    // plugged in right now
+    var choose: (Board) -> Void = { _ in }, forget: (Board) -> Void = { _ in }
+
+    // ---------- trying buttons out ----------
+    /// clicks on the deck press its buttons instead of selecting them
+    @Published var trying = false { didSet { if trying != oldValue { deck.releaseAll(); if trying && !pick.isPanel { pick = .page } } } }
+    func press(_ i: Int, _ on: Bool) { deck.byMouse = true; deck.input(i, on) }
+    /// key or touch point under a point of the window
+    func spot(at p: CGPoint) -> Int? {
+        let b = Board.now, k = neo.width / b.face.width
+        if b.touch, k > 0 { for i in 0..<2 { if CGRect(x: neo.minX + (i == 0 ? 27 : 405) * k, y: neo.minY + 296 * k, width: 96 * k, height: 38 * k).contains(p) { return b.keys + i } } }
+        return slot(at: p)
+    }
     private var bag: [Any] = []
 
     init(store: Store, deck: Deck, faces: Faces, alive: Alive, brightness: Int?) {
@@ -76,10 +94,10 @@ final class Studio: ObservableObject {
     func pageMoved() {
         guard pageIndex != deck.page else { return }
         pageIndex = deck.page; drag = nil; hot = nil
-        if pick != .bar && pick != .touch && pick != .connections { pick = .page }
+        if pick != .bar && pick != .touch && !pick.isPanel { pick = .page }
     }
     /// another model was plugged in, with its own pages
-    func boardChanged() { pageIndex = deck.page; drag = nil; hot = nil; barDrag = nil; landed = nil; shelf = 0; if pick != .connections { pick = .page }; photos = Walls.myPhotos() }
+    func boardChanged() { pageIndex = deck.page; drag = nil; hot = nil; barDrag = nil; landed = nil; shelf = 0; if !pick.isPanel { pick = .page }; photos = Walls.myPhotos() }
     func edit(_ k: String = "", _ f: (inout Page) -> Void) {
         let i = min(pageIndex, store.layout.pages.count - 1)
         store.edit(k.isEmpty ? "" : "\(page.id)-\(k)") { f(&$0.pages[i]) }
@@ -174,7 +192,7 @@ final class Studio: ObservableObject {
         let s = slot(at: at)
         if s != hot { hot = s }
     }
-    func remove(_ i: Int) { edit { $0.slots[$0.top(i)] = nil }; if pick != .bar && pick != .touch && pick != .connections { pick = .page } }
+    func remove(_ i: Int) { edit { $0.slots[$0.top(i)] = nil }; if pick != .bar && pick != .touch && !pick.isPanel { pick = .page } }
 
     // ---------- pages ----------
     func show(_ i: Int) { deck.go(to: i); pick = .page }

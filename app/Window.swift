@@ -80,7 +80,7 @@ struct RootView: View {
                 TopBar().frame(height: 52)
                 HStack(spacing: 10) {
                     Library(s: s).frame(width: 238).panel().zIndex(-1)
-                    VStack(spacing: 22) { Spacer(minLength: 0); NeoView(s: s).id(Board.now.id).zIndex(1); Pages(s: s); Spacer(minLength: 0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    VStack(spacing: 18) { Spacer(minLength: 0); ModeSwitch(s: s); NeoView(s: s).id(Board.now.id).zIndex(1); Pages(s: s); Spacer(minLength: 0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle()).onTapGesture { s.pick = .page }
                     Inspector(s: s).frame(width: 290).panel().zIndex(-1)
                 }.padding([.horizontal, .bottom], 10)
@@ -128,10 +128,14 @@ struct TopRight: View {
     @ObservedObject var s: Studio
     var body: some View {
         HStack(spacing: 14) {
-            HStack(spacing: 7) {
-                Circle().fill(s.connected ? Color(hex: "#30d158") : Color(hex: "#ff9f0a")).frame(width: 8, height: 8)
-                Text(s.connected ? "Connected" : s.status).foregroundStyle(.white.opacity(0.65))
-            }
+            let quiet = s.connected || s.status == App.absent         // without one you can still set everything up
+            Button { s.pick = s.pick == .decks ? .page : .decks } label: {
+                HStack(spacing: 7) {
+                    Circle().fill(s.connected ? Color(hex: "#30d158") : quiet ? .white.opacity(0.35) : Color(hex: "#ff9f0a")).frame(width: 8, height: 8)
+                    Text(quiet ? Board.now.name : s.status).fontWeight(.medium).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+                }.padding(.horizontal, 14).frame(height: 30).contentShape(Capsule())
+            }.buttonStyle(.plain).glassEffect(.regular.tint(s.pick == .decks ? .white.opacity(0.18) : nil).interactive(), in: .capsule).help(s.connected ? "Connected. Click to choose or add a Stream Deck" : "\(s.status). Click to choose or add a Stream Deck")
             SaveChip(store: s.store)
             Button { s.pick = s.pick == .connections ? .page : .connections } label: { Label("Connections", systemImage: "link").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
                 .buttonStyle(.plain).glassEffect(.regular.tint(s.pick == .connections ? .white.opacity(0.18) : nil).interactive(), in: .capsule).help("Spotify, Claude and permissions")
@@ -212,11 +216,33 @@ struct NeoView: View {
                 if b.infobar { BarView(s: s, faces: s.faces, k: k).frame(width: 248 * k, height: 58 * k).offset(x: 140 * k, y: 286 * k) }
                 if b.touch { ForEach([27.0, 405.0], id: \.self) { x in TouchView(s: s, lamps: s.deck.lamps, side: x < 100 ? 0 : 1, k: k).offset(x: x * k, y: 296 * k) } }
                 ForEach(s.page.items()) { it in KeyItem(s: s, faces: s.faces, it: it, k: k).zIndex(s.drag?.from == it.slot ? 4 : s.landed?.slot == it.slot ? 3 : s.alive.owner == "\(s.page.id)-\(it.slot)" ? 1 : 2) }
+                if s.trying { PressPad(s: s).frame(width: f.width * k, height: f.height * k).zIndex(9) }
             }
             .frame(width: f.width * k, height: f.height * k)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("win")) } action: { s.neo = $0 }
             .frame(width: g.size.width, height: g.size.height)
         }.aspectRatio(f.width / f.height, contentMode: .fit).frame(maxWidth: f.width * 1.6)
+    }
+}
+/// Edit: clicks select and move buttons. Try: clicks press them
+struct ModeSwitch: View {
+    @ObservedObject var s: Studio
+    var body: some View {
+        Picker("", selection: $s.trying) { Text("Edit").tag(false); Text("Try").tag(true) }.pickerStyle(.segmented).labelsHidden().frame(width: 150)
+            .help("Edit: click a button to change it. Try: click a button to press it")
+    }
+}
+/// lies over the deck while you try it: the button goes down with the mouse and comes up with it
+struct PressPad: View {
+    @ObservedObject var s: Studio
+    @State private var held: Int?
+    var body: some View {
+        Color.clear.contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("win"))
+                .onChanged { g in if held == nil, let i = s.spot(at: g.startLocation) { held = i; s.press(i, true) } }
+                .onEnded { _ in if let i = held { s.press(i, false) }; held = nil })
+            .onDisappear { if let i = held { s.press(i, false) } }
+            .accessibilityHidden(true)
     }
 }
 /// the place for a button: wallpaper, and a plus while it is free
@@ -227,7 +253,7 @@ struct Well: View {
         let free = s.page.key(i) == nil || s.drag?.from == s.page.top(i)
         ZStack {
             if tall { Slice(wall: s.page.wall, i: i, tall: true) } else { Slice(wall: s.page.wall, i: i) }
-            if free {
+            if free && !s.trying {
                 RoundedRectangle(cornerRadius: 21 * k, style: .continuous).stroke(.white.opacity(0.42), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])).frame(width: 77 * k, height: 77 * k)
                 Image(systemName: "plus").font(.system(size: 19 * k, weight: .regular)).foregroundStyle(.white.opacity(0.7))
             }
@@ -266,7 +292,7 @@ struct KeyItem: View {
             .onEnded { _ in s.drop() })
         .onTapGesture { s.pick = .key(it.slot) }
         .contextMenu { Button("Remove from Page", systemImage: "trash") { s.remove(it.slot) } }
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(it.key.label ?? Kind.of(it.key).name), key \(it.slot + 1)").accessibilityAddTraits(.isButton).accessibilityAction { s.pick = .key(it.slot) }
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(it.key.label ?? Kind.of(it.key).name), key \(it.slot + 1)").accessibilityAddTraits(.isButton).accessibilityAction { if s.trying { s.press(it.slot, true); DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { s.press(it.slot, false) } } else { s.pick = .key(it.slot) } }
         .position(at.map { CGPoint(x: $0.x - s.neo.minX, y: $0.y - s.neo.minY) } ?? home)
         .animation(.pop, value: it.slot)
         .transition(.scale(scale: 0.6).combined(with: .opacity))
@@ -354,7 +380,7 @@ struct Pages: View {
 struct Thumb: View {
     let page: Page
     var body: some View {
-        let b = Board.now, gap: CGFloat = b.cols > 4 ? 1.5 : 3, z = (83 - gap * CGFloat(b.cols - 1)) / CGFloat(b.cols), q = z / 18.5
+        let b = Board.now, gap: CGFloat = b.cols > 4 ? 1.5 : 3, z = min((83 - gap * CGFloat(b.cols - 1)) / CGFloat(b.cols), (46 - gap * CGFloat(b.rows - 1)) / CGFloat(b.rows)), q = z / 18.5
         HStack(spacing: gap) {
             ForEach(0..<b.cols, id: \.self) { c in VStack(spacing: gap) {
                 ForEach(Array(stride(from: c, to: b.keys, by: b.cols)), id: \.self) { i in

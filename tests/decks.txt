@@ -1,0 +1,52 @@
+window
+wait 1
+decks
+wait .5
+click 1080 433
+wait 2.5
+state
+shot window
+pick page
+wait .3
+click 795 476
+wait .5
+state
+try on
+wait .3
+click 594 275
+wait .5
+click 795 476
+wait .8
+state
+try off
+board mini
+wait 2.5
+state
+snap mini
+choose classic
+wait 2.5
+state
+forget mini
+state
+board classic
+wait 1.5
+snap classic
+down 3
+wait .3
+snap press
+up 3
+sleep
+wait .3
+wake
+wait .5
+snap awake
+board neo
+wait 2.5
+state
+snap neo
+window
+choose xl
+wait 2.5
+close
+wait 2.5
+state

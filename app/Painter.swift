@@ -35,8 +35,7 @@ final class Painter {
             for (slot, job) in batch.sorted(by: { $0.key < $1.key }) where job.page == page {
                 autoreleasepool {
                     guard let im = job.image ?? Painter.decode(job.uri) else { log("unreadable picture for slot \(slot)"); return }
-                    let ps = slot == Painter.bar ? packets(cmd: Cmd.bar, index: 0, Painter.jpeg(Painter.barPicture(im)))
-                                                 : packets(cmd: Cmd.key, index: UInt8(slot), Painter.jpeg(Painter.keyPicture(im), 1))
+                    let ps = Board.now.packets(slot, im)
                     onFace?(page, slot, slot == Painter.bar ? Painter.barPicture(im, upright: true) : im)
                     shown[page, default: [:]][slot] = ps
                     send(ps)
@@ -64,15 +63,16 @@ final class Painter {
         q.sync { link = nil; shown = [:]; light = [[0, 0, 0], [0, 0, 0]]; lock.lock(); waiting = [:]; lock.unlock(); Board.now = b }
     }
     /// show the Elgato logo and let go
-    func detach(logo: Bool) { q.sync { if logo, let l = link { _ = l.feature([0x03, 0x02]) }; link = nil } }
+    func detach(logo: Bool) { q.sync { if logo, let l = link { _ = l.feature(Board.now.logo) }; link = nil } }
     func show(page p: Int) { q.async { self.page = p; self.repaint() } }
     func lights(_ l: [UInt8], _ r: [UInt8]) { q.async { if self.light != [l, r] { self.light = [l, r]; self.sendLight() } } }
     func brightness(_ v: Int?) { q.async { self.brightness = v; self.sendBrightness() } }
-    private func sendBrightness() { if let b = brightness, let link { _ = link.feature([0x03, 0x08, UInt8(max(5, min(100, b)))]) } }
+    private func sendBrightness() { if let b = brightness, let link { _ = link.feature(Board.now.light(b)) } }
     func sleep() {
         q.sync {
             guard let link else { return }
-            _ = link.feature([0x03, 0x05, 0, 0, 0])
+            if Board.now.mini { let k = Painter.plain(0, 0, 0); for i in 0..<Board.now.keys { _ = link.write(Board.now.packets(i, k)) } }      // knows no plain colors
+            else { _ = link.feature([0x03, 0x05, 0, 0, 0]) }
             if Board.now.touch { for i in 0..<2 { _ = link.feature([0x03, 0x06, UInt8(Board.now.keys + i), 0, 0, 0]) } }
             asleep = true
         }
@@ -82,7 +82,7 @@ final class Painter {
     func alert(page p: Int, slot: Int) {
         q.async {
             guard p == self.page, slot < Board.now.keys, let link = self.link else { return }
-            _ = link.feature([0x03, 0x06, UInt8(slot), 255, 69, 58])
+            if Board.now.mini { _ = link.write(Board.now.packets(slot, Painter.plain(255, 69, 58))) } else { _ = link.feature([0x03, 0x06, UInt8(slot), 255, 69, 58]) }
             self.q.asyncAfter(deadline: .now() + 0.5) { if p == self.page, let ps = self.shown[p]?[slot] { self.send(ps) } }
         }
     }
@@ -103,8 +103,11 @@ final class Painter {
         if !upright { cg.translateBy(x: CGFloat(w), y: CGFloat(h)); cg.rotate(by: .pi) }
         return cg
     }
-    static func keyPicture(_ im: CGImage) -> CGImage {
-        let s = Board.now.px, cg = canvas(s, s)
+    static func plain(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGImage {
+        let c = Glass.context(8, 8); c.setFillColor(CGColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 8, height: 8)); return c.makeImage()!
+    }
+    static func keyPicture(_ im: CGImage, upright: Bool = false) -> CGImage {
+        let s = Board.now.px, cg = canvas(s, s, upright)
         cg.draw(im, in: CGRect(x: 0, y: 0, width: s, height: s))
         return cg.makeImage()!
     }

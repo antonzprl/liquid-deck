@@ -7,7 +7,7 @@ func le(_ v: Int) -> [UInt8] { [UInt8(v & 255), UInt8((v >> 8) & 255)] }
 enum Cmd { static let key: UInt8 = 0x07, bar: UInt8 = 0x0b }
 
 /// One picture as 1024-byte reports: 02 cmd index done size(2) chunk(2) data…
-func packets(cmd: UInt8, index: UInt8, _ jpeg: [UInt8]) -> [[UInt8]] {
+func jpegPackets(cmd: UInt8, index: UInt8, _ jpeg: [UInt8]) -> [[UInt8]] {
     let room = 1024 - 8
     var out: [[UInt8]] = [], off = 0, n = 0
     while off < jpeg.count {
@@ -17,6 +17,39 @@ func packets(cmd: UInt8, index: UInt8, _ jpeg: [UInt8]) -> [[UInt8]] {
         out.append(p); off += len; n += 1
     }
     return out
+}
+
+/// The Mini: pictures as BMP, rows and columns swapped, keys counted from 1. Elgato's text describes the turning differently;
+/// this is what two drivers do that are in use on real ones (python-elgato-streamdeck, rust-elgato-streamdeck)
+enum Mini {
+    static func pixels(_ im: CGImage) -> (Int, [UInt8]) {
+        let n = im.width, g = Glass.context(n, n); g.draw(im, in: CGRect(x: 0, y: 0, width: n, height: n))
+        return (n, [UInt8](UnsafeRawBufferPointer(start: g.data!, count: n * n * 4)))
+    }
+    static func bmp(_ im: CGImage) -> [UInt8] {
+        let (n, p) = pixels(im), size = n * n * 3
+        func le4(_ v: Int) -> [UInt8] { le(v & 0xffff) + le(v >> 16) }
+        var out: [UInt8] = [0x42, 0x4d] + le4(54 + size) + le4(0) + le4(54) + le4(40) + le4(n) + le4(n) + le(1) + le(24) + le4(0) + le4(size) + le4(3780) + le4(3780) + le4(0) + le4(0)
+        out.reserveCapacity(54 + size)
+        for r in 0..<n { for c in 0..<n { let o = (c * n + (n - 1 - r)) * 4; out += [p[o + 2], p[o + 1], p[o]] } }       // BMP rows run from the bottom up
+        return out
+    }
+    static func packets(_ key: Int, _ data: [UInt8]) -> [[UInt8]] {
+        let room = 1024 - 16
+        return stride(from: 0, to: data.count, by: room).enumerated().map { n, o in
+            let part = data[o..<min(o + room, data.count)]
+            return [0x02, 0x01, UInt8(n), 0, o + room >= data.count ? 1 : 0, UInt8(key + 1)] + [UInt8](repeating: 0, count: 10) + part + [UInt8](repeating: 0, count: room - part.count)
+        }
+    }
+}
+extension Board {
+    /// a picture from the engine as packets for this model
+    func packets(_ slot: Int, _ im: CGImage) -> [[UInt8]] {
+        if mini { return Mini.packets(slot, Mini.bmp(Painter.keyPicture(im, upright: true))) }
+        return slot == bar && infobar ? jpegPackets(cmd: Cmd.bar, index: 0, Painter.jpeg(Painter.barPicture(im))) : jpegPackets(cmd: Cmd.key, index: UInt8(slot), Painter.jpeg(Painter.keyPicture(im), 1))
+    }
+    var logo: [UInt8] { mini ? [0x0b, 0x63] : [0x03, 0x02] }
+    func light(_ v: Int) -> [UInt8] { let b = UInt8(max(5, min(100, v))); return mini ? [0x05, 0x55, 0xaa, 0xd1, 0x01, b] : [0x03, 0x08, b] }
 }
 
 protocol Link: AnyObject {
@@ -51,10 +84,9 @@ final class DeckDevice: Link {
     }
     /// the models plugged in right now
     static func present() -> [Board] { let f = find(IOHIDManagerCreate(kCFAllocatorDefault, 0)).map(\.1); return Board.all.filter { b in f.contains { $0 === b } } }
-    /// opens the preferred model, or any other that is there
-    static func open(prefer: Board) -> OpenResult {
+    static func open(_ model: Board) -> OpenResult {
         let m = IOHIDManagerCreate(kCFAllocatorDefault, 0), all = find(m)
-        guard let (d, b) = all.first(where: { $0.1 === prefer }) ?? all.first else { return .missing }
+        guard let (d, b) = all.first(where: { $0.1 === model }) else { return .missing }
         switch IOHIDDeviceOpen(d, IOOptionBits(kIOHIDOptionsTypeSeizeDevice)) {
         case kIOReturnSuccess: return .ok(DeckDevice(d, m, b))
         case kIOReturnExclusiveAccess: return .busy
@@ -71,8 +103,9 @@ final class DeckDevice: Link {
             let mode = CFRunLoopMode.defaultMode.rawValue
             IOHIDDeviceRegisterInputReportCallback(dev, buf, 512, { ctx, _, _, _, id, p, len in
                 let s = Unmanaged<DeckDevice>.fromOpaque(ctx!).takeUnretainedValue()
-                guard id == 1, len >= 4 + s.last.count, p[1] == 0 else { return }
-                for i in s.last.indices where p[4 + i] != s.last[i] { s.last[i] = p[4 + i]; s.onInput?(i, p[4 + i] != 0) }
+                let o = s.board.mini ? 1 : 4                 // the Mini sends the keys right away, the others a header first
+                guard id == 1, len >= o + s.last.count, s.board.mini || p[1] == 0 else { return }
+                for i in s.last.indices where p[o + i] != s.last[i] { s.last[i] = p[o + i]; s.onInput?(i, p[o + i] != 0) }
             }, me.toOpaque())
             IOHIDDeviceRegisterRemovalCallback(dev, { ctx, _, _ in
                 Unmanaged<DeckDevice>.fromOpaque(ctx!).takeUnretainedValue().onGone?()
@@ -118,6 +151,18 @@ final class FakeDeck: Link {
     func write(_ ps: [[UInt8]]) -> Bool {
         lock.lock(); defer { lock.unlock() }
         if closed { return false }
+        if board.mini {
+            for p in ps {
+                let slot = Int(p[5]) - 1
+                if p.count != 1024 || p[0] != 2 || p[1] != 1 || Int(p[2]) != next[slot, default: 0] || !board.slots.contains(slot) { errors += 1; continue }
+                parts[slot, default: []] += p[16...]; next[slot] = Int(p[2]) + 1
+                if p[4] == 1 {
+                    if let s = CGImageSourceCreateWithData(Data(parts[slot]!) as CFData, nil), let im = CGImageSourceCreateImageAtIndex(s, 0, nil), im.width == board.px, im.height == board.px, let up = FakeDeck.swapped(im) { pics[slot] = up; count[slot, default: 0] += 1 } else { errors += 1 }
+                    parts[slot] = []; next[slot] = 0
+                }
+            }
+            return true
+        }
         for p in ps {
             let slot = p[1] == Cmd.bar ? board.bar : Int(p[2]), len = Int(p[4]) | Int(p[5]) << 8, n = Int(p[6]) | Int(p[7]) << 8
             if p.count != 1024 || p[0] != 2 || len > 1016 || n != next[slot, default: 0] || !board.slots.contains(slot) || p[1] == Cmd.key && slot >= board.keys { errors += 1; continue }
@@ -134,9 +179,16 @@ final class FakeDeck: Link {
     func feature(_ h: [UInt8]) -> Bool {
         lock.lock(); defer { lock.unlock() }
         if closed { return false }
+        if board.mini { if h[0] == 0x0b { pics = [:] }; return true }
         if h[1] == 0x06 { lights[Int(h[2])] = Array(h[3...5]) }
         if h[1] == 0x05 || h[1] == 0x02 { pics = [:] }
         return true
+    }
+    /// rows and columns swapped back
+    private static func swapped(_ im: CGImage) -> CGImage? {
+        let (n, p) = Mini.pixels(im), g = Glass.context(n, n), out = g.data!.bindMemory(to: UInt8.self, capacity: n * n * 4)
+        for y in 0..<n { for x in 0..<n { for c in 0..<4 { out[(y * n + x) * 4 + c] = p[(x * n + y) * 4 + c] } } }
+        return g.makeImage()
     }
     func close() { lock.lock(); closed = true; lock.unlock() }
     func snap(_ path: String) {
@@ -144,11 +196,11 @@ final class FakeDeck: Link {
         let W = board.panel.width, H = board.panel.height
         let cg = CGContext(data: nil, width: Int(W), height: Int(H), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-        cg.translateBy(x: W, y: H); cg.rotate(by: .pi)         // the panel hangs upside down, so the pictures come out upright
+        if !board.mini { cg.translateBy(x: W, y: H); cg.rotate(by: .pi) }         // the panel hangs upside down, so the pictures come out upright
         // in turned coordinates: origin = top right, x to the left, y down
         for (s, im) in p {
-            let r = board.place(s).offsetBy(dx: board.first.x - 3, dy: board.first.y - 9)
-            cg.draw(im, in: CGRect(x: W - r.maxX, y: r.minY, width: r.width, height: r.height))
+            let z = CGFloat(board.px) / 96, q = board.place(s), r = CGRect(x: board.first.x + (q.minX - 3) * z, y: board.first.y + (q.minY - 9) * z, width: q.width * z, height: q.height * z)
+            cg.draw(im, in: board.mini ? CGRect(x: r.minX, y: H - r.maxY, width: r.width, height: r.height) : CGRect(x: W - r.maxX, y: r.minY, width: r.width, height: r.height))
         }
         for (s, v) in l where s >= board.keys {
             cg.setFillColor(CGColor(srgbRed: CGFloat(v[0]) / 255, green: CGFloat(v[1]) / 255, blue: CGFloat(v[2]) / 255, alpha: 1))

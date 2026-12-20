@@ -6,6 +6,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | --- | --- |
 | `app/main.swift` | Start, menus, who owns the Neo, test commands |
 | `app/Board.swift` | The Stream Deck models: keys, USB numbers, sizes, what each one has |
+| `app/Decks.swift` | Choosing a Stream Deck in the window |
 | `app/Link.swift`, `Painter.swift` | USB packets, pictures for the deck, the simulated deck |
 | `app/Deck.swift` | Pages and presses: tells the engine what is on the page |
 | `app/EngineHost.swift` | Starts the engine and passes messages between it and the app |
@@ -35,7 +36,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 
 `./neo try NAME < commands.txt` runs commands on a simulated Neo. For example `down 5`, `up 5`, `snap NAME` (picture of the Neo), `window`, `shot NAME` (picture of the window), `wait 1`. All of them are in `listenForTestCommands` in `app/main.swift`.
 
-`NEO_BOARD=xl ./neo try NAME` simulates an XL, `board xl` and `board neo` change the model while it runs. Keys count row by row from 0; on the Neo 8 and 9 are the touch points. Look at the pictures before saying something looks right.
+`NEO_BOARD=xl ./neo try NAME` simulates an XL (also `classic`, `mini`). `board xl` plugs in another model while it runs, `choose xl` picks it in the window without plugging it in, `try on` makes clicks press buttons. Keys count row by row from 0; on the Neo 8 and 9 are the touch points. Look at the pictures before saying something looks right.
 
 ## Common changes
 
@@ -51,7 +52,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 
 ## Models
 
-One deck at a time. `Board.now` is the model in use, only `App.use` changes it. Every model has its own layout file, its own `GlassRoom` and its own cut of the wallpapers (`walls-xl/`, made on the first use; the Neo's are made by the build). Never write 8, 4 or 2 for keys, columns or rows: ask `Board.now`. The XL was built from Elgato's USB documentation and tested only on a simulated one so far.
+One deck at a time. `Board.now` is the model in use, only `App.use` changes it. It doesn't have to be plugged in: the window and the engine run without one. A model you chose stays until another one is newly plugged in, or the window closes while a different one is there. Every model has its own layout file, its own `GlassRoom` and its own cut of the wallpapers (`walls-xl/`, made on the first use; the Neo's are made by the build). Never write 8, 4 or 2 for keys, columns or rows: ask `Board.now`. XL, Classic and Mini were tested only on simulated ones so far. XL and Classic follow Elgato's USB documentation. The Mini speaks its own language (`Mini` in `Link.swift`): its picture format follows two drivers that are in use, because Elgato's text describes the turning differently.
 
 ## Learned the hard way
 

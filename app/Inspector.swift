@@ -12,6 +12,7 @@ struct Inspector: View {
                 case .bar: BarPanel(s: s)
                 case .touch: TouchPanel(s: s)
                 case .connections: ConnectionsPanel(s: s, c: s.deck.connections)
+                case .decks: DecksPanel(s: s)
                 case .page: PagePanel(s: s).id(s.page.id)
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -367,7 +368,7 @@ struct PagePanel: View {
     @ObservedObject var s: Studio
     var body: some View {
         let p = s.page, n = s.store.layout.pages.count
-        Head(title: p.name.isEmpty ? "Page" : p.name, detail: "Click anything on the Stream Deck to change it") { EmptyView() }
+        Head(title: p.name.isEmpty ? "Page" : p.name, detail: s.trying ? "Click a button to press it. It really does what it says" : "Click anything on the Stream Deck to change it") { EmptyView() }
         if GlassLayer.works { Picker("", selection: Binding(get: { s.tab == 2 ? 2 : 0 }, set: { s.tab = $0 })) { Text("Page").tag(0); Text("Glass").tag(2) }.pickerStyle(.segmented).labelsHidden() }
         if s.tab == 2 && GlassLayer.works { GlassPanel(s: s, slot: nil) } else { settings(p, n) }
     }
