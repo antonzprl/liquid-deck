@@ -1,8 +1,7 @@
 // Wallpapers that move. A frame is the whole deck drawn at one moment; it is cut into the same pieces as a still
-// wallpaper (Walls.pieces) and handed to the glass room (the Neo), the window and the touch lights. A press sends a
-// ripple through the wallpaper under the glass. Frames are only drawn while someone can see them.
+// wallpaper (Walls.pieces) and handed to the glass room (the Neo), the window and the touch lights. Frames are only
+// drawn while someone can see them.
 import AppKit
-import CoreImage
 import SwiftUI
 
 final class Motion {
@@ -16,12 +15,10 @@ final class Motion {
     var allowed: () -> Bool = { true }
     static let k = 2.0 / 3                          // frames are drawn at 2 pixels per key unit, as the glass room photographs
     static let idle = 300.0                         // seconds without anyone at the Mac or the deck before it holds still
-    static let rippleTime = 1.3
     private(set) var wall: String?                  // the built-in wallpaper that moves now
-    private var timer: Timer?, busy = false, n = 0, started = Date(), touched = Date(), presses: [(CGPoint, Date)] = []
+    private var timer: Timer?, busy = false, n = 0, started = Date(), touched = Date()
     private let q = DispatchQueue(label: "motion", qos: .userInitiated)
-    private var sky = LivingSky(), shading: CIImage?
-    private lazy var ci = CIContext(options: [.workingColorSpace: Glass.srgb, .outputColorSpace: Glass.srgb])
+    private var sky = LivingSky()
     private(set) var times: [Double] = [], frames = 0, held = false
 
     /// the piece of a wallpaper that moves, if it does and a frame is there
@@ -34,7 +31,7 @@ final class Motion {
     func follow(_ w: String) {
         let m = Walls.moving(w)
         if m == wall && (m == nil || frame?.board === Board.now) { return }
-        wall = m; timer?.invalidate(); timer = nil; frame = nil; presses = []
+        wall = m; timer?.invalidate(); timer = nil; frame = nil
         guard let m else { return }
         let t = Timer(timeInterval: 1 / Scenery.fps(m), repeats: true) { [weak self] _ in self?.step() }
         RunLoop.main.add(t, forMode: .common); timer = t
@@ -42,12 +39,6 @@ final class Motion {
     }
     /// another model: frames must be cut anew
     func reset() { let w = wall; wall = nil; frame = nil; timer?.invalidate(); timer = nil; if let w { follow(w) } }
-    /// a key went down: a ripple runs out from it through the wallpaper
-    func press(_ slot: Int) {
-        touched = Date()
-        guard wall != nil, slot < Board.now.keys, let r = Walls.pieces(Board.now, Motion.k).first(where: { $0.0 == GlassRoom.piece(slot) })?.1 else { return }
-        presses = presses.filter { -$0.1.timeIntervalSinceNow < Motion.rippleTime } + [(CGPoint(x: r.midX, y: r.midY), Date())]
-    }
     /// someone used the deck or the Mac
     func poke() { touched = Date() }
     private var away: Bool {
@@ -61,11 +52,9 @@ final class Motion {
         if held && frame != nil { return }
         busy = true; n += 1
         let b = Board.now, num = n, t = Date().timeIntervalSince(started), state = LivingSky.now()
-        let ripples = presses.map { ($0.0, -$0.1.timeIntervalSinceNow / Motion.rippleTime) }.filter { $0.1 < 1 }
         q.async { [self] in
             let t0 = Date()
-            var im = sky.frame(b, k: Motion.k, at: t, state)
-            if !ripples.isEmpty { im = ripple(im, ripples) }
+            let im = sky.frame(b, k: Motion.k, at: t, state)
             var pieces: [String: CGImage] = [:]
             for (name, r) in Walls.pieces(b, Motion.k) { if let c = im.cropping(to: r) { pieces[name] = c } }
             var backdrops: [Int: CGImage] = [:]
@@ -82,24 +71,6 @@ final class Motion {
     }
     static let changed = Notification.Name("motion frame")
 
-    /// rings of water spreading from pressed keys; the glass above bends them
-    func ripple(_ im: CGImage, _ rs: [(CGPoint, Double)]) -> CGImage {
-        if shading == nil {
-            let g = Glass.context(64, 64)
-            g.drawLinearGradient(Scenery.gradient([CGColor(gray: 1, alpha: 0.35), CGColor(gray: 1, alpha: 0), CGColor(gray: 0, alpha: 0.25)]), start: CGPoint(x: 0, y: 64), end: CGPoint(x: 64, y: 0), options: [])
-            shading = CIImage(cgImage: g.makeImage()!)
-        }
-        let all = CGRect(x: 0, y: 0, width: im.width, height: im.height)
-        var out = CIImage(cgImage: im)
-        for (c, t) in rs {
-            guard let f = CIFilter(name: "CIRippleTransition") else { break }
-            f.setValue(out, forKey: kCIInputImageKey); f.setValue(out, forKey: kCIInputTargetImageKey); f.setValue(shading, forKey: kCIInputShadingImageKey)
-            f.setValue(CIVector(x: c.x, y: all.height - c.y), forKey: kCIInputCenterKey); f.setValue(CIVector(cgRect: all), forKey: kCIInputExtentKey)
-            f.setValue(t, forKey: kCIInputTimeKey); f.setValue(50 * Motion.k, forKey: kCIInputWidthKey); f.setValue(9 * (1 - t), forKey: kCIInputScaleKey)
-            if let o = f.outputImage { out = o.cropped(to: all) }
-        }
-        return ci.createCGImage(out, from: all) ?? im
-    }
 }
 
 /// a piece of a moving wallpaper in the window; follows the frames by itself, without SwiftUI drawing anything anew

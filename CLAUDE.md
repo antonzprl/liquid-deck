@@ -18,7 +18,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/LiquidGlass.swift`, `GlassRoom.swift` | Live glass, photographed from a window outside the screen |
 | `app/Glass.swift` | Calculated glass, used if the live one does not work |
 | `app/Walls.swift`, `Scenery.swift` | Wallpapers, the sun, drawing the built-in wallpapers (Living Sky too) |
-| `app/Motion.swift` | Wallpapers that move: draws frames, cuts them for the glass room, the window and the touch lights, ripples on a press |
+| `app/Motion.swift` | Wallpapers that move: draws frames, cuts them for the glass room, the window and the touch lights |
 | `app/Connections.swift` | Spotify, Claude, permissions |
 | `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window |
 | `app/Tilt.swift` | Try in 3D: the Neo tips back and its keys go down |
@@ -59,7 +59,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - **New job for a dial:** `Knob.all`, `faces` and `target` in `Knobs.swift`; `Deck.dial` if the app does it itself, otherwise `tellStrip` and `dial` in `engine.js`.
 - **New connection:** `Connections.swift` for the switch, `neoConfig` and `neoState` for the messages between app and engine. Off by default, and say what it costs or changes.
 - **New built-in wallpaper:** `Scenery.looks` and `Walls.builtIn`.
-- **New wallpaper that moves:** its id starts with `live-`. Add it to `Walls.builtIn` and `Scenery.moving`, its frames per second in `Scenery.fps`, a still picture in `Scenery.picture`, and the drawing in `Motion.step` (like `LivingSky`: cache what changes slowly, draw only the moving parts per frame). Everything else (glass room, window, touch lights, ripples, pausing) comes from `Motion`. `tests/motion.txt` checks it.
+- **New wallpaper that moves:** its id starts with `live-`. Add it to `Walls.builtIn` and `Scenery.moving`, its frames per second in `Scenery.fps`, a still picture in `Scenery.picture`, and the drawing in `Motion.step` (like `LivingSky`: cache what changes slowly, draw only the moving parts per frame). Everything else (glass room, window, touch lights, pausing) comes from `Motion`. `tests/motion.txt` checks it.
 - **New model:** an entry in `Board.swift`. If it speaks another USB protocol or wants other pictures, also `packets`, `DeckDevice` and `Painter`. Add it to `tests/`.
 - **Another case for the window, or one for another model:** render `case` and `through` with `docs/render/neo.py` (2160 px), join them with `case.py`, load it in `Board.art` and set `pad`, `corner` and `face` to its real proportions. One Blender at a time: several at once corrupt each other's pictures. For Try also `up-case`, `up-through`, `down-case`, `down-through`; `up-real` shows a real display, to compare with. Their angle (`POSE`, `FAR`, `WIDE`) is in `neo.py`, `case.py` and `Tilt.swift` and must be the same in all three.
 - **New Swift file:** put it in `app/`, it is included automatically.
