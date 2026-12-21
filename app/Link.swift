@@ -179,6 +179,7 @@ final class FakeDeck: Link {
     var onGone: (() -> Void)?
     private var parts: [Int: [UInt8]] = [:], next: [Int: Int] = [:]
     private(set) var pics: [Int: CGImage] = [:], lights: [Int: [UInt8]] = [:], count: [Int: Int] = [:], errors = 0
+    private var strips: [Int: CGImage] = [:]                  // touch lights lit by a picture (gradients)
     private let lock = NSLock()
     private var closed = false
 
@@ -198,10 +199,16 @@ final class FakeDeck: Link {
             return true
         }
         for p in ps {
-            let slot = p[1] == Cmd.bar ? board.bar : Int(p[2]), len = Int(p[4]) | Int(p[5]) << 8, n = Int(p[6]) | Int(p[7]) << 8
-            if p.count != 1024 || p[0] != 2 || len > 1016 || n != next[slot, default: 0] || !board.slots.contains(slot) || p[1] == Cmd.key && slot >= board.keys { errors += 1; continue }
+            let touch = p[1] == Cmd.key && board.touch && Int(p[2]) >= board.keys && Int(p[2]) < board.keys + 2       // a touch light's strip
+            let slot = p[1] == Cmd.bar ? board.bar : touch ? 100 + Int(p[2]) : Int(p[2]), len = Int(p[4]) | Int(p[5]) << 8, n = Int(p[6]) | Int(p[7]) << 8
+            if p.count != 1024 || p[0] != 2 || len > 1016 || n != next[slot, default: 0] || !touch && (!board.slots.contains(slot) || p[1] == Cmd.key && slot >= board.keys) { errors += 1; continue }
             parts[slot, default: []] += p[8..<8 + len]; next[slot] = n + 1
             if p[3] == 1 {
+                if touch {
+                    if let s = CGImageSourceCreateWithData(Data(parts[slot]!) as CFData, nil), let im = CGImageSourceCreateImageAtIndex(s, 0, nil), im.width == board.px, im.height == board.px {
+                        strips[slot - 100] = im; lights[slot - 100] = nil } else { errors += 1 }
+                    parts[slot] = []; next[slot] = 0; continue
+                }
                 let side = board.turn == 90, want = slot != board.bar ? (board.px, board.px) : board.dials == 0 ? (248, 58) : side ? (100, 200 * board.dials) : (200 * board.dials, 100)
                 if let s = CGImageSourceCreateWithData(Data(parts[slot]!) as CFData, nil), let im = CGImageSourceCreateImageAtIndex(s, 0, nil),
                    (im.width, im.height) == want { pics[slot] = side ? FakeDeck.back(im) : im; count[slot, default: 0] += 1 } else { errors += 1 }
@@ -214,7 +221,7 @@ final class FakeDeck: Link {
         lock.lock(); defer { lock.unlock() }
         if closed { return false }
         if board.mini { if h[0] == 0x0b { pics = [:] }; return true }
-        if h[1] == 0x06 { lights[Int(h[2])] = Array(h[3...5]) }
+        if h[1] == 0x06 { lights[Int(h[2])] = Array(h[3...5]); strips[Int(h[2])] = nil }
         if h[1] == 0x05 || h[1] == 0x02 { pics = [:] }
         return true
     }
@@ -231,7 +238,7 @@ final class FakeDeck: Link {
     }
     func close() { lock.lock(); closed = true; lock.unlock() }
     func snap(_ path: String) {
-        lock.lock(); let p = pics, l = lights, c = count, e = errors; count = [:]; lock.unlock()
+        lock.lock(); let p = pics, l = lights, c = count, e = errors, st = strips; count = [:]; lock.unlock()
         let W = board.panel.width, H = board.panel.height
         let cg = CGContext(data: nil, width: Int(W), height: Int(H), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
@@ -246,7 +253,8 @@ final class FakeDeck: Link {
             cg.setFillColor(CGColor(srgbRed: CGFloat(v[0]) / 255, green: CGFloat(v[1]) / 255, blue: CGFloat(v[2]) / 255, alpha: 1))
             cg.fill(CGRect(x: s == board.keys ? 381 : 3, y: 283, width: 96, height: 16))
         }
+        for (s, im) in st { cg.draw(im, in: CGRect(x: s == board.keys ? 381 : 3, y: 283, width: 96, height: 16)) }      // turned like the keys, so it comes out the right way
         try? NSBitmapImageRep(cgImage: cg.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
-        print("SNAP \(path) pictures=\(c.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: " ")) lights=\(l.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: " ")) packetErrors=\(e)")
+        print("SNAP \(path) pictures=\(c.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: " ")) lights=\((l.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" } + st.keys.sorted().map { "\($0):strip" }).joined(separator: " ")) packetErrors=\(e)")
     }
 }

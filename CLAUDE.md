@@ -78,4 +78,5 @@ One deck at a time. `Board.now` is the model in use, only `App.use` changes it. 
 - Sign with the same certificate every time, or macOS asks for all permissions again.
 - Only one program can own the Neo, and only one can listen on port 47811. Two copies of the app get in each other's way.
 - Claude Code only runs a status line in the terminal, not in the Claude desktop app. That is why the optional usage check exists.
+- The Neo's touch lights are LED strips. A key picture (96 × 96) sent to index 8 or 9 lights them with a gradient, read from the top of the picture after the usual turn. A thin 96 × 16 picture is accepted but switches them off. Fill with Color (`0x06`) gives one color again.
 - Spotify renews its login with a new token each time, so two programs can't share one.

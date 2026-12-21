@@ -13,6 +13,7 @@ final class Painter {
     private var page = 0
     private var shown: [Int: [Int: [[UInt8]]]] = [:]      // page -> slot -> packets, for instant page changes and replugging
     private var light: [[UInt8]] = [[0, 0, 0], [0, 0, 0]]       // left, right
+    private var strip: [[[UInt8]]]?                              // colors along each light instead; nil = one color
     private var brightness: Int?
     var onFace: ((Int, Int, CGImage) -> Void)?           // for the window; set and cleared with watch()
     func watch(_ f: ((Int, Int, CGImage) -> Void)?) { q.async { self.onFace = f } }
@@ -53,19 +54,32 @@ final class Painter {
     }
     private func sendLight() {
         guard let link, !asleep, Board.now.touch else { return }
+        if let strip { for i in 0..<2 { send(Painter.stripPackets(Board.now.keys + i, strip[i])) }; return }
         for i in 0..<2 { _ = link.feature([0x03, 0x06, UInt8(Board.now.keys + i)] + light[i]) }
+    }
+    /// Found on a real Neo: a key picture sent to a touch point lights its strip, reading the top of the picture from left to right
+    /// (after the usual turn). A thin 96 x 16 picture is accepted but switches it off.
+    static func stripPackets(_ index: Int, _ colors: [[UInt8]]) -> [[UInt8]] {
+        let s = Board.now.px, c = Glass.context(s, s)
+        let cs = colors.map { CGColor(srgbRed: CGFloat($0[0]) / 255, green: CGFloat($0[1]) / 255, blue: CGFloat($0[2]) / 255, alpha: 1) }
+        if cs.count > 1, let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: cs as CFArray, locations: nil) {
+            c.drawLinearGradient(g, start: .zero, end: CGPoint(x: s, y: 0), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        } else { c.setFillColor(cs.first ?? CGColor(gray: 0, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: s, height: s)) }
+        return jpegPackets(cmd: Cmd.key, index: UInt8(index), jpeg(keyPicture(c.makeImage()!), 1))
     }
 
     // ---------- state ----------
     func attach(_ l: Link) { q.async { self.link = l; self.asleep = false; self.sendBrightness(); self.repaint() } }
     /// another model: nothing that was drawn for the old one may reach it
     func change(to b: Board) {
-        q.sync { link = nil; shown = [:]; light = [[0, 0, 0], [0, 0, 0]]; lock.lock(); waiting = [:]; lock.unlock(); Board.now = b }
+        q.sync { link = nil; shown = [:]; light = [[0, 0, 0], [0, 0, 0]]; strip = nil; lock.lock(); waiting = [:]; lock.unlock(); Board.now = b }
     }
     /// show the Elgato logo and let go
     func detach(logo: Bool) { q.sync { if logo, let l = link { _ = l.feature(Board.now.logo) }; link = nil } }
     func show(page p: Int) { q.async { self.page = p; self.repaint() } }
-    func lights(_ l: [UInt8], _ r: [UInt8]) { q.async { if self.light != [l, r] { self.light = [l, r]; self.sendLight() } } }
+    func lights(_ l: [UInt8], _ r: [UInt8]) { q.async { if self.light != [l, r] || self.strip != nil { self.light = [l, r]; self.strip = nil; self.sendLight() } } }
+    /// several colors along each touch light, left to right
+    func strips(_ s: [[[UInt8]]]) { q.async { if self.strip != s { self.strip = s; self.sendLight() } } }
     func brightness(_ v: Int?) { q.async { self.brightness = v; self.sendBrightness() } }
     private func sendBrightness() { if let b = brightness, let link { _ = link.feature(Board.now.light(b)) } }
     func sleep() {

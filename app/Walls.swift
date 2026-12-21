@@ -121,12 +121,18 @@ enum Walls {
     }
     /// left and right light at a moment: there and back through the palette, 12 seconds a color
     static func lights(_ w: String, at t: Double) -> [[Double]] {
-        palette(w).enumerated().map { side, p in
-            guard p.count > 1 else { return p[0] }
-            let way = Double(2 * (p.count - 1)), x = (t / 12 + Double(side) * 1.5).truncatingRemainder(dividingBy: way), pos = x > way / 2 ? way - x : x
-            let i = min(p.count - 2, Int(pos)), f = pos - Double(i), e = f * f * (3 - 2 * f)
-            return (0..<3).map { p[i][$0] + (p[i + 1][$0] - p[i][$0]) * e }
-        }
+        palette(w).enumerated().map { side, p in along(p, t / 12 + Double(side) * 1.5) }
+    }
+    /// the Neo's touch lights are strips of LEDs: several colors from left to right that slowly flow along them
+    static func strips(_ w: String, at t: Double) -> [[[Double]]] {
+        palette(w).enumerated().map { side, p in (0..<5).map { along(p, t / 12 + Double(side) * 1.5 + Double($0) * 0.3) } }
+    }
+    /// a point on the way there and back through the palette, one color per step
+    private static func along(_ p: [[Double]], _ at: Double) -> [Double] {
+        guard p.count > 1 else { return p[0] }
+        let way = Double(2 * (p.count - 1)), x = at.truncatingRemainder(dividingBy: way), pos = x > way / 2 ? way - x : x
+        let i = min(p.count - 2, Int(pos)), f = pos - Double(i), e = f * f * (3 - 2 * f)
+        return (0..<3).map { p[i][$0] + (p[i + 1][$0] - p[i][$0]) * e }
     }
 
     /// two keys with the strip behind the gap, for the volume in the window

@@ -386,7 +386,9 @@ struct TouchPanel: View {
             }
             if t.color != "off" { Dial(name: "Brightness", value: Binding(get: { s.store.layout.lights ?? Layout.lights }, set: { v in s.store.edit("lights") { $0.lights = v } }), range: 0.1...1).help("For all pages") }
             if t.color == "match" {
-                Text("Left and right take the colors from their side of the wallpaper.").foregroundStyle(.white.opacity(0.6)).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                Text(t.flat == true || !Board.now.touch ? "Left and right take the colors from their side of the wallpaper." : "Left and right take the colors from their side of the wallpaper, several along each light.")
+                    .foregroundStyle(.white.opacity(0.6)).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                Row(name: "Gradient") { Toggle("", isOn: Binding(get: { t.flat != true }, set: { v in s.edit { $0.touch.flat = v ? nil : true } })).toggleStyle(.switch).labelsHidden() }
                 Row(name: "Change Slowly") { Toggle("", isOn: Binding(get: { t.still != true }, set: { v in s.edit { $0.touch.still = v ? nil : true } })).toggleStyle(.switch).labelsHidden() }
             }
         }

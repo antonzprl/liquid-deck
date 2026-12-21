@@ -447,8 +447,9 @@ struct TouchView: View {
         return (c.opacity(0.3 + 0.7 * power), power)
     }
     var body: some View {
-        let l = TouchView.light(s, lamps, side)
-        Capsule().fill(l.fill).frame(width: (Board.now.art != nil ? 66 : 60) * k, height: 8 * k).shadow(color: l.glow == 0 ? .clear : l.fill, radius: (3 + 8 * l.glow) * k)
+        let l = TouchView.light(s, lamps, side), power = s.store.layout.lights ?? Layout.lights
+        let along = s.page.touch.color == "match" ? lamps.strips?[side].map { Color(.sRGB, red: $0[0], green: $0[1], blue: $0[2]).opacity(0.3 + 0.7 * power) } : nil
+        Capsule().fill(along.map { AnyShapeStyle(LinearGradient(colors: $0, startPoint: .leading, endPoint: .trailing)) } ?? AnyShapeStyle(l.fill)).frame(width: (Board.now.art != nil ? 66 : 60) * k, height: 8 * k).shadow(color: l.glow == 0 ? .clear : l.fill, radius: (3 + 8 * l.glow) * k)
             .frame(width: 96 * k, height: 38 * k)
             .overlay(Capsule().stroke(.white, lineWidth: 2.5).frame(width: 74 * k, height: 22 * k).opacity(s.pick == .touch ? 1 : over ? 0.35 : 0))
             .contentShape(Rectangle()).onHover { over = $0 }.onTapGesture { s.pick = .touch }
