@@ -119,20 +119,28 @@ enum Walls {
         palettes[dir] = p
         return p
     }
-    /// left and right light at a moment: there and back through the palette, 12 seconds a color
-    static func lights(_ w: String, at t: Double) -> [[Double]] {
-        palette(w).enumerated().map { side, p in along(p, t / 12 + Double(side) * 1.5) }
-    }
-    /// the Neo's touch lights are strips of LEDs: several colors from left to right that slowly flow along them
-    static func strips(_ w: String, at t: Double) -> [[[Double]]] {
-        palette(w).enumerated().map { side, p in (0..<5).map { along(p, t / 12 + Double(side) * 1.5 + Double($0) * 0.3) } }
-    }
-    /// a point on the way there and back through the palette, one color per step
-    private static func along(_ p: [[Double]], _ at: Double) -> [Double] {
-        guard p.count > 1 else { return p[0] }
-        let way = Double(2 * (p.count - 1)), x = at.truncatingRemainder(dividingBy: way), pos = x > way / 2 ? way - x : x
-        let i = min(p.count - 2, Int(pos)), f = pos - Double(i), e = f * f * (3 - 2 * f)
-        return (0..<3).map { p[i][$0] + (p[i + 1][$0] - p[i][$0]) * e }
+    /// what lies behind each touch light, as if it were clear glass: colors from left to right, the same as the window shows there
+    private static var behinds: [String: [[[Double]]]] = [:]
+    static func behind(_ w: String) -> [[[Double]]] {
+        let dir = slices(w), b = Board.now
+        if let c = behinds[dir] { return c }
+        let n = 8
+        let sides = [0, b.cols - 1].enumerated().map { side, col -> [[Double]] in
+            // cut by make() since 2.12.2; older cuts only have the key above it, whose bottom is the closest picture
+            var im = Glass.load("\(dir)/touch\(side).png")
+            if im == nil, let k = Glass.load("\(dir)/c\(col)r\(b.rows - 1).png") { im = k.cropping(to: CGRect(x: 0, y: k.height * 3 / 4, width: k.width, height: k.height / 4)) }
+            guard let im else { return [[Double]](repeating: [1, 1, 1], count: n) }
+            // the light is about two thirds of the touch point's width, in its middle
+            let g = Glass.context(n + 4, 1); g.interpolationQuality = .high
+            g.draw(im, in: CGRect(x: 0, y: 0, width: n + 4, height: 1))
+            let px = g.data!.bindMemory(to: UInt8.self, capacity: (n + 4) * 4)
+            return (2..<n + 2).map { x in (0..<3).map { Double(px[x * 4 + $0]) / 255 } }
+        }
+        // LEDs don't show dark colors: lift both sides together, so they keep their tones and stay in step with each other
+        let top = sides.joined().map { $0.max()! }.max() ?? 1, lift = top > 0.01 ? min(3, max(1, 0.85 / top)) : 1
+        let c = sides.map { $0.map { $0.map { min(1, $0 * lift) } } }
+        behinds[dir] = c
+        return c
     }
 
     /// two keys with the strip behind the gap, for the volume in the window
@@ -195,6 +203,7 @@ enum Walls {
         } }
         if b.infobar { Glass.save(cut((W - 696) / 2, H - 150, 696, 150), "\(dir)/bg/infobar.png") }       // 232 x 50 at 1.5 times the size of the keys' pixels
         if free { let y = Int((b.strip.minY - 9) * 3); Glass.save(cut(0, y, W, H - y), "\(dir)/bg/strip.png") }
+        if b.touch { for (i, c) in [0, b.cols - 1].enumerated() { Glass.save(cut(c * 388, H - 150, 288, 150), "\(dir)/bg/touch\(i).png") } }   // beside the Infobar, behind the touch lights
         let ok = FileManager.default.createFile(atPath: dir + "/bg/done", contents: Data("ok".utf8))
         return calc ? glass(dir, dark: light < 40, b) : ok
     }

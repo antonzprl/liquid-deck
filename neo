@@ -23,7 +23,7 @@ engine() {     # $1 folder: the engine, its helper and the microphone meter
   compile "$1/helper" engine/helper.swift & local a=$!; compile "$M/MacOS/miclevel" engine/miclevel.swift & local b=$!
   wait $a; wait $b
 }
-walls() { [[ -f $2/std-violet/tile/done && $2/std-violet/tile/done -nt app/Scenery.swift ]] || { rm -rf $2; $1 --walls $2 } }
+walls() { [[ -f $2/std-violet/tile/done && $2/std-violet/tile/done -nt app/Scenery.swift && $2/std-violet/tile/done -nt app/Walls.swift ]] || { rm -rf $2; $1 --walls $2 } }
 prepare() {    # test copy of app and engine
   need; mkdir -p $T
   engine $T/engine & local a=$!; compile $T/LiquidDeck app/*.swift & local b=$!

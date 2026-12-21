@@ -19,7 +19,7 @@ struct Key: Codable, Equatable {
 }
 struct Bar: Codable, Equatable { var show = "auto", dictation = true, volume = true, text: String? }
 struct Touch: Codable, Equatable { var left: Act?, right: Act?, color = "red", rec = true
-    var still: Bool?                                          // with color "match": true = no slow drift
+    var still: Bool?                                          // no longer used (the lights stopped drifting in 2.12.2), kept so old files load
     var flat: Bool?                                           // with color "match": true = one color per light instead of a gradient along it
 }
 struct Page: Codable, Equatable, Identifiable {
