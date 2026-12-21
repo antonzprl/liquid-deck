@@ -36,6 +36,8 @@ sim() {        # $1 name: runs commands from stdin on a simulated Neo, pictures 
   grep -v "^IMG" $D/out.txt
 }
 
+forget() { /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$1" 2>/dev/null || true }      # macOS no longer offers this copy
+
 case $1 in
 build)         # a running copy keeps working until it is restarted
   need; C="$APP/Contents"; mkdir -p "$C/MacOS" "$C/Resources"
@@ -66,8 +68,16 @@ release)       # the download for others: Node inside, signed without a name, fo
   for x in "$C/Resources/engine/helper" "$C/Resources/engine/Liquid Deck Mic Level.app" "$APP"; do codesign --force --sign - "$x" 2>/dev/null; done
   codesign --verify --deep --strict "$APP"
   ! grep -rlF -e "$HOME" -e "$(id -un)" "$APP" || { echo "These files name you or your folders"; exit 1; }
-  ditto -c -k --norsrc --noextattr --keepParent "$APP" "$R/Liquid-Deck-$V.zip"; (cd $R; shasum -a 256 Liquid-Deck-$V.zip);;
-run) [[ -d $APP ]] || ./neo build; osascript -e "if application id \"$ID\" is running then quit application id \"$ID\"" 2>/dev/null || true; sleep 2; open "$APP"; echo "Liquid Deck is running";;
+  ditto -c -k --norsrc --noextattr --keepParent "$APP" "$R/Liquid-Deck-$V.zip"; (cd $R; shasum -a 256 Liquid-Deck-$V.zip)
+  forget "$APP"; rm -rf "$APP";;      # only the ZIP stays: a second app here gets started by mistake, and without your certificate it has no permissions
+run) [[ -d $APP ]] || ./neo build
+  osascript -e "if application id \"$ID\" is running then quit application id \"$ID\"" 2>/dev/null || true
+  for i in {1..20}; do pgrep -f "Liquid Deck.app/Contents/MacOS/LiquidDeck" >/dev/null || break; sleep 0.5; done
+  [[ -d $ROOT/build/release/Liquid\ Deck.app ]] && forget "$ROOT/build/release/Liquid Deck.app"
+  open "$APP"; for i in {1..20}; do pgrep -f "^$APP/Contents/MacOS/LiquidDeck" >/dev/null && break; sleep 0.5; done
+  pgrep -f "^$APP/Contents/MacOS/LiquidDeck" >/dev/null || { echo "Your copy did not start. Quit Liquid Deck in the menu bar and try again"; exit 1; }
+  echo "Liquid Deck $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") is running";;
+update) ./neo build && ./neo run;;
 test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1 shows them); nothing reaches Spotify, your light, Claude, the volume or the real Neo
   prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion; jobs=()
   for mode in live simple; do mkdir -p $T/home-$mode
@@ -98,6 +108,7 @@ log) tail -${2:-25} "$DATA/app.log"; echo "--- engine"; tail -${2:-25} "$DATA/en
 *) cat <<'H'
 ./neo build      build and sign the app
 ./neo release    build the download for others into build/release/
+./neo update     build and restart: after every change
 ./neo run        (re)start it, builds it the first time
 ./neo test       run all tests on simulated decks
 ./neo try NAME   run test commands from stdin on a simulated Neo, pictures in .test/NAME/ (NEO_BOARD=xl, classic, mini, plus or plusxl: on that model)
