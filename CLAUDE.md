@@ -77,6 +77,8 @@ One deck at a time. `Board.now` is the model in use, only `App.use` changes it. 
 - Screenshots in tests fail while the display is off: `caffeinate -d ./neo try NAME`.
 - In Edit the case is a picture `Render.front` makes once. It lies on top of the keys (`zIndex` 5) and is clear where the displays are. Whatever is dragged or lands has to be above it, whatever belongs in a key below it. Never lay a tint over the clear parts, it changes the colors of the glass.
 - Straight from the front the shader cheats on purpose (`flat_`, `u.eye.z` in `Shader.swift`): the displays reach further out so the rounded rims have a picture to bend, and the hollow of the case is deeper. True to size it looked flat. It fades out while Try turns the deck.
+- The case hides 1 pixel of the Infobar's display on the left and 7 on the right, so its middle is not the middle of the window in the case. `Studio.barShown`, `Shader.swift` and `docs/render/neo.py` all count with that. The ring around a chosen Infobar lies above the case.
+- The desk picture needs `NEO_KIT`, a folder with free scans from polyhaven.com (CC0, list at the top of `neo.py`). They are not part of the project, only the finished picture is.
 - At `Pose.t` 0 the deck is drawn without perspective, exactly like the picture in Edit. That is why nothing jumps when Try starts.
 - The shader is compiled when the app starts (`makeLibrary(source:)`): Apple's command line tools have no Metal compiler. A mistake in it shows up in the log as "3D:", not while building.
 - The window and the Neo draw glass through the same `Layout.scene()`. Never draw it separately for one of them.

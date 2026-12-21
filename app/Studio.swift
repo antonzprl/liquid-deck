@@ -142,6 +142,11 @@ final class Studio: ObservableObject {
     }
 
     // ---------- Infobar ----------
+    /// the display of the Infobar as it lies behind the window in the case. The case hides 1 of its pixels on the left and 7 on the right (measured on a
+    /// real Neo, Painter.barPicture centers for that), so its middle is 3 pixels right of the window's. The shader has the same numbers
+    static var barShown: (CGRect, CGFloat) {
+        let r = barRect, k = Board.now.art == nil ? 1 : 0.96; return (CGRect(x: r.midX - (k < 1 ? 121 : 124) * k, y: r.midY - 29 * k, width: 248 * k, height: 58 * k), k)
+    }
     static var barRect: CGRect { let b = Board.now; return b.place(b.bar).offsetBy(dx: b.pad.x, dy: b.pad.y) }
     var overBar: Bool { barDrag.map { d in let k = neo.width / Board.now.face.width, r = Studio.barRect; return Board.now.infobar && CGRect(x: neo.minX + r.minX * k, y: neo.minY + r.minY * k, width: r.width * k, height: r.height * k).insetBy(dx: -24, dy: -24).contains(d.at) } ?? false }
     func setBar(_ id: String) { edit { $0.bar.show = id }; pick = .bar }

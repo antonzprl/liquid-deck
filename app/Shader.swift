@@ -69,10 +69,10 @@ fragment float4 shellF(V in [[stage_in]], constant U& u [[buffer(1)]], constant 
             float rim = 1 - smoothstep(0.0, 0.35, d); if (d > -0.1 && rim > 0) n = normalize(n - float3(away(q, h, 1.7), 0) * rim * 0.75);
             if (in_ > 0) {
                 float3 v = -(e * R), r = refract(v, float3(0, 0, 1), 1 / IOR); float2 s = q + v.xy / max(0.2, -v.z) * 0.35 + r.xy / max(0.2, -r.z) * 0.75;
-                float w = box(s, h - 0.28 * (1 - smoothstep(0.0, 0.8, u.eye.z)), 1.6), see = 1 - smoothstep(-px, px, w);
-                if (u.eye.y > 0.5) open = in_ * see; else through = bar.sample(smooth, float2(0.5 + s.x / (248 / 6.3), 0.5 - s.y / (58 / 6.3))).rgb * see * in_;
+                float w = box(s, h - 0.14 * (1 - smoothstep(0.0, 0.8, u.eye.z)), 1.6), see = 1 - smoothstep(-px, px, w);
+                if (u.eye.y > 0.5) open = in_ * see; else through = bar.sample(smooth, float2(0.5 + (s.x - 0.457) / 37.79, 0.5 - s.y / 8.838)).rgb * see * in_;
                 // the wall of the opening mirrors the picture a little
-                if (u.eye.y < 0.5 && see < 1) { float2 m = s - 2 * w * away(s, h, 1.6); through += (1 - see) * in_ * 0.10 * bar.sample(smooth, float2(0.5 + m.x / (248 / 6.3), 0.5 - m.y / (58 / 6.3)), level(2)).rgb; }
+                if (u.eye.y < 0.5 && see < 1) { float2 m = s - 2 * w * away(s, h, 1.6); through += (1 - see) * in_ * 0.10 * bar.sample(smooth, float2(0.5 + (m.x - 0.457) / 37.79, 0.5 - m.y / 8.838), level(2)).rgb; }
                 float f = fresnel(e.z * 1.0, 0.04); add += in_ * mirror(reflect(-e, R * float3(0, 0, 1)), 0.03) * min(f, 0.5) * 0.8; hole = max(hole, in_);
             }
         }

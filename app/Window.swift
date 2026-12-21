@@ -222,7 +222,11 @@ struct NeoView: View {
                     let r = Studio.rect(i), one = s.whole(i)         // the volume sits in one tall key
                     if !one || b.pair(i) == i { Well(s: s, i: i, tall: one, k: k).offset(x: r.minX * k, y: r.minY * k) }
                 }
-                if b.infobar { BarView(s: s, faces: s.faces, k: k).frame(width: 248 * k, height: 58 * k).offset(x: Studio.barRect.minX * k, y: Studio.barRect.minY * k) }
+                if b.infobar { let (r, small) = Studio.barShown; BarView(s: s, faces: s.faces, k: k * small).frame(width: r.width * k, height: r.height * k).offset(x: r.minX * k, y: r.minY * k) }
+                if b.infobar, b.art != nil, s.pick == .bar || s.overBar {          // above the case, or it would hide it
+                    let r = Studio.barRect
+                    RoundedRectangle(cornerRadius: 13 * k, style: .continuous).stroke(s.overBar ? Color(hex: "#0a84ff") : .white, lineWidth: s.overBar ? 4 : 2.5).frame(width: 238 * k, height: 61 * k).position(x: r.midX * k, y: r.midY * k).allowsHitTesting(false).zIndex(6)
+                }
                 if b.dials > 0 {
                     StripView(s: s, faces: s.faces, knobs: s.deck.knobs, k: k).frame(width: b.strip.width * k, height: b.strip.height * k).offset(x: 24 * k, y: (24 + b.strip.minY) * k)
                     ForEach(0..<b.dials, id: \.self) { i in KnobView(s: s, knobs: s.deck.knobs, i: i, k: k).position(x: b.knob(i).x * k, y: b.knob(i).y * k) }

@@ -401,8 +401,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func allClasses(_ v: NSView) -> [String] { v.layoutSubtreeIfNeeded(); return [NSStringFromClass(type(of: v))] + v.subviews.flatMap(allClasses) }
     func shot(_ name: String) {
         guard let w = window else { return }
-        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-o", "-l\(w.windowNumber)", "\(BASE)/\(name).png"]
-        try? p.run(); p.waitUntilExit(); print("SHOT \(name) \(p.terminationStatus)")
+        var code: Int32 = 1
+        for i in 0..<4 where code != 0 {          // macOS refuses now and then while the Mac is busy
+            if i > 0 { Thread.sleep(forTimeInterval: 0.25) }
+            let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-o", "-l\(w.windowNumber)", "\(BASE)/\(name).png"]
+            try? p.run(); p.waitUntilExit(); code = p.terminationStatus
+        }
+        print("SHOT \(name) \(code)")
     }
     /// window points from the top left: x y, or x y x2 y2 for a drag
     func mouse(_ a: [Double], lift: Bool = true) {
