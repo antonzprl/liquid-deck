@@ -270,7 +270,7 @@ def place(objects, M):
 
 def keyboard(loc, turn):
     """a flat one with white keys, of no brand"""
-    alu = grain(principled("aluminium", (0.62, 0.62, 0.64), 0.34, Metallic=1.0), 300, 0.06); cap = grain(principled("keycap", (0.74, 0.74, 0.735), 0.5), 260, 0.04); ink = principled("ink", (0.10, 0.10, 0.11), 0.6)
+    alu = grain(principled("aluminium", (0.62, 0.62, 0.64), 0.34, Metallic=1.0), 300, 0.06); cap = grain(principled("keycap", (0.74, 0.74, 0.735), 0.5), 260, 0.04); ink = principled("ink", (0.03, 0.03, 0.035), 0.6)
     try: font = bpy.data.fonts.load("/System/Library/Fonts/Helvetica.ttc")
     except Exception: font = None
     P = 19.0; parts = [slab("keyboard", 0, 0, 15 * P + 9, 6 * P + 9, 9, [(0.9, 6.0), (0.35, 5.85), (0.08, 5.5), (0, 5.0), (0, 1.0), (0.6, 0.4)], alu)]
@@ -285,16 +285,16 @@ def keyboard(loc, turn):
                 k = slab("cap", 0, 0, w * P - 2.4, P - 2.4, 3.2, [(1.5, 9.25), (0.9, 9.2), (0.45, 9.0), (0.18, 8.65), (0.05, 8.1), (0, 7.4), (0, 5.4)], cap, n=88); shapes[w] = k.data; bpy.data.objects.remove(k)
             o = bpy.data.objects.new("cap", shapes[w]); sc.collection.objects.link(o); o.location = ((x + w * P / 2) * S, y * S, 0); parts.append(o)
             if text:
-                c = bpy.data.curves.new("letter", "FONT"); c.body = text; c.size = (0.62 if len(text) == 1 else 0.30); c.align_x = "CENTER"; c.align_y = "CENTER"; c.materials.append(ink)
+                c = bpy.data.curves.new("letter", "FONT"); c.body = text; c.size = (0.74 if len(text) == 1 else 0.40); c.align_x = "CENTER"; c.align_y = "CENTER"; c.materials.append(ink)
                 if font: c.font = font
-                q = bpy.data.objects.new("letter", c); sc.collection.objects.link(q); q.location = ((x + w * P / 2) * S, y * S, 0.9265); parts.append(q)
+                q = bpy.data.objects.new("letter", c); sc.collection.objects.link(q); q.location = ((x + w * P / 2) * S, y * S, 0.932); parts.append(q)
             x += w * P
     bpy.context.view_layer.update(); place(parts, Matrix.Translation(loc) @ Matrix.Rotation(math.radians(turn), 4, "Z") @ Matrix.Rotation(math.radians(2.6), 4, "X"))
 
 def monitor(loc, turn, picture, light):
-    alu = principled("stand", (0.60, 0.60, 0.62), 0.30, Metallic=1.0); w, h = 610, 350; up = 92 + h / 2
+    alu = principled("stand", (0.60, 0.60, 0.62), 0.30, Metallic=1.0); w, h = 610, 350; up = 78 + h / 2
     edge = slab("monitor", 0, 0, w, h, 9, [(0.8, 0), (0.2, -0.3), (0, -1), (0, -17), (0.6, -18)], alu); pane = slab("pane", 0, 0, w - 3, h - 3, 8, [(0.2, 0.35), (0, 0.1), (0, -1)], black)
-    im = plane("screen", 0, 0, 0.5, w - 17, h - 17, glow("screen", light, image=bpy.data.images.load(picture)), (0, 0, 480, 320)); parts = [edge, pane, im]
+    im = plane("screen", 0, 0, 0.5, w - 17, h - 17, glow("screen", light, image=bpy.data.images.load(picture)), (105, 40, 405, 240)); parts = [edge, pane, im]
     bpy.context.view_layer.update(); place(parts, Matrix.Translation((0, 0, up * S)) @ Matrix.Rotation(math.radians(90 - 3), 4, "X"))
     parts += [slab("foot", 0, 55, 190, 170, 8, [(0.8, 5.5), (0.2, 5.3), (0, 4.6), (0, 0.4)], alu), slab("neck", 0, 62, 76, 11, 3, [(0, 300), (0, 5)], alu)]
     bpy.context.view_layer.update(); place(parts, Matrix.Translation(loc) @ Matrix.Rotation(math.radians(turn), 4, "Z"))
@@ -335,15 +335,15 @@ def desk():
     build(1.15, PINK); bpy.context.view_layer.update()
     slab("floor", 0, 150, 1700, 800, 6, [(1.6, 0), (0.4, -0.5), (0, -2), (0, -26), (1, -28)], wood())
     wall = mesh("wall", [(-3000, 900, -900), (3000, 900, -900), (3000, 900, 2200), (-3000, 900, 2200)], [(0, 1, 2, 3)], grain(principled("wall", (0.56, 0.52, 0.48), 0.9), 6, 0.12, 0.05), 0)
-    keyboard((-22.5, -2.5, 0), 3); monitor((-13, 21, 0), 3, os.environ["NEO_WALL"], 0.9); mug((13.2, 9.5, 0), -38); plant((25, 27, 0)); notebook((17.5, -5.5, 0), -9)
+    keyboard((-22.5, -2.5, 0), 3); monitor((-15, 25, 0), 4, os.environ["NEO_WALL"], 1.25); mug((16.2, 15, 0), -30); plant((29, 33, 0)); notebook((18.5, -4.5, 0), -9)
     # the sun comes through a window with bars, the sky fills the shadows
-    sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 4.2; sun.angle = math.radians(1.1); sun.color = (1, 0.74, 0.50); so = bpy.data.objects.new("sun", sun); sc.collection.objects.link(so); d = Vector((0.86, 0.10, -0.50)).normalized(); so.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+    sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 6.5; sun.angle = math.radians(1.1); sun.color = (1, 0.74, 0.50); so = bpy.data.objects.new("sun", sun); sc.collection.objects.link(so); d = Vector((0.86, 0.10, -0.50)).normalized(); so.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
     frame = principled("window", (0.6, 0.6, 0.6), 0.6); c = Vector((2, 1, 0)) - d * 140; u = Vector((0, 1, 0)); bars = []
     def bar(y0, y1, z0, z1): bars.append(mesh("bar", [((c.x) * 10, (c.y + y) * 10, (c.z + z) * 10) for y, z in ((y0, z0), (y1, z0), (y1, z1), (y0, z1))], [(0, 1, 2, 3)], frame, 0))
     bar(-400, -13, -90, 300); bar(34, 400, -90, 300); bar(-13, 34, -90, -9); bar(-13, 34, 22, 300); bar(8.4, 10.8, -9, 22); bar(-13, 34, 6.6, 8.4)
     for b in bars: b.visible_camera = b.visible_glossy = b.visible_diffuse = b.visible_transmission = False
-    world((0.50, 0.62, 0.86), 0.16); area((-70, -6, 48), 60, 21000, (0.74, 0.85, 1), at=(0, 4, 0), sy=70); area((30, -60, 60), 60, 5200, (1, 0.86, 0.72))
-    camera((-8.5, -36, 19.5), (0.6, 1.2, 4.7), 45, 0.036, (0, 0.2, 4.4))
+    world((0.62, 0.70, 0.86), 0.30); area((-70, -6, 48), 60, 42000, (0.80, 0.88, 1), at=(0, 4, 0), sy=70); area((14, -52, 62), 44, 17000, (1, 0.92, 0.84), seen=False); area((-6, 34, 46), 40, 9000, (0.86, 0.92, 1))
+    camera((-8.0, -33.5, 16.5), (1.1, 1.2, 6.0), 41, 0.034, (0, 0.2, 4.4))
 LOOKS = dict(check=check, front=front, side=side, back=back, desk=desk)
 LOOKS[LOOK]()
 
