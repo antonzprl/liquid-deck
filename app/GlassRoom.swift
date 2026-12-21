@@ -195,6 +195,9 @@ final class GlassRoom {
     private let layout: () -> (Layout, Page), faces: Faces, alive: Alive, out: (Int, Int, CGImage) -> Void
     private var shown: [Int: (SceneInput?, String)] = [:], wall = "", fadeAt = Date.distantPast, count = 0, busy = false, again = false, misses = 0, page = -1
     private var plain: [Int: SceneInput] = [:]           // keys currently shown without live glass
+    private var moved = -1                               // the frame of a moving wallpaper under the glass, -1 for a still one
+    /// pictures arrive: false while the display sleeps
+    var live: Bool { misses <= 3 }
     private(set) var times: [Double] = []
 
     init?(faces: Faces, alive: Alive, layout: @escaping () -> (Layout, Page), out: @escaping (Int, Int, CGImage) -> Void) {
@@ -236,7 +239,13 @@ final class GlassRoom {
         let (lay, p) = layout(), dir = Walls.slices(p.wall), fading = -fadeAt.timeIntervalSinceNow < 1.2
         if page != p.id { shown = [:] }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        if dir != wall {
+        var every = false
+        if let f = Motion.shared.frame, Motion.shared.runs(p.wall) {         // a wallpaper that moves: each frame under every key
+            if f.n != moved { for i in board.slots { walls[i].contents = f.backdrops[i]; old[i].opacity = 0 }; moved = f.n; every = true }
+            wall = dir
+        } else if moved >= 0 { moved = -1; wall = "" }       // it stopped: back to the still picture
+        if moved >= 0 {
+        } else if dir != wall {
             let soft = !wall.isEmpty && page == p.id           // the sun moved on: fade. Another page: at once
             for i in board.slots { old[i].contents = soft ? walls[i].contents : nil; old[i].opacity = soft ? 1 : 0; walls[i].contents = GlassRoom.backdrop(dir, i) }
             wall = dir; fadeAt = soft ? Date() : .distantPast; shown = [:]
@@ -247,7 +256,7 @@ final class GlassRoom {
         var dirty: [Int] = []
         for i in board.slots {
             let empty = i < board.keys && p.slots[i] == nil, s: SceneInput? = empty ? nil : { var x = lay.scene(p, i, faces, alive); if old[0].opacity > 0 { x.below += "~" }; return x }()
-            if let l = shown[i], l.0 == s { continue }
+            if !every, let l = shown[i], l.0 == s { continue }
             shown[i] = (s, dir); dirty.append(i)
             if let s, s.form == .tall { dirty.append(i + board.cols) }
             if let s, !s.near.isEmpty { dirty += (0..<board.keys).filter { board.besides($0, i) } }
@@ -321,6 +330,16 @@ final class GlassRoom {
         let b = Board.now, f = i == b.bar ? (b.dials > 0 ? "strip" : "infobar") : "c\(b.col(i))r\(b.row(i))"
         if let c = cache[dir + f] { return c }
         guard let im = Glass.load("\(dir)/\(f).png") else { return nil }
+        let r = backdrop(piece: im, i)
+        if cache.count > max(80, 4 * b.keys) { cache = [:] }
+        cache[dir + f] = r
+        return r
+    }
+    /// the name of the piece of wallpaper under a slot
+    static func piece(_ i: Int) -> String { let b = Board.now; return i == b.bar ? (b.dials > 0 ? "strip" : "infobar") : "c\(b.col(i))r\(b.row(i))" }
+    /// the same for a piece of wallpaper already in memory, for wallpapers that move
+    static func backdrop(piece im: CGImage, _ i: Int) -> CGImage {
+        let b = Board.now
         var r: CGImage
         if i == b.bar { r = b.dials > 0 ? im : Painter.barPicture(im, upright: true, scale: 2) }
         else {
@@ -331,8 +350,6 @@ final class GlassRoom {
             } }
             r = g.makeImage()!
         }
-        if cache.count > max(80, 4 * b.keys) { cache = [:] }
-        cache[dir + f] = r
         return r
     }
 }

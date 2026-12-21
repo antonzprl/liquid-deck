@@ -1,0 +1,32 @@
+wall live-sky
+wait 2
+snap start
+wait 1
+snap moving
+motion
+down 6
+wait 0.3
+up 6
+blind 1
+wait 2
+snap blind
+wait 1.5
+snap blinded
+motion
+blind 0
+wait 2
+snap back
+wall std-violet
+wait 1
+snap still1
+wait 1.5
+snap still
+motion
+board plus
+wait 3
+wall live-sky
+wait 2
+snap plus1
+wait 1
+snap plus
+motion

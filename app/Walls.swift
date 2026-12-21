@@ -12,26 +12,30 @@ struct SunSet: Codable, Equatable, Identifiable { var id, name, dawn, day, dusk,
 }
 
 enum Walls {
-    static let builtIn: [(String, String)] = [("std-violet", "Violet"), ("std-graphite", "Graphite"), ("std-dawn", "Dawn"), ("std-day", "Day"), ("std-dusk", "Dusk"), ("std-night", "Night")]
+    static let builtIn: [(String, String)] = [("std-violet", "Violet"), ("std-graphite", "Graphite"), ("std-dawn", "Dawn"), ("std-day", "Day"), ("std-dusk", "Dusk"), ("std-night", "Night"), ("live-sky", "Living Sky")]
     static let standardSun = SunSet(id: "sun-std", name: "Follows the Sun", dawn: "std-dawn", day: "std-day", dusk: "std-dusk", night: "std-night")
     /// from the layout: your own sets, and where the sun is watched from (latitude, longitude)
     static var suns: [SunSet] = [], place: [Double]?
     static var standard: String { ENV["NEO_WALLS"] ?? Bundle.main.resourcePath! + "/walls" }
     static var photos: String { BASE + "/walls" }
 
+    /// drawn by Scenery: the still ones and the ones that move (whose folder holds a still picture of them)
+    static func isBuiltIn(_ w: String) -> Bool { builtIn.contains { $0.0 == w } }
+    /// the wallpaper that moves right now, if this one does (also inside a sun set)
+    static func moving(_ w: String) -> String? { let n = sun(w)?[phase()] ?? w; return Scenery.moves(n) ? n : nil }
     static func sun(_ w: String) -> SunSet? { w == standardSun.id ? standardSun : suns.first { $0.id == w } }
     /// the folder of a wallpaper right now
     static func folder(_ w: String) -> String {
         var w = sun(w)?[phase()] ?? w
-        if !w.hasPrefix("std-") && !exists(photos + "/" + w) || w.hasPrefix("std-") && !builtIn.contains(where: { $0.0 == w }) { w = "std-violet" }
-        return Board.now === Board.neo ? (w.hasPrefix("std-") ? standard : photos) + "/" + w : cut(w, Board.now)
+        if !isBuiltIn(w) && (w.hasPrefix("std-") || w.hasPrefix("live-") || !exists(photos + "/" + w)) { w = "std-violet" }
+        return Board.now === Board.neo ? (isBuiltIn(w) ? standard : photos) + "/" + w : cut(w, Board.now)
     }
     /// set when the live glass does not work: then every wallpaper needs its calculated glass
     static var calculated = false
     private static var ready = Set<String>()
     /// the wallpaper for a model other than the Neo, cut on the first use
     private static func cut(_ w: String, _ b: Board) -> String {
-        let std = w.hasPrefix("std-"), dir = "\(BASE)/walls-\(b.id)/" + (std ? "v\(Scenery.version)-" : "") + w, fm = FileManager.default
+        let std = isBuiltIn(w), dir = "\(BASE)/walls-\(b.id)/" + (std ? "v\(Scenery.version)-" : "") + w, fm = FileManager.default
         if ready.contains(dir) { return dir }
         if !fm.fileExists(atPath: dir + (calculated ? "/tile/done" : "/bg/done")) {
             guard let im = std ? Scenery.picture(w, b) : Glass.load("\(photos)/\(w)/full.jpg") else { return std ? dir : cut("std-violet", b) }
@@ -80,6 +84,19 @@ enum Walls {
         }
         return "night"
     }
+    /// where the sun stands: degrees above the horizon, whether it still rises, and how far it is from sunrise (0) to sunset (1)
+    static func sunNow(_ d: Date = Date()) -> (height: Double, morning: Bool, across: Double) {
+        let (lat, lon) = place.flatMap { $0.count == 2 ? ($0[0], $0[1]) : nil } ?? zone, rad = Double.pi / 180
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        let base = utc.startOfDay(for: d), m = d.timeIntervalSince(base) / 60
+        let g = 2 * Double.pi / 365 * (Double(utc.ordinality(of: .day, in: .year, for: base)! - 1) + (m / 60 - 12) / 24)
+        let eqt = 229.18 * (0.000075 + 0.001868 * cos(g) - 0.032077 * sin(g) - 0.014615 * cos(2 * g) - 0.040849 * sin(2 * g))
+        let decl = 0.006918 - 0.399912 * cos(g) + 0.070257 * sin(g) - 0.006758 * cos(2 * g) + 0.000907 * sin(2 * g) - 0.002697 * cos(3 * g) + 0.00148 * sin(3 * g)
+        let solar = (m + eqt + 4 * lon).truncatingRemainder(dividingBy: 1440), t = solar < 0 ? solar + 1440 : solar, ha = t / 4 - 180     // degrees, 0 at noon
+        let height = asin(sin(lat * rad) * sin(decl) + cos(lat * rad) * cos(decl) * cos(ha * rad)) / rad
+        let h = cos(90.833 * rad) / (cos(lat * rad) * cos(decl)) - tan(lat * rad) * tan(decl), half = acos(max(-1, min(1, h))) / rad
+        return (height, ha < 0, half > 0 ? max(0, min(1, (ha + half) / (2 * half))) : 0.5)
+    }
     /// all slices side by side, for previews and the window's background
     private static var cache: [String: NSImage] = [:]
     static func preview(_ w: String) -> NSImage? {
@@ -123,11 +140,12 @@ enum Walls {
     private static var behinds: [String: [[[Double]]]] = [:]
     static func behind(_ w: String) -> [[[Double]]] {
         let dir = slices(w), b = Board.now
-        if let c = behinds[dir] { return c }
+        let live = Motion.shared.piece(w, "touch0") != nil
+        if !live, let c = behinds[dir] { return c }
         let n = 8
         let sides = [0, b.cols - 1].enumerated().map { side, col -> [[Double]] in
             // cut by make() since 2.12.2; older cuts only have the key above it, whose bottom is the closest picture
-            var im = Glass.load("\(dir)/touch\(side).png")
+            var im = Motion.shared.piece(w, "touch\(side)") ?? Glass.load("\(dir)/touch\(side).png")
             if im == nil, let k = Glass.load("\(dir)/c\(col)r\(b.rows - 1).png") { im = k.cropping(to: CGRect(x: 0, y: k.height * 3 / 4, width: k.width, height: k.height / 4)) }
             guard let im else { return [[Double]](repeating: [1, 1, 1], count: n) }
             // the light is about two thirds of the touch point's width, in its middle
@@ -139,7 +157,7 @@ enum Walls {
         // LEDs don't show dark colors: lift both sides together, so they keep their tones and stay in step with each other
         let top = sides.joined().map { $0.max()! }.max() ?? 1, lift = top > 0.01 ? min(3, max(1, 0.85 / top)) : 1
         let c = sides.map { $0.map { $0.map { min(1, $0 * lift) } } }
-        behinds[dir] = c
+        if !live { behinds[dir] = c }
         return c
     }
 
@@ -156,7 +174,7 @@ enum Walls {
 
     /// in file names: nothing for the first pair of rows, b1, b2 ... for the next ones
     private static func nth(_ n: Int) -> String { n == 0 ? "" : "b\(n)" }
-    private static func column(_ top: CGImage, _ gap: CGImage?, _ bottom: CGImage) -> CGImage {
+    static func column(_ top: CGImage, _ gap: CGImage?, _ bottom: CGImage) -> CGImage {
         let g = Glass.context(576, 1352)
         g.draw(top, in: CGRect(x: 0, y: 776, width: 576, height: 576)); g.draw(bottom, in: CGRect(x: 0, y: 0, width: 576, height: 576))
         if let gap { g.draw(gap, in: CGRect(x: 0, y: 576, width: 576, height: 200)) }
@@ -184,6 +202,21 @@ enum Walls {
     /// the whole deck in pixels: keys 288, gaps 100, and 250 for the Infobar
     /// models with a touch strip: everything 3 times its key units, the strip included
     static func size(_ b: Board) -> (Int, Int) { b.dials > 0 ? (Int(b.strip.width * 3), Int((b.strip.maxY - 9) * 3)) : (b.cols * 388 - 100, b.rows * 388 - 100 + (b.infobar ? 250 : 0)) }
+    /// where each piece of a wallpaper lies in the whole deck (pixels as in `size`, from the top left), scaled by k:
+    /// the keys, the gaps between pairs of rows, the Infobar or the touch strip, and what lies behind the touch lights
+    static func pieces(_ b: Board, _ k: Double = 1) -> [(String, CGRect)] {
+        let (W, H) = size(b), free = b.dials > 0, dy = free ? 378 : 388
+        var r: [(String, CGRect)] = []
+        for c in 0..<b.cols {
+            let x = free ? Int(b.place(c).minX * 3) : c * 388
+            for row in 0..<b.rows { r.append(("c\(c)r\(row)", CGRect(x: x, y: row * dy, width: 288, height: 288))) }
+            for p in 0..<b.rows / 2 { r.append(("c\(c)gap\(nth(p))", CGRect(x: x, y: p * 2 * dy + 288, width: 288, height: dy - 288))) }
+        }
+        if b.infobar { r.append(("infobar", CGRect(x: (W - 696) / 2, y: H - 150, width: 696, height: 150))) }       // 232 x 50 at 1.5 times the size of the keys' pixels
+        if free { let y = Int((b.strip.minY - 9) * 3); r.append(("strip", CGRect(x: 0, y: y, width: W, height: H - y))) }
+        if b.touch { for (i, c) in [0, b.cols - 1].enumerated() { r.append(("touch\(i)", CGRect(x: c * 388, y: H - 150, width: 288, height: 150))) } }   // beside the Infobar, behind the touch lights
+        return k == 1 ? r : r.map { ($0.0, CGRect(x: ($0.1.minX * k).rounded(), y: ($0.1.minY * k).rounded(), width: ($0.1.width * k).rounded(), height: ($0.1.height * k).rounded())) }
+    }
     /// cuts a picture into keys, filling the whole deck, and calculates their glass
     static func make(_ im: CGImage, _ dir: String, _ b: Board, glass calc: Bool = true) -> Bool {
         let (W, H) = size(b), s = max(Double(W) / Double(im.width), Double(H) / Double(im.height))
@@ -194,16 +227,8 @@ enum Walls {
         let light = (0..<256).reduce(0.0) { $0 + 0.2126 * Double(px[$1 * 4]) + 0.7152 * Double(px[$1 * 4 + 1]) + 0.0722 * Double(px[$1 * 4 + 2]) } / 256
         if light > 92 { g.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: min(0.6, 1 - 92 / light))); g.fill(CGRect(x: 0, y: 0, width: W, height: H)) }
         let deck = g.makeImage()!
-        func cut(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> CGImage { deck.cropping(to: CGRect(x: x, y: y, width: w, height: h))! }
-        let free = b.dials > 0, dy = free ? 378 : 388
-        DispatchQueue.concurrentPerform(iterations: b.cols) { c in autoreleasepool {
-            let x = free ? Int(b.place(c).minX * 3) : c * 388
-            for r in 0..<b.rows { Glass.save(cut(x, r * dy, 288, 288), "\(dir)/bg/c\(c)r\(r).png") }
-            for p in 0..<b.rows / 2 { Glass.save(cut(x, p * 2 * dy + 288, 288, dy - 288), "\(dir)/bg/c\(c)gap\(nth(p)).png") }
-        } }
-        if b.infobar { Glass.save(cut((W - 696) / 2, H - 150, 696, 150), "\(dir)/bg/infobar.png") }       // 232 x 50 at 1.5 times the size of the keys' pixels
-        if free { let y = Int((b.strip.minY - 9) * 3); Glass.save(cut(0, y, W, H - y), "\(dir)/bg/strip.png") }
-        if b.touch { for (i, c) in [0, b.cols - 1].enumerated() { Glass.save(cut(c * 388, H - 150, 288, 150), "\(dir)/bg/touch\(i).png") } }   // beside the Infobar, behind the touch lights
+        let all = pieces(b)
+        DispatchQueue.concurrentPerform(iterations: all.count) { n in autoreleasepool { Glass.save(deck.cropping(to: all[n].1)!, "\(dir)/bg/\(all[n].0).png") } }
         let ok = FileManager.default.createFile(atPath: dir + "/bg/done", contents: Data("ok".utf8))
         return calc ? glass(dir, dark: light < 40, b) : ok
     }

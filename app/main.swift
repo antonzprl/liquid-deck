@@ -84,7 +84,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         studio.choose = { [unowned self] b in choose(b) }
         studio.forget = { [unowned self] b in if b !== Board.now { studio.boards.removeAll { $0 === b }; saveBoards() } }
         studio.setBrightness = { [unowned self] v in if FAKE == nil { store.set(v, forKey: "brightness") }; painter.brightness(v); if deck.knobs.brightness != Double(v) { deck.knobs.brightness = Double(v); deck.knobs.refresh() } }
-        layout.onChange = { [unowned self] in deck.sync(); studio.pageMoved(); room?.refresh(); strip() }
+        layout.onChange = { [unowned self] in deck.sync(); studio.pageMoved(); follow(); room?.refresh(); strip() }
         if room != nil {
             deck.onMirror = { [unowned self] p, i, pay in face(p, i, pay) }
             deck.onAlive = { [unowned self] e, d in
@@ -92,7 +92,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                 moved()
             }
         }
-        deck.onPage = { [unowned self] in if FAKE == nil { store.set(deck.page, forKey: Board.now.pageKey) }; studio.pageMoved(); room?.refresh(); strip() }
+        deck.onPage = { [unowned self] in if FAKE == nil { store.set(deck.page, forKey: Board.now.pageKey) }; studio.pageMoved(); follow(); room?.refresh(); strip() }
+        Motion.shared.allowed = { [unowned self] in !sleeping && !quitting && !switching && room?.live == true && (link != nil || window?.isVisible == true) }
+        Motion.shared.onFrame.append { [unowned self] f in room?.refresh(); if f.n % 4 == 0, Board.now.touch { deck.lights() } }
+        follow()
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [unowned self] _ in deck.sync(); moved(); strip() }       // the sun
         makeMainMenu()
         painter.onWriteError = { [weak self] in DispatchQueue.main.async { self?.lost("write failed") } }
@@ -155,6 +158,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         deck.changed(page: FAKE != nil ? 0 : store.integer(forKey: b.pageKey))
         studio.boardChanged()                 // before the new room: it lets the window draw while it starts
         if live { room = makeRoom(); Walls.calculated = room == nil; if room == nil { log("live glass did not come back, quit and reopen Liquid Deck") } }
+        Motion.shared.reset(); follow()
         host.env["NEO_PX"] = String(b.px)
         if !studio.boards.contains(where: { $0 === b }) { studio.boards = Board.all.filter { x in x === b || studio.boards.contains { $0 === x } }; saveBoards() }
         if FAKE == nil { store.set(b.id, forKey: "board") }
@@ -189,6 +193,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if let g = pay["glass"] as? [String: Any] {
             let n = Pane(g), key = "\(p)-\(i)", was = faces.now[key]?.glass
             if n == was { return }
+            if n.lift > 0.02, (was?.lift ?? 0) <= 0.02, p == deck.now.id { Motion.shared.press(deck.now.top(i)) }
             if n.lift > 0.02, (was?.lift ?? 0) <= 0.02, alive.ripple(key) < 0 { alive.ripples[key] = Date(); if p == deck.now.id, i < Board.now.keys { alive.ripples["\(p)-\(deck.now.top(i))"] = Date() }; run() }
             faces.set(p, i) { $0.glass = n }; room?.refresh()
             if n.lift > 0.03, alive.owner != key, layout.layout.look(deck.now, i).merge { alive.owner = key; if window?.isVisible == true { studio.objectWillChange.send() } }
@@ -203,6 +208,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if let im = StripLayer.plain(s, GlassRoom.backdrop(Walls.slices(p.wall), b.bar), unit: 2) { painter.picture(page: p.id, slot: b.bar, image: im) }
     }
     private let inbox = DispatchQueue(label: "contents", qos: .userInteractive)
+    /// a wallpaper that moves runs only while its page is on the deck and the live glass works
+    func follow() {
+        let was = Motion.shared.wall
+        Motion.shared.follow(room == nil ? "" : deck.now.wall)
+        if Motion.shared.wall != was { studio?.objectWillChange.send() }
+    }
     func moved() { if window?.isVisible == true { faces.objectWillChange.send() }; room?.refresh() }
     /// keeps the window moving while a ripple runs; the room does that by itself
     private func run() { moved(); if alive.moving { DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { if self.window?.isVisible == true && self.alive.moving { self.run() } } } }
@@ -456,6 +467,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "opt": let i = Int(w[1])!; studio.editKey(i) { $0.opts = ($0.opts ?? [:]).merging([w[2]: w[3...].joined(separator: " ")]) { $1 } }
                     case "wall": studio.edit { $0.wall = w[1] }
                     case "ownsun": studio.ownSun()
+                    case "motion": let m = Motion.shared, t = m.times.sorted(); print("MOTION wall=\(m.wall ?? "none") frames=\(m.frames) held=\(m.held) draw median=\(t.isEmpty ? 0 : Int(t[t.count / 2])) max=\(Int(t.last ?? 0)) ms room median=\(room.map { r in let x = r.times.sorted(); return x.isEmpty ? 0 : Int(x[x.count / 2] * 1000) } ?? -1) ms")
+                    case "skies":          // the Living Sky through a day, and a ripple, in one picture
+                        let sky = LivingSky(), states: [(Double, Bool, Double)] = [(-14.0, true, 0.0), (-3, true, 0.02), (14, true, 0.2), (55, true, 0.5), (12, false, 0.82), (1, false, 0.97)]
+                        let fs = states.map { sky.frame(.neo, k: Motion.k, at: 30, LivingSky.State(height: $0.0, morning: $0.1, across: $0.2)) }
+                        let rip = Motion.shared.ripple(fs[3], [(CGPoint(x: 400, y: 280), 0.35)])
+                        let fw = fs[0].width, fh = fs[0].height, g = Glass.context(fw * 2, fh * 4)
+                        for (n, f) in (fs + [rip]).enumerated() { g.draw(f, in: CGRect(x: n % 2 * fw, y: (3 - n / 2) * fh, width: fw, height: fh)) }
+                        Glass.save(g.makeImage()!, w[1]); print("SKIES")
                     case "walls": print("WALLS \(Walls.builtIn.map(\.0) + studio.photos) folder=\(Walls.folder(studio.page.wall))")
                     case "sun": let f = ISO8601DateFormatter(); Walls.place = [Double(w[1])!, Double(w[2])!]; print("SUN", w[3], Walls.phase(f.date(from: w[3])!)); Walls.place = layout.layout.place
                     case "photo": studio.use(photo: URL(fileURLWithPath: w[1]))

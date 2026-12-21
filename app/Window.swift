@@ -363,7 +363,8 @@ struct Slice: View {
     let wall: String, i: Int
     var tall = false
     var body: some View {
-        if tall, let c = Walls.tall(wall, i) { Image(decorative: c, scale: 2).resizable().interpolation(.high) }
+        if Motion.shared.runs(wall) { MotionPiece(slot: i, tall: tall, backdrop: false) }
+        else if tall, let c = Walls.tall(wall, i) { Image(decorative: c, scale: 2).resizable().interpolation(.high) }
         else if let w = Walls.preview(wall) {
             let b = Board.now
             GeometryReader { g in
@@ -379,7 +380,11 @@ struct BarView: View {
     @State private var over = false
     var body: some View {
         ZStack {
-            if GlassLayer.works, let w = GlassRoom.backdrop(Walls.slices(s.page.wall), Board.now.bar) {
+            if GlassLayer.works, Motion.shared.runs(s.page.wall) {
+                MotionPiece(slot: Board.now.bar, tall: false, backdrop: true)
+                SceneView(input: s.store.layout.scene(s.page, Board.now.bar, faces, s.alive), unit: k)
+            }
+            else if GlassLayer.works, let w = GlassRoom.backdrop(Walls.slices(s.page.wall), Board.now.bar) {
                 Image(decorative: w, scale: 2).resizable().interpolation(.high)
                 SceneView(input: s.store.layout.scene(s.page, Board.now.bar, faces, s.alive), unit: k)
             }
@@ -401,7 +406,10 @@ struct StripView: View {
     var body: some View {
         let b = Board.now
         ZStack {
-            if GlassLayer.works, let w = GlassRoom.backdrop(Walls.slices(s.page.wall), b.bar) {
+            if GlassLayer.works, Motion.shared.runs(s.page.wall) {
+                MotionPiece(slot: b.bar, tall: false, backdrop: true)
+                SceneView(input: s.store.layout.scene(s.page, b.bar, faces, s.alive), unit: k)
+            } else if GlassLayer.works, let w = GlassRoom.backdrop(Walls.slices(s.page.wall), b.bar) {
                 Image(decorative: w, scale: 2).resizable().interpolation(.high)
                 SceneView(input: s.store.layout.scene(s.page, b.bar, faces, s.alive), unit: k)
             } else if let im = faces.now["\(s.page.id)-\(b.bar)"]?.image { Image(decorative: im, scale: 2).resizable().interpolation(.high) }
