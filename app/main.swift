@@ -446,6 +446,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "page": deck.go(to: Int(w[1])!)
                     case "pick": studio.pick = w[1] == "bar" ? .bar : w[1] == "touch" ? .touch : w[1] == "page" ? .page : w[1] == "dial" ? .dial(Int(w[2])!) : .key(Int(w[1])!); studio.tab = w.count > 2 ? Int(w[2])! : 0
                     case "key": let i = Int(w[1])!, d = Data(w[2...].joined(separator: " ").utf8); studio.edit { $0.slots[i] = try? JSONDecoder().decode(Key.self, from: d) }
+                    case "picture": let i = Int(w[1])!; if let p = Pictures.add(URL(fileURLWithPath: w[2])) { studio.editKey(i) { $0.icon = p; $0.original = w.count > 3 ? true : nil }; print("PICTURE \(i) glass=\(Pictures.glass(p) != nil)") } else { print("PICTURE \(i) unreadable") }
                     case "quit": NSApp.terminate(nil)
                     default: print("?", line)
                     }

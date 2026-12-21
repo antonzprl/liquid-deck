@@ -1,0 +1,25 @@
+wait 1
+key 1 {"kind": "blank", "label": "Star"}
+key 2 {"kind": "blank", "label": "Top", "labelAt": "top", "labelColor": "#ff9f0a"}
+key 3 {"kind": "blank", "label": "OBS", "labelAt": "middle", "labelSize": 30}
+picture 1 tests/pictures/star.svg
+picture 2 tests/pictures/star.svg
+picture 5 tests/pictures/star.svg full
+picture 6 tests/pictures/photo.svg
+wait 2
+snap look
+window
+pick 1
+wait 1.5
+shot inspector
+key 7 {"kind": "blank", "press": {"kind": "open", "value": "/System/Applications/Calculator.app", "name": "", "code": 0, "mods": 0}}
+key 1 {"kind": "blank", "icon": "globe", "press": {"kind": "request", "value": "https://example.com/hook", "name": "POST", "code": 0, "mods": 0, "body": "{\"on\": true}"}}
+key 3 {"kind": "blank", "label": "OBS", "labelAt": "middle", "labelSize": 30, "press": {"kind": "sound", "value": "/System/Library/Sounds/Glass.aiff", "name": "", "code": 0, "mods": 0}}
+wait 1
+down 7
+up 7
+down 1
+up 1
+down 3
+up 3
+wait 1

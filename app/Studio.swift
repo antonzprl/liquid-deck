@@ -283,6 +283,13 @@ final class Studio: ObservableObject {
         for b in Board.all { try? FileManager.default.trashItem(at: URL(fileURLWithPath: "\(BASE)/walls-\(b.id)/\(w)"), resultingItemURL: nil) }
         photos = Walls.myPhotos()
     }
+    static func choosePicture(_ done: @escaping (String) -> Void) {
+        let o = NSOpenPanel(); o.allowedContentTypes = [.image]; o.prompt = "Use Picture"
+        o.begin { r in
+            guard r == .OK, let u = o.url else { return }
+            DispatchQueue.global(qos: .userInitiated).async { let p = Pictures.add(u); DispatchQueue.main.async { if let p { done(p) } else { NSSound.beep() } } }
+        }
+    }
     static func chooseApp(_ done: @escaping (String, String) -> Void) {
         let o = NSOpenPanel(); o.allowedContentTypes = [.application]; o.directoryURL = URL(fileURLWithPath: "/Applications"); o.prompt = "Choose"
         o.begin { r in if r == .OK, let u = o.url { done(u.path, FileManager.default.displayName(atPath: u.path).replacingOccurrences(of: ".app", with: "")) } }

@@ -126,8 +126,11 @@ function wallTheme(dir) {
 const hotkeys = new Map();      // dictation keys: "key code,modifiers" of Claude's own voice hotkey
 const looks = new Map(), barOpt = new Map(), customCtx = new Map(), blankCtx = new Set();
 const IDLE_ICONS = new Set(["mic", "lightbulb", "lightbulb.fill", "timer", "square.and.pencil", "music.note"]);
-function iconLayer(icon, c) {
+function iconLayer(icon, c, k = {}) {
   if (icon === "claude") return { t: "claude", x: 72, y: 72, s: 88, c, bold: 0.5 };
+  if (icon.startsWith("/") && k.full) return { t: "img", p: icon, x: 0, y: 0, w: 144, h: 144, sd: false };          // your picture as it is
+  if (icon.startsWith("/") && k.glyph) return { t: "img", p: icon, x: 41, y: 41, w: 62, h: 62 };                   // its symbol on the glass, as big as an SF Symbol
+  if (icon.startsWith("/") && /\/images\/[^/]+$/.test(icon)) return { t: "img", p: icon, x: 30, y: 30, w: 84, h: 84, r: 18, hl: true };   // a photo
   if (icon.startsWith("/")) return { t: "img", p: icon, x: 25, y: 25, w: 94, h: 94 };
   if (icon.startsWith("text:")) { const s = icon.slice(5); return { t: "text", s, z: [...s].length > 2 ? 34 : 50, w: "semibold", c, x: 72, y: 72, mw: 112 }; }
   return { t: "sym", n: icon, s: 48, w: "semibold", c, x: 72, y: 72 };
@@ -143,16 +146,20 @@ function dress(ctx, layers) {
   if (i >= 0 && (k.icon || k.color)) {
     const l = layers[i], white = /^#ffffff/i.test(l.c || ""), c = k.color && white ? k.color + (l.c || "").slice(7) : l.c;
     layers = layers.slice();
-    layers[i] = k.icon ? { ...iconLayer(k.icon, c), ...(l.sd === undefined ? {} : { sd: l.sd }) } : { ...l, c };
+    layers[i] = k.icon ? { ...iconLayer(k.icon, c, k), ...(l.sd === undefined ? {} : { sd: l.sd }) } : { ...l, c };
   }
   if (k.label && !layers.some((l) => l.t === "artglow")) {
     const lit = layers.filter((l) => l.t === "tilelit"), rest = layers.filter((l) => l.t !== "tilelit");
-    layers = [...lit, { t: "push", cx: 72, cy: 72, dx: 0, dy: -13, sx: 0.8, sy: 0.8 }, ...rest, { t: "pop" },
-      { t: "text", s: k.label, z: 17, w: "semibold", c: "#ffffff", x: 72, y: 108, mw: 108 }];
+    const col = /^#[0-9a-f]{6}$/i.test(k.labelColor || "") ? k.labelColor : "#ffffff", z = Math.max(9, Math.min(40, Number(k.labelSize) || 0));
+    if (k.labelAt === "middle") layers = [...lit, ...(k.full ? rest : []), { t: "text", s: k.label, z: z || 24, w: "semibold", c: col, x: 72, y: 72, mw: 124 }];
+    else if (k.full) layers = [...layers, { t: "text", s: k.label, z: z || 17, w: "semibold", c: col, x: 72, y: k.labelAt === "top" ? 22 : 122, mw: 124 }];      // like Elgato: on the picture
+    else { const top = k.labelAt === "top";
+      layers = [...lit, { t: "push", cx: 72, cy: 72, dx: 0, dy: top ? 13 : -13, sx: 0.8, sy: 0.8 }, ...rest, { t: "pop" },
+        { t: "text", s: k.label, z: z || 17, w: "semibold", c: col, x: 72, y: top ? 36 : 108, mw: 108 }]; }
   }
   return layers;
 }
-const customFace = (ctx) => [iconLayer((looks.get(ctx) || {}).icon || customCtx.get(ctx) || "sparkles", (looks.get(ctx) || {}).color || "#ffffff")];
+const customFace = (ctx) => { const k = looks.get(ctx) || {}; return [iconLayer(k.icon || customCtx.get(ctx) || "sparkles", k.color || "#ffffff", k)]; };
 // an empty slot: just the wallpaper
 function blankFace(ctx) {
   if (GLASS) return;

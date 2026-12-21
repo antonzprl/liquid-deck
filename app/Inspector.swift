@@ -108,23 +108,35 @@ struct KeyPanel: View {
         if !kind.tall {
             if kind.engine.hasPrefix("usage") == false {
                 VStack(spacing: 9) {
-                    HStack { Text("Icon").title(); Button("All Icons…") { more = true }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).popover(isPresented: $more, arrowEdge: .leading) { IconPicker(key: key) { v in s.editKey(i) { $0.icon = v } } } }
+                    HStack { Text("Icon").title()
+                        Button("Picture…") { Studio.choosePicture { p in s.editKey(i) { $0.icon = p; $0.original = nil } } }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).padding(.trailing, 8).help("Your own picture, PNG, SVG, GIF or JPEG")
+                        Button("All Icons…") { more = true }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).popover(isPresented: $more, arrowEdge: .leading) { IconPicker(key: key) { v in s.editKey(i) { $0.icon = v } } } }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 5) {
                         ForEach(icons(kind), id: \.self) { n in IconCell(name: n, on: (key.icon ?? kind.icon) == n, size: 37) { s.editKey(i) { $0.icon = n == kind.icon ? nil : n } } }
                     }
                 }
-                VStack(spacing: 9) { Text("Icon Color").title(); Swatches(first: "White", clear: false, value: key.color) { c in s.editKey(i, "color") { $0.color = c } } }
+                if let p = key.icon, Pictures.isOwn(p) {
+                    Row(name: "Picture") { Menu1(options: [(false, Pictures.glass(p) == nil ? "Small, on Glass" : "Symbol on Glass"), (true, "Fill the Key")], value: Binding(get: { key.original == true }, set: { v in s.editKey(i) { $0.original = v ? true : nil } })) }
+                }
+                if !(key.icon?.hasPrefix("/") ?? false) { VStack(spacing: 9) { Text("Icon Color").title(); Swatches(first: "White", clear: false, value: key.color) { c in s.editKey(i, "color") { $0.color = c } } } }
             }
             VStack(spacing: 9) { Text("Glass Tint").title(); Swatches(first: "Clear", clear: true, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } }
             if kind.engine.hasPrefix("usage") == false {
-                VStack(spacing: 9) { Text("Name on the Key").title(); Field(hint: "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(14)) } })) }
+                VStack(spacing: 9) { Text("Name on the Key").title(); Field(hint: "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(24)) } })) }
+                if key.label?.isEmpty == false {
+                    VStack(spacing: 0) {
+                        Row(name: "Place") { Menu1(options: [("", "Below the Icon"), ("top", "Above the Icon"), ("middle", "Only the Name")], value: Binding(get: { key.labelAt ?? "" }, set: { v in s.editKey(i) { $0.labelAt = v.isEmpty ? nil : v } })) }
+                        Row(name: "Size") { Menu1(options: [(0.0, "Standard"), (13, "Small"), (22, "Large"), (30, "Very Large")], value: Binding(get: { key.labelSize ?? 0 }, set: { v in s.editKey(i) { $0.labelSize = v == 0 ? nil : v } })) }
+                    }
+                    VStack(spacing: 9) { Text("Name Color").title(); Swatches(first: "White", clear: false, value: key.labelColor) { c in s.editKey(i, "labelColor") { $0.labelColor = c } } }
+                }
             }
             if kind.id == "spotify" { Text("While music plays, the album cover takes the place of icon and name.").foregroundStyle(.white.opacity(0.6)) }
         } else {
             VStack(spacing: 9) { Text("Level Color").title(); Swatches(first: "White", clear: false, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } }
         }
         if key.icon != nil || key.color != nil || key.tint != nil || key.label != nil {
-            Button("Reset Look") { s.editKey(i) { $0.icon = nil; $0.color = nil; $0.tint = nil; $0.label = nil } }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff"))
+            Button("Reset Look") { s.editKey(i) { $0.icon = nil; $0.color = nil; $0.tint = nil; $0.label = nil; $0.labelAt = nil; $0.labelSize = nil; $0.labelColor = nil; $0.original = nil } }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff"))
         }
     }
     func icons(_ kind: Kind) -> [String] {
@@ -267,7 +279,27 @@ struct ActDetail: View {
                 Button(act.value.isEmpty ? "Choose App…" : "Change…") { Studio.chooseApp { p, n in with { $0.value = p; $0.name = n }; icon(p) } }
             case "shortcut": Spacer(minLength: 0); ShortcutMenu(s: s, value: text)
             case "web": Field(hint: "example.com", text: text)
-            case "text": Field(hint: "Text to type", text: text)
+            case "text":
+                VStack(alignment: .trailing, spacing: 6) {
+                    Field(hint: "Text to type", text: text)
+                    Toggle("Press Return Afterwards", isOn: Binding(get: { act.code == 36 }, set: { v in with { $0.code = v ? 36 : 0 } })).toggleStyle(.switch).controlSize(.small)
+                }
+            case "open", "sound":
+                if !act.value.isEmpty { Image(nsImage: NSWorkspace.shared.icon(forFile: act.value)).resizable().frame(width: 24, height: 24); Text((act.value as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle) }
+                Spacer(minLength: 0)
+                Button(act.value.isEmpty ? (act.kind == "open" ? "Choose…" : "Choose Sound…") : "Change…") {
+                    let o = NSOpenPanel(); o.prompt = "Choose"
+                    if act.kind == "open" { o.canChooseDirectories = true } else { o.allowedContentTypes = [.audio] }
+                    o.begin { r in if r == .OK, let u = o.url { with { $0.value = u.path; $0.name = FileManager.default.displayName(atPath: u.path) } } }
+                }
+            case "request":
+                VStack(alignment: .trailing, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Menu1(options: [("GET", "GET"), ("POST", "POST"), ("PUT", "PUT"), ("DELETE", "DELETE")], value: Binding(get: { act.name.isEmpty ? "GET" : act.name }, set: { v in with { $0.name = v } }))
+                        Field(hint: "https://example.com/hook", text: text)
+                    }
+                    if !["", "GET"].contains(act.name) { Field(hint: "What to send, for example {\"on\": true}", text: Binding(get: { act.body ?? "" }, set: { v in with { $0.body = v.isEmpty ? nil : v } })) }
+                }
             case "wait": Text("Wait"); Field(hint: "1", text: text).frame(width: 52); Text("seconds"); Spacer(minLength: 0)
             case "hotkey": Spacer(minLength: 0); Recorder(name: act.name) { e in with { $0.name = Actions.hotkeyName(e); $0.code = Int(e.keyCode); $0.mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue } }
             case "page": Spacer(minLength: 0); Menu1(options: [("next", "Next Page"), ("prev", "Previous Page")] + s.store.layout.pages.map { (String($0.id), $0.name) } + (["next", "prev"].contains(act.value) || s.store.layout.pages.contains { String($0.id) == act.value } ? [] : [(act.value, "Deleted Page")]), value: text)

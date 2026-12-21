@@ -56,7 +56,10 @@ final class Deck {
         let kind = Kind.of(k)
         var look: [String: String] = [:]
         look["icon"] = k.icon; look["color"] = k.color; look["tint"] = k.tint
-        if let l = k.label, !l.isEmpty { look["label"] = l }
+        if let i = k.icon, Pictures.isOwn(i) {          // glass version unless you want it as it is
+            if k.original == true { look["full"] = "1" } else if let g = Pictures.glass(i) { look["icon"] = g; look["glyph"] = "1" }
+        }
+        if let l = k.label, !l.isEmpty { look["label"] = l; look["labelAt"] = k.labelAt; look["labelColor"] = k.labelColor; look["labelSize"] = k.labelSize.map { String($0) } }
         if !look.isEmpty { s["look"] = look }
         if kind.engine == "custom" { s["icon"] = kind.icon }
         if needsSetup(k) {        // a plain key that says so; a press opens the window there

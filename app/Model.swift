@@ -5,6 +5,7 @@ import AppKit
 struct Act: Codable, Equatable {
     var kind = "none", value = "", name = "", code = 0, mods: UInt = 0
     var steps: [Act]?
+    var body: String?                                         // web request: what is sent with POST and PUT
 }
 struct Key: Codable, Equatable {
     var kind: String
@@ -12,6 +13,9 @@ struct Key: Codable, Equatable {
     var press, hold, double: Act?
     var opts: [String: String]?
     var glass: GlassLook?                                     // own glass; nil = like the page
+    var labelAt, labelColor: String?                          // name: "top", "middle" (only the name) or nil = bottom; its colour
+    var labelSize: Double?                                    // points on a 144 px key; nil = 17
+    var original: Bool?                                       // your own picture as it is, filling the key; nil = on glass
 }
 struct Bar: Codable, Equatable { var show = "auto", dictation = true, volume = true, text: String? }
 struct Touch: Codable, Equatable { var left: Act?, right: Act?, color = "red", rec = true
