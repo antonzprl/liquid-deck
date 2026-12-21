@@ -53,11 +53,12 @@ fragment float4 shellF(V in [[stage_in]], constant U& u [[buffer(1)]], constant 
     float3 paint = u.shell.rgb, add = 0; float rough = u.shell.w, shadow = 1, open = 0, hole = 0, dark = 1; float3 through = 0;
     bool front = n.z > 0.4 && in.p.z > -2.6;
     if (front) {
+        n = normalize(float3(n.xy * mix(u.shell.r > 0.2 ? 1.5 : 2.6, 1.0, smoothstep(0.0, 0.8, u.eye.z)), n.z));          // the hollow is so shallow that straight from the front nothing would show it
         float3 L = light(0).to * R;                                // where the main light is, seen from the deck
         float2 drift = L.xy / max(0.35, L.z);
         for (int i = 0; i < int(u.count.x); i++) {
             float2 q = p - keys[i].xy; if (max(abs(q.x), abs(q.y)) > 16) continue;
-            float d = box(q, 8.9, 4.9), high = 1.9 + keys[i].z;
+            float d = box(q, mix(9.12, 8.9, smoothstep(0.0, 0.8, u.eye.z)), 4.9), high = 1.9 + keys[i].z;
             shadow *= mix(1.0, 0.30, 1 - smoothstep(-0.6, 0.5 + high * 0.75, box(q + drift * high * 0.75, 8.6, 4.8)));
             dark *= 1 - 0.42 * exp(-max(d, 0.0) / 0.9);
             hole = max(hole, 1 - smoothstep(-px, px, d)); if (u.eye.y > 0.5) open = max(open, 1 - smoothstep(-px, px, d + 0.45));
@@ -68,7 +69,7 @@ fragment float4 shellF(V in [[stage_in]], constant U& u [[buffer(1)]], constant 
             float rim = 1 - smoothstep(0.0, 0.35, d); if (d > -0.1 && rim > 0) n = normalize(n - float3(away(q, h, 1.7), 0) * rim * 0.75);
             if (in_ > 0) {
                 float3 v = -(e * R), r = refract(v, float3(0, 0, 1), 1 / IOR); float2 s = q + v.xy / max(0.2, -v.z) * 0.35 + r.xy / max(0.2, -r.z) * 0.75;
-                float w = box(s, h, 1.6), see = 1 - smoothstep(-px, px, w);
+                float w = box(s, h - 0.28 * (1 - smoothstep(0.0, 0.8, u.eye.z)), 1.6), see = 1 - smoothstep(-px, px, w);
                 if (u.eye.y > 0.5) open = in_ * see; else through = bar.sample(smooth, float2(0.5 + s.x / (248 / 6.3), 0.5 - s.y / (58 / 6.3))).rgb * see * in_;
                 // the wall of the opening mirrors the picture a little
                 if (u.eye.y < 0.5 && see < 1) { float2 m = s - 2 * w * away(s, h, 1.6); through += (1 - see) * in_ * 0.10 * bar.sample(smooth, float2(0.5 + m.x / (248 / 6.3), 0.5 - m.y / (58 / 6.3)), level(2)).rgb; }
@@ -91,7 +92,7 @@ fragment float4 shellF(V in [[stage_in]], constant U& u [[buffer(1)]], constant 
         dark *= mix(1.0, 0.55, smoothstep(-6.0, -22.0, z));
     }
     float3 N = normalize(R * n), r = reflect(-e, N); float f = fresnel(dot(N, e), 0.04);
-    float3 c = (paint * lit(N, shadow) + mirror(r, rough) * mix(f, 0.0105, rough) * mix(0.45, 1.0, shadow)) * dark;
+    float3 c = (paint * lit(N, shadow) + mirror(r, rough) * mix(f, mix(0.022, 0.0105, smoothstep(0.0, 0.8, u.eye.z)), rough) * mix(0.45, 1.0, shadow)) * dark;
     float grain = fract(sin(dot(floor(p * 9), float2(12.9898, 78.233))) * 43758.5453); c *= 1 + (grain - 0.5) * 0.035;
     c = mix(c, float3(0.0018), hole) + through + add;
     if (u.eye.y > 0.5) c = mix(c, add, open);
@@ -108,7 +109,7 @@ static float wall(float2 p, float2 d, float h, float r) {
     for (int i = 0; i < 12; i++) { float s = -box(p + d * t, h, r); if (s < 0.004) break; t += s; } return t;
 }
 /// what a ray inside the clear block gets to see: rgb of the display, a = how much of it came straight through
-static float4 inside(float3 p, float3 d, float down, texture2d<float> show, float blur) {
+static float4 inside(float3 p, float3 d, float down, float half_, float round_, texture2d<float> show, float blur) {
     float floor_ = FACE - 0.8, much = 1; float straight = 1;
     for (int k = 0; k < 4; k++) {                                   // the sides mirror
         if (d.z > -0.02) return 0;
@@ -120,10 +121,10 @@ static float4 inside(float3 p, float3 d, float down, texture2d<float> show, floa
     }
     float3 o = refract(d, float3(0, 0, 1), IOR); if (o.z > -0.02) return 0;
     // the glossy black shaft below, with the display at its end
-    float rim = box(p.xy, 7.12, 2.0); if (rim > 0) { much *= max(0.0, 1 - rim * 9); if (much <= 0) return 0; }
-    float deep = 1.8 + down; float2 s = p.xy + o.xy / -o.z * deep; float w = box(s, 7.0, 1.9);
+    float rim = box(p.xy, half_ + 0.1, round_ + 0.1); if (rim > 0) { much *= max(0.0, 1 - rim * 9); if (much <= 0) return 0; }
+    float deep = 1.8 + down; float2 s = p.xy + o.xy / -o.z * deep; float w = box(s, half_, round_);
     float2 at = s; float mirrored = 0;
-    if (w > 0) { at = s - 2 * w * away(s, 7.0, 1.9); mirrored = smoothstep(0.0, 0.06, w); }
+    if (w > 0) { at = s - 2 * w * away(s, half_, round_); mirrored = smoothstep(0.0, 0.06, w); }
     float wet = mix(1.0, fresnel(abs(length(o.xy)) , 0.05) * 0.9 + 0.05, mirrored);
     float3 c = show.sample(smooth, float2(0.5 + at.x / (96 / 6.3), 0.5 - at.y / (96 / 6.3)), bias(blur + mirrored)).rgb;
     return float4(c * much * wet, much * (1 - mirrored) * straight);
@@ -133,7 +134,8 @@ fragment float4 blockF(K in [[stage_in]], constant U& u [[buffer(1)]], constant 
     float3 n = normalize(in.n), e = eye(in.view, u), v = -(e * R), N = normalize(R * n); float down = keys[in.i].z;
     float f = fresnel(dot(N, e), 0.04);
     float3 shine = mirror(reflect(-e, N), 0.02) * f;
-    float4 got = inside(in.p, refract(v, n, 1 / IOR), down, show, 0);
+    float flat_ = 1 - smoothstep(0.0, 0.8, u.eye.z); float4 got = inside(in.p, refract(v, n, 1 / IOR), down, mix(7.0, 7.47, flat_), mix(1.9, 2.75, flat_), show, 0);
+    float edge = box(in.p.xy, CAP, 4.6), keep = mix(1.0, smoothstep(-0.16, -0.62, edge), flat_); got *= keep;            // black where the block goes down into the case
     // light that enters at the rim and leaves again: the bright line around every key
     float rim = smoothstep(7.2, 8.5, -box(in.p.xy, CAP, 4.6) * -1 + 8.6);
     float3 back = mirror(normalize(N * float3(-1, -1, 1)), 0.25) * 0.05 * rim;

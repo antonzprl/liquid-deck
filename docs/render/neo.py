@@ -173,7 +173,8 @@ def build(screen_light, lights):
     st.matrix_world = Matrix.Translation((0, (fy + 39) * S, 2.3)) @ Matrix.Rotation(math.radians(86), 4, "X")
     cu = bpy.data.curves.new("cable", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = 0.21; cu.bevel_resolution = 10; cu.resolution_u = 60
     sp = cu.splines.new("BEZIER"); y0 = fy * S
-    pts = [M @ Vector((0, 10 * S, -20 * S)), Vector((0, y0 + 6.6, 3.9)), Vector((-0.1, y0 + 7.7, 2.2)), Vector((0.1, y0 + 5.6, 0.78)), Vector((0.2, y0 + 2.8, 0.8))] if CABLE == "loop" else \
+    pts = [M @ Vector((0, 10 * S, -20 * S)), Vector((0.9, y0 + 7.0, 3.3)), Vector((4.0, y0 + 10.2, 0.75)), Vector((9.6, y0 + 12.4, 0.21)), Vector((13.6, y0 + 18.5, 0.21)), Vector((13.4, y0 + 29, 0.21)), Vector((9.2, 43, 0.21)), Vector((8.0, 53.2, 0.21)), Vector((8.1, 55.15, -0.35)), Vector((8.2, 55.4, -4)), Vector((8.4, 55.6, -40))] if CABLE == "desk" else \
+          [M @ Vector((0, 10 * S, -20 * S)), Vector((0, y0 + 6.6, 3.9)), Vector((-0.1, y0 + 7.7, 2.2)), Vector((0.1, y0 + 5.6, 0.78)), Vector((0.2, y0 + 2.8, 0.8))] if CABLE == "loop" else \
           [M @ Vector((0, 10 * S, -20 * S)), Vector((0.6, y0 + 6.8, 3.4)), Vector((2.6, y0 + 9.0, 0.9)), Vector((9, y0 + 11.5, 0.21)), Vector((22, y0 + 17, 0.21)), Vector((40, y0 + 34, 0.21))]
     sp.bezier_points.add(len(pts) - 1)
     for b, p in zip(sp.bezier_points, pts): b.co = p; b.handle_left_type = b.handle_right_type = "AUTO"
@@ -235,6 +236,23 @@ def back():
 # ---------- a desk ----------
 def nodes(m): t = m.node_tree; return t, t.nodes.new, t.links.new
 
+def worn(m, scale=0.5, much=0.12, dust=0.0, grey=0.30):
+    """nothing real is equally shiny everywhere: smudges in the roughness, and specks of dust"""
+    t, n, k = nodes(m); b = t.nodes["Principled BSDF"]; at = n("ShaderNodeTexCoord").outputs["Object"]; ro, base = b.inputs["Roughness"], b.inputs["Base Color"]
+    q = n("ShaderNodeTexNoise"); q.inputs["Scale"].default_value = scale; q.inputs["Detail"].default_value = 7; q.inputs["Roughness"].default_value = 0.62; q.inputs["Distortion"].default_value = 0.8; k(at, q.inputs["Vector"])
+    a = n("ShaderNodeMath"); a.operation = "MULTIPLY_ADD"; a.use_clamp = True; k(q.outputs["Fac"], a.inputs[0]); a.inputs[1].default_value = much * 2.4; a.inputs[2].default_value = ro.default_value - much * 1.2
+    if ro.is_linked: k(ro.links[0].from_socket, a.inputs[2])
+    k(a.outputs[0], ro)
+    if dust:
+        v = n("ShaderNodeTexVoronoi"); v.inputs["Scale"].default_value = 4.5; k(at, v.inputs["Vector"]); c = n("ShaderNodeSeparateColor"); k(v.outputs["Color"], c.inputs[0])
+        z = n("ShaderNodeMath"); z.operation = "MULTIPLY"; k(c.outputs[0], z.inputs[0]); z.inputs[1].default_value = 0.055 * dust            # every speck has its own size, most have none
+        y = n("ShaderNodeMath"); y.operation = "SUBTRACT"; k(z.outputs[0], y.inputs[0]); y.inputs[1].default_value = 0.030 * dust
+        w = n("ShaderNodeMath"); w.operation = "LESS_THAN"; k(v.outputs["Distance"], w.inputs[0]); k(y.outputs[0], w.inputs[1])
+        x = n("ShaderNodeMix"); x.data_type = "RGBA"; x.inputs["B"].default_value = (grey, grey, grey * 0.95, 1); x.inputs["A"].default_value = base.default_value; k(w.outputs[0], x.inputs["Factor"])
+        if base.is_linked: k(base.links[0].from_socket, x.inputs["A"])
+        k(x.outputs["Result"], base)
+    return m
+
 def wood():
     """oak boards along x: every board has its own piece of grain and its own tone"""
     m = principled("oak", (0.5, 0.3, 0.15), 0.42); t, n, k = nodes(m); b = t.nodes["Principled BSDF"]
@@ -254,10 +272,10 @@ def wood():
     tone = math_("ADD", math_("MULTIPLY", stripes, 0.75), math_("MULTIPLY_ADD", fibre, 0.55, math_("MULTIPLY", own, 0.22)))
     r = n("ShaderNodeValToRGB"); k(tone, r.inputs[0]); e = r.color_ramp.elements
     e[0].position, e[0].color = 0.25, (0.235, 0.115, 0.047, 1); e[1].position, e[1].color = 0.95, (0.50, 0.305, 0.155, 1)
-    pore = math_("SMOOTH_MIN", math_("MULTIPLY", math_("SUBTRACT", pores, 0.30), 9), 1, 0.2)
-    mx = n("ShaderNodeMix"); mx.data_type = "RGBA"; k(math_("MAXIMUM", pore, 0), mx.inputs["Factor"]); mx.inputs["A"].default_value = (0.13, 0.062, 0.027, 1); k(r.outputs[0], mx.inputs["B"]); k(mx.outputs["Result"], b.inputs["Base Color"])
+    pore = math_("SMOOTH_MIN", math_("MULTIPLY", math_("SUBTRACT", pores, 0.335), 11), 1, 0.2)
+    mx = n("ShaderNodeMix"); mx.data_type = "RGBA"; k(math_("MAXIMUM", pore, 0), mx.inputs["Factor"]); mx.inputs["A"].default_value = (0.085, 0.038, 0.016, 1); k(r.outputs[0], mx.inputs["B"]); k(mx.outputs["Result"], b.inputs["Base Color"])
     k(math_("MULTIPLY_ADD", fibre, 0.22, 0.30), b.inputs["Roughness"])
-    bu = n("ShaderNodeBump"); bu.inputs["Strength"].default_value = 0.25; bu.inputs["Distance"].default_value = 0.012; k(math_("ADD", fibre, pore), bu.inputs["Height"]); k(bu.outputs[0], b.inputs["Normal"])
+    bu = n("ShaderNodeBump"); bu.inputs["Strength"].default_value = 0.5; bu.inputs["Distance"].default_value = 0.016; k(math_("ADD", fibre, pore), bu.inputs["Height"]); k(bu.outputs[0], b.inputs["Normal"])
     return m
 
 def lathe(name, prof, mat, n=96, smooth=40):
@@ -270,7 +288,7 @@ def place(objects, M):
 
 def keyboard(loc, turn):
     """a flat one with white keys, of no brand"""
-    alu = grain(principled("aluminium", (0.62, 0.62, 0.64), 0.34, Metallic=1.0), 300, 0.06); cap = grain(principled("keycap", (0.74, 0.74, 0.735), 0.5), 260, 0.04); ink = principled("ink", (0.03, 0.03, 0.035), 0.6)
+    alu = worn(grain(principled("aluminium", (0.40, 0.40, 0.41), 0.50, Metallic=1.0), 160, 0.16), 0.4, 0.06); cap = worn(grain(principled("keycap", (0.66, 0.655, 0.635), 0.48, Subsurface_Weight=0.08, Subsurface_Scale=0.06), 130, 0.10), 0.9, 0.10, 0.8, 0.22); ink = principled("ink", (0.03, 0.03, 0.035), 0.6)
     try: font = bpy.data.fonts.load("/System/Library/Fonts/Helvetica.ttc")
     except Exception: font = None
     P = 19.0; parts = [slab("keyboard", 0, 0, 15 * P + 9, 6 * P + 9, 9, [(0.9, 6.0), (0.35, 5.85), (0.08, 5.5), (0, 5.0), (0, 1.0), (0.6, 0.4)], alu)]
@@ -299,8 +317,16 @@ def monitor(loc, turn, picture, light):
     parts += [slab("foot", 0, 55, 190, 170, 8, [(0.8, 5.5), (0.2, 5.3), (0, 4.6), (0, 0.4)], alu), slab("neck", 0, 62, 76, 11, 3, [(0, 300), (0, 5)], alu)]
     bpy.context.view_layer.update(); place(parts, Matrix.Translation(loc) @ Matrix.Rotation(math.radians(turn), 4, "Z"))
 
+def speckled(m):
+    """stoneware: brown iron spots under the glaze, and a surface that was turned by hand"""
+    t, n, k = nodes(m); b = t.nodes["Principled BSDF"]; at = n("ShaderNodeTexCoord").outputs["Object"]
+    q = n("ShaderNodeTexNoise"); q.inputs["Scale"].default_value = 11; q.inputs["Detail"].default_value = 3; k(at, q.inputs["Vector"])
+    c = n("ShaderNodeValToRGB"); k(q.outputs["Fac"], c.inputs[0]); e = c.color_ramp.elements; e[0].position, e[0].color = 0.29, (0.10, 0.055, 0.03, 1); e[1].position, e[1].color = 0.345, tuple(b.inputs["Base Color"].default_value); k(c.outputs[0], b.inputs["Base Color"])
+    w = n("ShaderNodeTexNoise"); w.inputs["Scale"].default_value = 0.55; w.inputs["Detail"].default_value = 2; mp = n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.5, 0.5, 2.6); k(at, mp.inputs[0]); k(mp.outputs[0], w.inputs["Vector"])
+    bu = n("ShaderNodeBump"); bu.inputs["Strength"].default_value = 0.35; bu.inputs["Distance"].default_value = 0.10; k(w.outputs["Fac"], bu.inputs["Height"]); k(bu.outputs[0], b.inputs["Normal"]); return m
+
 def mug(loc, turn):
-    glaze = principled("glaze", (0.60, 0.585, 0.55), 0.24, Coat_Weight=0.4, Coat_Roughness=0.08); r = 41
+    glaze = worn(speckled(principled("glaze", (0.58, 0.555, 0.505), 0.34, Coat_Weight=0.5, Coat_Roughness=0.12)), 0.35, 0.10); r = 41
     o = [lathe("mug", [(0.1, 7), (r - 11, 7), (r - 5, 11), (r - 3.6, 18), (r - 3.6, 86)] + [(r - 1.8 - 1.8 * math.cos(t * math.pi / 8), 86 + 1.8 * math.sin(t * math.pi / 8)) for t in range(1, 8)] + [(r, 86), (r, 14), (r - 1.5, 6), (r - 6, 1.6), (r - 9, 0), (0.1, 0.6)], glaze),
          lathe("coffee", [(0.1, 74), (r - 5, 74), (r - 3.7, 74.7)], principled("coffee", (0.020, 0.008, 0.003), 0.05))]
     c = bpy.data.curves.new("handle", "CURVE"); c.dimensions = "3D"; c.bevel_depth = 0.46; c.bevel_resolution = 8; c.resolution_u = 24; sp = c.splines.new("BEZIER"); pts = [(3.8, 0, 7.2), (6.3, 0, 7.0), (6.9, 0, 4.6), (5.6, 0, 2.6), (3.8, 0, 2.1)]; sp.bezier_points.add(4)
@@ -309,21 +335,39 @@ def mug(loc, turn):
     bpy.context.view_layer.update(); place(o, Matrix.Translation(loc) @ Matrix.Rotation(math.radians(turn), 4, "Z"))
 
 def plant(loc):
-    """a snake plant: stiff leaves, each a little twisted"""
-    import random; R = random.Random(4); leaf = principled("leaf", (0.05, 0.13, 0.045), 0.38); t, n, k = nodes(leaf)
-    w = n("ShaderNodeTexWave"); w.bands_direction = "Z"; w.inputs["Scale"].default_value = 0.42; w.inputs["Distortion"].default_value = 9; w.inputs["Detail"].default_value = 3; w.inputs["Detail Scale"].default_value = 1.6
-    c = n("ShaderNodeValToRGB"); k(n("ShaderNodeTexCoord").outputs["Object"], w.inputs[0]); k(w.outputs["Fac"], c.inputs[0]); c.color_ramp.elements[0].color = (0.022, 0.070, 0.028, 1); c.color_ramp.elements[1].color = (0.13, 0.24, 0.095, 1); k(c.outputs[0], t.nodes["Principled BSDF"].inputs["Base Color"])
-    o = [lathe("pot", [(0.1, 78), (47, 78), (49, 92), (52, 92), (52.6, 91), (52, 80), (44, 8), (42, 2), (39, 0), (0.1, 0)], grain(principled("clay", (0.42, 0.40, 0.375), 0.75), 90, 0.25, 0.01)), lathe("soil", [(0.1, 82), (49, 80)], grain(principled("soil", (0.022, 0.014, 0.009), 0.95), 30, 1, 0.1))]
-    for i in range(17):
-        a = i * 2.4; far = 6 + 27 * math.sqrt(i / 17); tall = R.uniform(170, 300) * (1.1 - far / 90); lean = far / 33 * R.uniform(0.10, 0.24); wide = R.uniform(15, 21); spin = R.uniform(0, 6.3); v = []; N = 28
-        for q in range(N + 1):
-            u = q / N; ww = wide * (0.62 + 0.9 * u - 0.55 * u * u) * (1 - u ** 7) ** 0.8; tw = spin + u * R.choice([0.7]) ; out = far + tall * lean * u * (0.6 + 0.7 * u)
-            for side_ in range(-3, 4): e = side_ / 3; dx, dz = ww * e, 5 * e * e; v.append((out * math.cos(a) + dx * math.cos(tw) - dz * math.sin(tw), out * math.sin(a) + dx * math.sin(tw) + dz * math.cos(tw), 74 + tall * u))
-        l = mesh("leaf", v, [(q * 7 + j, q * 7 + j + 1, q * 7 + j + 8, q * 7 + j + 7) for q in range(N) for j in range(6)], leaf, 60); m = l.modifiers.new("thick", "SOLIDIFY"); m.thickness = 0.14; o.append(l)
+    """a pilea: round leaves on thin stems that hang over the pot"""
+    import random; R = random.Random(11); leaf = worn(principled("leaf", (0.045, 0.125, 0.030), 0.36, Subsurface_Weight=0.15, Subsurface_Scale=0.1, Transmission_Weight=0.0), 0.8, 0.10); t, n, k = nodes(leaf)
+    c = n("ShaderNodeValToRGB"); e = c.color_ramp.elements; e[0].color = (0.026, 0.085, 0.022, 1); e[1].color = (0.115, 0.235, 0.050, 1); k(n("ShaderNodeObjectInfo").outputs["Random"], c.inputs[0]); k(c.outputs[0], t.nodes["Principled BSDF"].inputs["Base Color"])
+    stem = principled("stem", (0.12, 0.13, 0.05), 0.5); o = [lathe("pot", [(0.1, 58), (40, 58), (42, 69), (45, 69.5), (46, 68), (45, 40), (39, 5), (37, 1), (34, 0), (0.1, 0)], worn(grain(principled("clay", (0.46, 0.235, 0.145), 0.82), 45, 0.35, 0.02), 0.3, 0.10)), lathe("soil", [(0.1, 63), (43, 61)], grain(principled("soil", (0.022, 0.014, 0.009), 0.95), 12, 1, 0.3))]
+    for i in range(44):
+        a = i * 2.39996 + R.uniform(-0.2, 0.2); u = (i + 0.5) / 44; far = 14 + 88 * math.sqrt(u) * R.uniform(0.85, 1.1); high = 62 + 118 * (1 - u) ** 0.8 + R.uniform(-8, 22); r = R.uniform(17, 29); d = Vector((math.cos(a), math.sin(a), 0))
+        tip = Vector((d.x * far, d.y * far, high)); up = (Vector((0, 0, 1)) + d * R.uniform(0.35, 1.15) + Vector((R.uniform(-0.3, 0.3), R.uniform(-0.3, 0.3), 0))).normalized(); x = up.cross(Vector((d.y, -d.x, 0.01))).normalized(); y = up.cross(x); v = [tip]; bend = R.uniform(0.04, 0.16)
+        for g in range(1, 7):
+            for j in range(40):
+                w = 2 * math.pi * j / 40; q = g / 6 * r * (1 + 0.035 * math.sin(3 * w + i) + 0.02 * math.sin(7 * w)); v.append(tip + x * (q * math.cos(w)) + y * (q * math.sin(w)) - up * (bend * q * q / r + 0.8 * math.sin(4 * w + i) * (g / 6) ** 3))
+        f = [(0, 1 + j, 1 + (j + 1) % 40) for j in range(40)] + [(1 + 40 * g + j, 41 + 40 * g + j, 41 + 40 * g + (j + 1) % 40, 1 + 40 * g + (j + 1) % 40) for g in range(5) for j in range(40)]
+        l = mesh("leaf", v, f, leaf, 70); m = l.modifiers.new("thick", "SOLIDIFY"); m.thickness = 0.07; o.append(l)
+        cu = bpy.data.curves.new("stem", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = 0.09; cu.resolution_u = 12; sp = cu.splines.new("BEZIER"); sp.bezier_points.add(2); cu.materials.append(stem)
+        for b, q in zip(sp.bezier_points, (Vector((d.x * 6, d.y * 6, 60)), Vector((d.x * far * 0.55, d.y * far * 0.55, 60 + (high - 60) * 0.8)), tip)): b.co = q * S; b.handle_left_type = b.handle_right_type = "AUTO"
+        so = bpy.data.objects.new("stem", cu); sc.collection.objects.link(so); o.append(so)
     bpy.context.view_layer.update(); place(o, Matrix.Translation(loc))
 
+def woven(m):
+    """threads across and along"""
+    t, n, k = nodes(m); at = n("ShaderNodeTexCoord").outputs["Object"]; h = []
+    for way in ("X", "Y"):
+        w = n("ShaderNodeTexWave"); w.bands_direction = way; w.inputs["Scale"].default_value = 5.2; w.inputs["Distortion"].default_value = 0.7; w.inputs["Detail"].default_value = 2; w.inputs["Detail Scale"].default_value = 3; k(at, w.inputs["Vector"]); h.append(w.outputs["Fac"])
+    x = n("ShaderNodeMath"); x.operation = "MULTIPLY"; k(h[0], x.inputs[0]); k(h[1], x.inputs[1]); bu = n("ShaderNodeBump"); bu.inputs["Strength"].default_value = 0.7; bu.inputs["Distance"].default_value = 0.022; k(x.outputs[0], bu.inputs["Height"]); k(bu.outputs[0], t.nodes["Principled BSDF"].inputs["Normal"])
+    b = t.nodes["Principled BSDF"].inputs["Base Color"]; c = n("ShaderNodeMix"); c.data_type = "RGBA"; q = tuple(b.default_value); c.inputs["A"].default_value = tuple(v * 0.55 for v in q[:3]) + (1,); c.inputs["B"].default_value = tuple(v * 1.6 for v in q[:3]) + (1,); k(x.outputs[0], c.inputs["Factor"]); k(c.outputs["Result"], b); return m
+
+def sheets(m):
+    """the edge of many thin pages"""
+    t, n, k = nodes(m); mp = n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.06, 0.06, 55); k(n("ShaderNodeTexCoord").outputs["Object"], mp.inputs[0]); q = n("ShaderNodeTexNoise"); q.inputs["Scale"].default_value = 1; q.inputs["Detail"].default_value = 3; k(mp.outputs[0], q.inputs["Vector"])
+    c = n("ShaderNodeValToRGB"); k(q.outputs["Fac"], c.inputs[0]); b = t.nodes["Principled BSDF"]; p = tuple(b.inputs["Base Color"].default_value); e = c.color_ramp.elements; e[0].position, e[0].color = 0.32, tuple(v * 0.45 for v in p[:3]) + (1,); e[1].position, e[1].color = 0.58, p; k(c.outputs[0], b.inputs["Base Color"])
+    bu = n("ShaderNodeBump"); bu.inputs["Strength"].default_value = 0.6; bu.inputs["Distance"].default_value = 0.01; k(q.outputs["Fac"], bu.inputs["Height"]); k(bu.outputs[0], b.inputs["Normal"]); return m
+
 def notebook(loc, turn):
-    cloth = grain(principled("cloth", (0.028, 0.050, 0.060), 0.7), 160, 0.3, 0.004); paper = principled("paper", (0.72, 0.69, 0.62), 0.8); steel = principled("steel", (0.55, 0.55, 0.56), 0.22, Metallic=1.0)
+    cloth = worn(woven(principled("cloth", (0.012, 0.034, 0.036), 0.75)), 0.4, 0.08, 1.0, 0.20); paper = sheets(principled("paper", (0.70, 0.655, 0.56), 0.85)); steel = principled("steel", (0.55, 0.55, 0.56), 0.22, Metallic=1.0)
     o = [slab("cover", 0, 0, 130, 190, 6, [(0.3, 14), (0, 13.7), (0, 12.6), (0.2, 12.4)], cloth), slab("pages", -1, 0, 126, 184, 4, [(0, 12.4), (0, 1.9)], paper), slab("cover", 0, 0, 130, 190, 6, [(0.2, 1.9), (0, 1.7), (0, 0.3), (0.3, 0)], cloth), slab("band", 50, 0, 6, 190.8, 0.3, [(0, 14.5), (0, 0)], black)]
     pen = lathe("pen", [(0.1, 0), (0.5, 0.2), (1.1, 6), (3.9, 17), (4.1, 20), (4.1, 124), (3.7, 127), (3.7, 133), (0.1, 134)], steel); clip = slab("clip", 0, 4.9, 2.6, 0.9, 0.4, [(0, 128), (0, 92)], steel)
     bpy.context.view_layer.update(); place([pen, clip], Matrix.Translation((-2.4, -6.0, 1.86)) @ Matrix.Rotation(math.radians(-24), 4, "Z") @ Matrix.Rotation(math.radians(-90), 4, "X")); o += [pen, clip]
@@ -331,19 +375,22 @@ def notebook(loc, turn):
 
 def desk():
     """where it really stands: next to the keyboard, late sun through a window on the left. The monitor shows the picture NEO_WALL"""
-    import os
-    build(1.15, PINK); bpy.context.view_layer.update()
-    slab("floor", 0, 150, 1700, 800, 6, [(1.6, 0), (0.4, -0.5), (0, -2), (0, -26), (1, -28)], wood())
+    import os; global CABLE, PHOTO; CABLE, PHOTO = "desk", True
+    if BLACK: shell.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.0075, 0.0085, 0.0105, 1)          # the warm sun would turn it brown
+    worn(shell, 0.45, 0.07, 0.7, 0.10); worn(glass, 0.9, 0.035); worn(black, 0.8, 0.08)
+    build(1.35, PINK); bpy.context.view_layer.update()
+    slab("floor", 0, 150, 1700, 800, 6, [(1.6, 0), (0.4, -0.5), (0, -2), (0, -26), (1, -28)], worn(wood(), 0.12, 0.10, 0.9, 0.42))
     wall = mesh("wall", [(-3000, 900, -900), (3000, 900, -900), (3000, 900, 2200), (-3000, 900, 2200)], [(0, 1, 2, 3)], grain(principled("wall", (0.56, 0.52, 0.48), 0.9), 6, 0.12, 0.05), 0)
-    keyboard((-22.5, -2.5, 0), 3); monitor((-15, 25, 0), 4, os.environ["NEO_WALL"], 1.25); mug((16.2, 15, 0), -30); plant((29, 33, 0)); notebook((18.5, -4.5, 0), -9)
+    keyboard((-22.5, -2.5, 0), 3); monitor((-15, 25, 0), 4, os.environ["NEO_WALL"], 1.35); mug((20.5, 13.5, 0), -24); plant((25.5, 33, 0)); notebook((18.5, -4.5, 0), -9)
     # the sun comes through a window with bars, the sky fills the shadows
-    sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 6.5; sun.angle = math.radians(1.1); sun.color = (1, 0.74, 0.50); so = bpy.data.objects.new("sun", sun); sc.collection.objects.link(so); d = Vector((0.86, 0.10, -0.50)).normalized(); so.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+    sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 11; sun.angle = math.radians(1.1); sun.color = (1, 0.76, 0.54); so = bpy.data.objects.new("sun", sun); sc.collection.objects.link(so); d = Vector((0.86, 0.10, -0.50)).normalized(); so.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
     frame = principled("window", (0.6, 0.6, 0.6), 0.6); c = Vector((2, 1, 0)) - d * 140; u = Vector((0, 1, 0)); bars = []
     def bar(y0, y1, z0, z1): bars.append(mesh("bar", [((c.x) * 10, (c.y + y) * 10, (c.z + z) * 10) for y, z in ((y0, z0), (y1, z0), (y1, z1), (y0, z1))], [(0, 1, 2, 3)], frame, 0))
     bar(-400, -13, -90, 300); bar(34, 400, -90, 300); bar(-13, 34, -90, -9); bar(-13, 34, 22, 300); bar(8.4, 10.8, -9, 22); bar(-13, 34, 6.6, 8.4)
     for b in bars: b.visible_camera = b.visible_glossy = b.visible_diffuse = b.visible_transmission = False
-    world((0.62, 0.70, 0.86), 0.30); area((-70, -6, 48), 60, 42000, (0.80, 0.88, 1), at=(0, 4, 0), sy=70); area((14, -52, 62), 44, 17000, (1, 0.92, 0.84), seen=False); area((-6, 34, 46), 40, 9000, (0.86, 0.92, 1))
+    world((0.62, 0.70, 0.86), 0.20); area((-70, -6, 48), 60, 30000, (0.78, 0.87, 1), at=(0, 4, 0), sy=70); area((14, -52, 62), 44, 7000, (0.92, 0.95, 1), seen=False); area((-6, 34, 46), 40, 9000, (0.86, 0.92, 1))
     camera((-8.0, -33.5, 16.5), (1.1, 1.2, 6.0), 41, 0.034, (0, 0.2, 4.4))
+PHOTO = False
 LOOKS = dict(check=check, front=front, side=side, back=back, desk=desk)
 LOOKS[LOOK]()
 
@@ -356,5 +403,19 @@ cy.samples = SAMPLES; cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0
 cy.max_bounces = 16; cy.transmission_bounces = 12; cy.glossy_bounces = 8; cy.caustics_refractive = False; cy.caustics_reflective = False; cy.sample_clamp_indirect = 6
 r = sc.render; r.resolution_x = WIDTH; r.resolution_y = WIDTH * 9 // 16; r.filepath = OUT; r.image_settings.file_format = "PNG"
 sc.view_settings.view_transform = "Khronos PBR Neutral"       # keeps the colors of the display as they are
+if PHOTO:                     # a camera instead of a drawing: film that saves the highlights, a glow around bright things, darker corners, grain
+    sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Punchy"; sc.view_settings.exposure = 0.8
+    sc.camera.data.dof.aperture_blades = 9; sc.camera.data.dof.aperture_rotation = 0.3; cy.caustics_refractive = True; cy.sample_clamp_indirect = 4; cy.adaptive_threshold = 0.006
+    g = bpy.data.node_groups.new("film", "CompositorNodeTree"); sc.compositing_node_group = g; g.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    rl, gl, le, out = (g.nodes.new(x) for x in ("CompositorNodeRLayers", "CompositorNodeGlare", "CompositorNodeLensdist", "NodeGroupOutput"))
+    gl.inputs["Type"].default_value = "Bloom"; gl.inputs["Threshold"].default_value = 0.9; gl.inputs["Strength"].default_value = 0.16; gl.inputs["Size"].default_value = 0.45
+    le.inputs["Dispersion"].default_value = 0.0025
+    g.links.new(rl.outputs["Image"], gl.inputs["Image"]); g.links.new(gl.outputs["Image"], le.inputs["Image"]); g.links.new(le.outputs["Image"], out.inputs[0])
 if len(a) > 6: bpy.ops.wm.save_as_mainfile(filepath=a[6])
 bpy.ops.render.render(write_still=True)
+if PHOTO:                     # grain and corners, on the finished picture
+    import numpy as np
+    im = bpy.data.images.load(OUT); w, h = im.size; q = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(q); q = q.reshape(h, w, 4)
+    y, x = np.mgrid[0:h, 0:w]; far = ((x / w - 0.5) ** 2 + ((y / h - 0.5) * h / w) ** 2) / 0.33; R = np.random.default_rng(3); n = R.normal(0, 1, (h, w)); n = (n + np.roll(n, 1, 0) + np.roll(n, 1, 1) + np.roll(n, (1, 1), (0, 1))) / 2
+    light = q[..., :3].mean(-1); q[..., :3] = np.clip(q[..., :3] * (1 - 0.24 * far)[..., None] + (n * 0.0045 * (0.35 + 1.3 * np.sqrt(np.clip(light * (1 - light), 0, 1))))[..., None], 0, 1)
+    im.pixels.foreach_set(q.ravel()); im.filepath_raw = OUT; im.file_format = "PNG"; im.save()

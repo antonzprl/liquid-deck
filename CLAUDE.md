@@ -76,6 +76,7 @@ One deck at a time. `Board.now` is the model in use, only `App.use` changes it. 
 - The Neo in Try shows the pictures `GlassRoom` takes for the real one (`Studio.photosNow`), because live glass cannot be turned in space. SwiftUI makes a second, invisible `TiltView` for VoiceOver: only the one with a window may listen for pictures.
 - Screenshots in tests fail while the display is off: `caffeinate -d ./neo try NAME`.
 - In Edit the case is a picture `Render.front` makes once. It lies on top of the keys (`zIndex` 5) and is clear where the displays are. Whatever is dragged or lands has to be above it, whatever belongs in a key below it. Never lay a tint over the clear parts, it changes the colors of the glass.
+- Straight from the front the shader cheats on purpose (`flat_`, `u.eye.z` in `Shader.swift`): the displays reach further out so the rounded rims have a picture to bend, and the hollow of the case is deeper. True to size it looked flat. It fades out while Try turns the deck.
 - At `Pose.t` 0 the deck is drawn without perspective, exactly like the picture in Edit. That is why nothing jumps when Try starts.
 - The shader is compiled when the app starts (`makeLibrary(source:)`): Apple's command line tools have no Metal compiler. A mistake in it shows up in the log as "3D:", not while building.
 - The window and the Neo draw glass through the same `Layout.scene()`. Never draw it separately for one of them.
