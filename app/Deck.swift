@@ -4,7 +4,8 @@ import AppKit
 /// colors of the two touch lights while they match the wallpaper, red green blue 0...1
 final class Lamps: ObservableObject {
     @Published private(set) var now: [[Double]] = [[1, 1, 1], [1, 1, 1]]
-    func set(_ n: [[Double]]) { if n != now { now = n } }
+    @Published private(set) var strips: [[[Double]]]?          // colors along each light, left to right; nil = one color each
+    func set(_ n: [[Double]], strips s: [[[Double]]]? = nil) { if n != now { now = n }; if s != strips { strips = s } }
 }
 
 final class Deck {
@@ -129,9 +130,12 @@ final class Deck {
         else if drift == nil { let x = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.lights() }; RunLoop.main.add(x, forMode: .common); drift = x }
         let power = pow(max(0, min(1, store.layout.lights ?? Layout.lights)), 1.8)       // even steps for the eye
         func led(_ c: [UInt8]) -> [UInt8] { c.map { $0 == 0 ? 0 : UInt8(max(1, Double($0) * power)) } }
-        if t.color == "match" { lamps.set(Walls.lights(now.wall, at: t.still == true ? 0 : Date().timeIntervalSinceReferenceDate)) }
+        let at = t.still == true ? 0 : Date().timeIntervalSinceReferenceDate, along = t.color == "match" && t.flat != true && Board.now.touch
+        if t.color == "match" { let s = along ? Walls.strips(now.wall, at: at) : nil; lamps.set(s?.map { $0[2] } ?? Walls.lights(now.wall, at: at), strips: s) }
+        func bytes(_ c: [Double]) -> [UInt8] { led(c.map { UInt8(pow($0, 1.5) * 255) }) }         // LEDs look paler than a screen
         if t.rec && states["dictate"] == 1 { painter.lights(Deck.recLight, Deck.recLight) }
-        else if t.color == "match" { let c = lamps.now.map { led($0.map { UInt8(pow($0, 1.5) * 255) }) }; painter.lights(c[0], c[1]) }       // LEDs look paler than a screen
+        else if let s = lamps.strips { painter.strips(s.map { $0.map(bytes) }) }
+        else if t.color == "match" { let c = lamps.now.map(bytes); painter.lights(c[0], c[1]) }
         else { let c = led(LEDS[t.color] ?? [0, 0, 0]); painter.lights(c, c) }
     }
     func go(to p: Int) {

@@ -7,6 +7,7 @@ need('glass room: ready' in t,'live glass did not start'); need('engine connecte
 need('slots=vol,play,skip,focus,-,app,keys,folder' in t,'not the standard page')
 s=re.findall(r'^SNAP \S+/(\w+)\.png pictures=(.*?) lights.*packetErrors=(\d+)',t,re.M)
 need([x[0] for x in s]==['rest','press','setup','usage','ready','second'],'pictures missing: %s'%[x[0] for x in s])
+need('lights=8:strip 9:strip' in t,'touch lights do not show gradients')
 for n,p,e in s:
     need(e=='0',n+': packet errors')
     if n=='rest': need(len(p.split())>=9,n+': not every key was drawn')
