@@ -120,7 +120,9 @@ struct Kind: Identifiable {
         ("Home and Focus", [
             Kind(id: "lamp", name: "Light", icon: "lightbulb", detail: "Runs a Shortcut and shows if it's on", engine: "lamp", press: "Turn On or Off"),
             Kind(id: "focus", name: "Focus Timer", icon: "timer", detail: "Hold while idle to change the length", engine: "focus", press: "Start or Pause", hold: "Reset or Change Length")])]
-    static let all = Dictionary(uniqueKeysWithValues: list.flatMap { $0.1 }.map { ($0.id, $0) })
+    /// not in the library: an action of an Elgato plugin, opts say which (plugin, action, name, settings as JSON)
+    static let plugin = Kind(id: "plugin", name: "Plugin", icon: "puzzlepiece.extension.fill", detail: "An action of an Elgato plugin", press: "What the Plugin Does", many: true)
+    static let all = Dictionary(uniqueKeysWithValues: (list.flatMap { $0.1 } + [plugin]).map { ($0.id, $0) })
     static func of(_ k: Key) -> Kind { all[k.kind] ?? list[0].1[0] }
     func make() -> Key { Key(kind: id, press: first) }
 }

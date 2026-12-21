@@ -5,7 +5,7 @@ enum Actions {
     static let names: [(String, String)] = [("app", "Open an App"), ("shortcut", "Run a Shortcut"), ("web", "Open a Website"), ("hotkey", "Press a Hotkey"), ("text", "Type Text"),
                                             ("page", "Go to a Page"), ("media", "Control Media"), ("open", "Open a File or Folder"), ("sound", "Play a Sound"),
                                             ("request", "Send a Web Request"), ("steps", "Several Steps")]
-    static let media: [(String, String, Int)] = [("play", "Play or Pause", 16), ("next", "Next Track", 17), ("prev", "Previous Track", 18), ("mute", "Mute", 7), ("bright", "Screen Brighter", 2), ("dim", "Screen Darker", 3)]
+    static let media: [(String, String, Int)] = [("play", "Play or Pause", 16), ("next", "Next Track", 17), ("prev", "Previous Track", 18), ("mute", "Mute", 7), ("up", "Volume Up", 0), ("down", "Volume Down", 1), ("bright", "Screen Brighter", 2), ("dim", "Screen Darker", 3)]
 
     static func run(_ a: Act, page: @escaping (String) -> Void, shortcut: @escaping (String) -> Void, failed: @escaping (String) -> Void) {
         switch a.kind {

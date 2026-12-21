@@ -1,0 +1,279 @@
+{
+ "Controllers": [
+  {
+   "Actions": {
+    "0,0": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "website",
+     "UUID": "com.elgato.streamdeck.system.website",
+     "Settings": {
+      "openInBrowser": true,
+      "path": "https://example.com"
+     },
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "bottom",
+       "TitleColor": "#ffffff",
+       "Title": "Docs",
+       "Image": "Images/star.svg"
+      }
+     ]
+    },
+    "1,0": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "open",
+     "UUID": "com.elgato.streamdeck.system.open",
+     "Settings": {
+      "path": "\"/System/Applications/Calculator.app\""
+     },
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "bottom",
+       "TitleColor": "#ffffff"
+      }
+     ]
+    },
+    "2,0": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "hotkey",
+     "UUID": "com.elgato.streamdeck.system.hotkey",
+     "Settings": {
+      "Hotkeys": [
+       {
+        "KeyCmd": true,
+        "KeyCtrl": false,
+        "KeyOption": false,
+        "KeyShift": true,
+        "KeyModifiers": 0,
+        "NativeCode": 21,
+        "QTKeyCode": 0,
+        "VKeyCode": 52
+       },
+       {
+        "KeyCmd": false,
+        "KeyCtrl": false,
+        "KeyOption": false,
+        "KeyShift": false,
+        "KeyModifiers": 0,
+        "NativeCode": 0,
+        "QTKeyCode": 0,
+        "VKeyCode": -1
+       }
+      ]
+     },
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "bottom",
+       "TitleColor": "#ffffff"
+      }
+     ]
+    },
+    "3,0": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "text",
+     "UUID": "com.elgato.streamdeck.system.text",
+     "Settings": {
+      "pastedText": "hello",
+      "isSendingEnter": true
+     },
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "top",
+       "TitleColor": "#ff9f0a",
+       "Title": "Hi"
+      }
+     ]
+    },
+    "4,0": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "website",
+     "UUID": "com.elgato.streamdeck.system.website",
+     "Settings": {
+      "path": "https://example.org"
+     },
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "bottom",
+       "TitleColor": "#ffffff"
+      }
+     ]
+    },
+    "0,1": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "multimedia",
+     "UUID": "com.elgato.streamdeck.system.multimedia",
+     "Settings": {
+      "actionIdx": 3
+     },
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "bottom",
+       "TitleColor": "#ffffff"
+      }
+     ]
+    },
+    "1,1": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "routine",
+     "UUID": "com.elgato.streamdeck.multiactions.routine",
+     "Settings": {},
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "bottom",
+       "TitleColor": "#ffffff",
+       "Title": "Morning"
+      }
+     ],
+     "Actions": [
+      {
+       "Actions": [
+        {
+         "ActionID": "x",
+         "LinkedTitle": true,
+         "Name": "hotkey",
+         "UUID": "com.elgato.streamdeck.system.hotkey",
+         "Settings": {
+          "Hotkeys": [
+           {
+            "KeyCmd": false,
+            "KeyCtrl": false,
+            "KeyOption": false,
+            "KeyShift": false,
+            "KeyModifiers": 0,
+            "NativeCode": 83,
+            "QTKeyCode": 0,
+            "VKeyCode": 83
+           }
+          ]
+         },
+         "State": 0,
+         "States": [
+          {
+           "FontSize": 12,
+           "ShowTitle": true,
+           "TitleAlignment": "bottom",
+           "TitleColor": "#ffffff"
+          }
+         ]
+        },
+        {
+         "ActionID": "x",
+         "LinkedTitle": true,
+         "Name": "delay",
+         "UUID": "com.elgato.streamdeck.multiactions.delay",
+         "Settings": {
+          "delay": 500
+         },
+         "State": 0,
+         "States": [
+          {
+           "FontSize": 12,
+           "ShowTitle": true,
+           "TitleAlignment": "bottom",
+           "TitleColor": "#ffffff"
+          }
+         ]
+        },
+        {
+         "ActionID": "x",
+         "LinkedTitle": true,
+         "Name": "website",
+         "UUID": "com.elgato.streamdeck.system.website",
+         "Settings": {
+          "path": "example.net"
+         },
+         "State": 0,
+         "States": [
+          {
+           "FontSize": 12,
+           "ShowTitle": true,
+           "TitleAlignment": "bottom",
+           "TitleColor": "#ffffff"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "2,1": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "openchild",
+     "UUID": "com.elgato.streamdeck.profile.openchild",
+     "Settings": {
+      "ProfileUUID": "aaaa1111-0000-4000-8000-0000000000f1"
+     },
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "bottom",
+       "TitleColor": "#ffffff",
+       "Title": "More"
+      }
+     ]
+    },
+    "3,1": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "current",
+     "UUID": "com.example.weather.current",
+     "Settings": {
+      "city": "Paris"
+     },
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "bottom",
+       "TitleColor": "#ffffff"
+      }
+     ],
+     "Plugin": {
+      "Name": "Weather",
+      "UUID": "com.example.weather",
+      "Version": "1.0"
+     }
+    }
+   },
+   "Type": "Keypad"
+  },
+  {
+   "Actions": null,
+   "Type": "Neo"
+  }
+ ],
+ "Icon": "",
+ "Name": ""
+}

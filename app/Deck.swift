@@ -77,6 +77,7 @@ final class Deck {
         case "lamp": return (k.opts?["shortcut"] ?? "").isEmpty && k.press == nil
         case "dictate": return (k.opts?["hotkey"] ?? "").isEmpty
         case "u5", "u7": return !connections.usage
+        case "plugin": return true                    // until Liquid Deck runs plugins
         default: return false
         }
     }

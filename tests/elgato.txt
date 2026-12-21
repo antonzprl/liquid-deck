@@ -23,3 +23,10 @@ up 1
 down 3
 up 3
 wait 1
+import .test/Studio.streamDeckProfile
+wait 2
+state
+snap imported
+page 4
+wait 1
+snap folder

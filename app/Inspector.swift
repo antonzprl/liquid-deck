@@ -472,6 +472,8 @@ struct PagePanel: View {
                 Button("Delete Page") { s.deletePage() }.foregroundStyle(Color(hex: "#ff6961"))
             }
         }.buttonStyle(.plain).fontWeight(.medium)
+        Button("Import Elgato Profile…") { s.chooseElgatoProfile() }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium)
+            .help("Brings the pages of a Stream Deck profile in as new pages")
     }
 }
 /// which wallpaper at which time of day

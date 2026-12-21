@@ -1,0 +1,117 @@
+{
+ "Controllers": [
+  {
+   "Actions": {
+    "0,0": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "previous",
+     "UUID": "com.elgato.streamdeck.page.previous",
+     "Settings": {},
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "bottom",
+       "TitleColor": "#ffffff"
+      }
+     ]
+    },
+    "1,0": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "logic",
+     "UUID": "com.elgato.streamdeck.keys.logic",
+     "Settings": {},
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "bottom",
+       "TitleColor": "#ffffff"
+      }
+     ],
+     "Actions": [
+      {
+       "Actions": [
+        {
+         "ActionID": "x",
+         "LinkedTitle": true,
+         "Name": "multimedia",
+         "UUID": "com.elgato.streamdeck.system.multimedia",
+         "Settings": {
+          "actionIdx": 0
+         },
+         "State": 0,
+         "States": [
+          {
+           "FontSize": 12,
+           "ShowTitle": true,
+           "TitleAlignment": "bottom",
+           "TitleColor": "#ffffff"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "Actions": []
+      },
+      {
+       "Actions": [
+        {
+         "ActionID": "x",
+         "LinkedTitle": true,
+         "Name": "multimedia",
+         "UUID": "com.elgato.streamdeck.system.multimedia",
+         "Settings": {
+          "actionIdx": 6
+         },
+         "State": 0,
+         "States": [
+          {
+           "FontSize": 12,
+           "ShowTitle": true,
+           "TitleAlignment": "bottom",
+           "TitleColor": "#ffffff"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "2,0": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "digitaltime",
+     "UUID": "com.elgato.streamdeck.system.digitaltime",
+     "Settings": {},
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "bottom",
+       "TitleColor": "#ffffff"
+      }
+     ],
+     "Plugin": {
+      "Name": "Digital Time",
+      "UUID": "com.elgato.streamdeck.system.digitaltime",
+      "Version": "1.0"
+     }
+    }
+   },
+   "Type": "Keypad"
+  },
+  {
+   "Actions": null,
+   "Type": "Neo"
+  }
+ ],
+ "Icon": "",
+ "Name": ""
+}

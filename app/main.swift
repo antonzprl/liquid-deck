@@ -344,6 +344,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         add("Restart Engine", #selector(restartEngine))
         add("Connections…", #selector(openConnections))
+        add("Import Elgato Profile…", #selector(importElgato))
         add("Show Log", #selector(showLog))
         m.addItem(.separator())
         add("Open at Login", #selector(toggleLogin), on: atLogin)
@@ -355,6 +356,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     @objc func pickBoard(_ s: NSMenuItem) { choose(Board.all[s.tag]) }
     @objc func restartEngine() { host.stop(); if link != nil { host.start() } }
     @objc func openConnections() { showWindow(); studio.pick = .connections }
+    @objc func importElgato() { showWindow(); studio.chooseElgatoProfile() }
     @objc func showLog() { NSWorkspace.shared.open(URL(fileURLWithPath: BASE + "/app.log")) }
     @objc func openAX() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
     @objc func quit() { NSApp.terminate(nil) }
@@ -447,6 +449,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "pick": studio.pick = w[1] == "bar" ? .bar : w[1] == "touch" ? .touch : w[1] == "page" ? .page : w[1] == "dial" ? .dial(Int(w[2])!) : .key(Int(w[1])!); studio.tab = w.count > 2 ? Int(w[2])! : 0
                     case "key": let i = Int(w[1])!, d = Data(w[2...].joined(separator: " ").utf8); studio.edit { $0.slots[i] = try? JSONDecoder().decode(Key.self, from: d) }
                     case "picture": let i = Int(w[1])!; if let p = Pictures.add(URL(fileURLWithPath: w[2])) { studio.editKey(i) { $0.icon = p; $0.original = w.count > 3 ? true : nil }; print("PICTURE \(i) glass=\(Pictures.glass(p) != nil)") } else { print("PICTURE \(i) unreadable") }
+                    case "import": studio.importElgato(URL(fileURLWithPath: w[1...].joined(separator: " ")))
                     case "quit": NSApp.terminate(nil)
                     default: print("?", line)
                     }

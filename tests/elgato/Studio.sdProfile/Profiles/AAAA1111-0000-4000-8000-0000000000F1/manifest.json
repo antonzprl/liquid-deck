@@ -1,0 +1,33 @@
+{
+ "Controllers": [
+  {
+   "Actions": {
+    "1,0": {
+     "ActionID": "x",
+     "LinkedTitle": true,
+     "Name": "website",
+     "UUID": "com.elgato.streamdeck.system.website",
+     "Settings": {
+      "path": "https://example.com/folder"
+     },
+     "State": 0,
+     "States": [
+      {
+       "FontSize": 12,
+       "ShowTitle": true,
+       "TitleAlignment": "bottom",
+       "TitleColor": "#ffffff"
+      }
+     ]
+    }
+   },
+   "Type": "Keypad"
+  },
+  {
+   "Actions": null,
+   "Type": "Neo"
+  }
+ ],
+ "Icon": "",
+ "Name": ""
+}

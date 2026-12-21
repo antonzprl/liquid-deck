@@ -283,6 +283,33 @@ final class Studio: ObservableObject {
         for b in Board.all { try? FileManager.default.trashItem(at: URL(fileURLWithPath: "\(BASE)/walls-\(b.id)/\(w)"), resultingItemURL: nil) }
         photos = Walls.myPhotos()
     }
+    // ---------- Elgato ----------
+    /// starts where Elgato's app keeps its profiles, if it was ever installed
+    func chooseElgatoProfile() {
+        let o = NSOpenPanel(); o.canChooseDirectories = true; o.treatsFilePackagesAsDirectories = false; o.prompt = "Import"
+        o.message = "Choose an exported .streamDeckProfile, a Stream Deck backup, or a profile from Elgato’s ProfilesV3 folder"
+        let v3 = ElgatoImport.elgatoFolder + "/ProfilesV3"
+        if FileManager.default.fileExists(atPath: v3) { o.directoryURL = URL(fileURLWithPath: v3) }
+        o.begin { [weak self] r in if r == .OK, let u = o.url { self?.importElgato(u) } }
+    }
+    func importElgato(_ u: URL) {
+        let first = (store.layout.pages.map(\.id).max() ?? 0) + 1
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = ElgatoImport.read(u, firstId: first)
+            DispatchQueue.main.async { [self] in
+                guard let r else { log("import: nothing found in \(u.lastPathComponent)"); if FAKE != nil { print("IMPORT none") } else { say("No Stream Deck profile found", "Choose an exported .streamDeckProfile file, a Stream Deck backup, or an .sdProfile folder.") }; return }
+                let at = store.layout.pages.count
+                store.edit { $0.pages += r.pages }
+                deck.go(to: at); pick = .page
+                var lines = r.notes
+                if !r.plugins.isEmpty { lines.insert("Buttons of these plugins work once you install them: " + r.plugins.values.sorted().joined(separator: ", "), at: 0) }
+                log("import: \(r.pages.count) pages from \(u.lastPathComponent); " + lines.joined(separator: "; "))
+                if FAKE != nil { print("IMPORT pages=\(r.pages.count) plugins=\(r.plugins.keys.sorted().joined(separator: ",")) notes=\(r.notes.count)"); return }
+                say("Imported \(r.pages.count) page\(r.pages.count == 1 ? "" : "s")", lines.isEmpty ? "Everything came across." : lines.prefix(8).joined(separator: "\n\n"))
+            }
+        }
+    }
+    private func say(_ title: String, _ text: String) { let a = NSAlert(); a.messageText = title; a.informativeText = text; a.runModal() }
     static func choosePicture(_ done: @escaping (String) -> Void) {
         let o = NSOpenPanel(); o.allowedContentTypes = [.image]; o.prompt = "Use Picture"
         o.begin { r in
