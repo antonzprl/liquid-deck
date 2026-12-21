@@ -242,7 +242,6 @@ struct NeoView: View {
             if s.trying { PressPad(s: s) }
             }
             .frame(width: f.width * k, height: f.height * k)
-            .onAppear { if b.art != nil { DispatchQueue.global(qos: .utility).async { _ = Tilt.pictures } } }        // ready before the first click on Try
             .onChange(of: s.trying, initial: true) { if s.trying, Tilt.works { tilted = true } }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("win")) } action: { s.neo = $0 }
             .frame(width: g.size.width, height: g.size.height)
@@ -254,7 +253,7 @@ struct ModeSwitch: View {
     @ObservedObject var s: Studio
     var body: some View {
         Picker("", selection: $s.trying) { Text("Edit").tag(false); Text("Try").tag(true) }.pickerStyle(.segmented).labelsHidden().frame(width: 150)
-            .help("Edit: click a button to change it. Try: click a button to press it" + (Board.now.dials > 0 ? ", drag around a dial or scroll over it to turn it" : ""))
+            .help("Edit: click a button to change it. Try: click a button to press it" + (Tilt.works ? ", drag the case to turn it, double-click it to turn it back" : "") + (Board.now.dials > 0 ? ", drag around a dial or scroll over it to turn it" : ""))
     }
 }
 /// lies over the deck while you try it: the button goes down with the mouse and comes up with it
@@ -262,6 +261,8 @@ struct PressPad: View {
     @ObservedObject var s: Studio
     @State private var held: Int?
     @State private var dial: Int?
+    @State private var turning = false
+    @State private var tapped = Date.distantPast
     @State private var from = 0.0         // dial: last angle of the mouse
     @State private var way = 0.0          // and degrees since the last tick
     @State private var moved = false
@@ -272,12 +273,19 @@ struct PressPad: View {
             .onAppear { if Board.now.dials > 0 { monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in roll(e) ? nil : e } } }
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("win"))
                 .onChanged { g in
-                    if held == nil && dial == nil {
+                    if turning { Tilt.drag(g.translation) }
+                    else if held == nil && dial == nil {
                         if let i = s.spot(at: g.startLocation) { held = i; s.press(i, true) }
                         else if let i = s.knob(at: g.startLocation) { dial = i; way = 0; moved = false; from = angle(g.startLocation, i); s.deck.knobs.push(i, true) }
+                        else if Tilt.works { turning = true; Tilt.grab() }          // the case itself: turn the deck
                     } else if let i = dial, !s.onStrip(g.startLocation) { turn(i, g.location) }
                 }
                 .onEnded { g in
+                    if turning {
+                        turning = false
+                        if hypot(g.translation.width, g.translation.height) < 4 { if -tapped.timeIntervalSinceNow < NSEvent.doubleClickInterval { Tilt.reset(); tapped = .distantPast } else { tapped = Date() } }
+                        else { let a = g.translation, b = g.predictedEndTranslation; Tilt.drag(CGSize(width: a.width + (b.width - a.width) * 0.3, height: a.height + (b.height - a.height) * 0.3), free: false) }       // it runs on a little
+                    }
                     if let i = held { s.press(i, false) }
                     if let i = dial {
                         s.deck.knobs.push(i, false); s.deck.byMouse = true

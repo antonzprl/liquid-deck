@@ -11,15 +11,17 @@ need('lights=8:strip 9:strip' in t,'touch lights do not show gradients')
 for n,p,e in s:
     need(e=='0',n+': packet errors')
     if n=='rest': need(len(p.split())>=9,n+': not every key was drawn')
-for n in ('window','connections','sun','case','try','straight'): need(f'SHOT {n} 0' in t,'no picture of the window: '+n)
+for n in ('window','connections','sun','case','try','turned','straight'): need(f'SHOT {n} 0' in t,'no picture of the window: '+n)
 c=re.findall(r'^CONNECTED (.*)',t,re.M)
 need([('usage=true' in x,'messages=true' in x) for x in c]==[(False,False),(True,True),(False,False)],'connections: %s'%c)
 need(all(x.endswith('error=') for x in c),'connection errors: %s'%c)
 need([x.split()[-1] for x in re.findall(r'^SUN .*',t,re.M)]==['day','night','day','night','day','dawn'],'sun: %s'%re.findall(r'^SUN .*',t,re.M))
 st=re.findall(r'^STATE .*',t,re.M)
-case,st=st[:-3],st[-3:]; need([('page=1' in st[0]),('page=0' in st[1]),('pick=key(7)' in st[2])]==[True]*3,'clicks on the tilted Neo: %s'%[x[:30] for x in st]); st=case
+case,st=st[:-5],st[-5:]; need(['page=1' in st[0],'page=0' in st[1],'page=1' in st[2],'page=0' in st[3],'pick=key(7)' in st[4]]==[True]*5,'clicks on the turned Neo: %s'%[x[:30] for x in st]); st=case
 need('slots=vol,u5,skip,focus,-,lamp,play,dictate' in st[-3],'dragging on the case: '+st[-3]); need('pick=bar' in st[-2] and 'pick=touch' in st[-1],'Infobar or touch points cannot be clicked')
-tl=[float(x) for x in re.findall(r'^TILT (\S+)',t,re.M)]; need(len(tl)==4 and 0.02<tl[0]<0.98 and abs(tl[1]-1)<0.01 and 0.02<tl[2]<0.98 and tl[3]<0.01,'tilting is not animated both ways: %s'%tl)
+tl=[float(x) for x in re.findall(r'^TILT (\S+)',t,re.M)]; mid=lambda *v: any(0.02<x<0.98 for x in v)       # one of two looks has to catch it on the way, the Mac is busy during the tests
+need(len(tl)==7 and mid(tl[0],tl[1]) and abs(tl[2]-1)<0.01 and mid(tl[4],tl[5]) and tl[6]<0.01,'tilting is not animated both ways: %s'%tl)
+yw=[int(x) for x in re.findall(r'^TILT .* yaw=(-?\d+)',t,re.M)]; need(yw[2:3]==[-22] and yw[3:4]>[15],'dragging the case does not turn it: %s'%yw)
 need(os.path.exists(sys.argv[2]+'/layout.json'),'layout not saved')
 m=re.search(r'TIMES.*',t); print('new user:','FAILED '+'; '.join(bad) if bad else 'ok,',m and m[0] or '')
 sys.exit(bool(bad))

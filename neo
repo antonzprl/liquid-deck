@@ -27,7 +27,7 @@ walls() { [[ -f $2/std-violet/tile/done && $2/std-violet/tile/done -nt app/Scene
 prepare() {    # test copy of app and engine
   need; mkdir -p $T
   engine $T/engine & local a=$!; compile $T/LiquidDeck app/*.swift & local b=$!
-  wait $a; wait $b; cp -p $T/engine/helper $T/engine/helper-real; cp app/neo*.heic $T/; walls $T/LiquidDeck $T/walls
+  wait $a; wait $b; cp -p $T/engine/helper $T/engine/helper-new; mv -f $T/engine/helper-new $T/engine/helper-real; walls $T/LiquidDeck $T/walls
 }
 sim() {        # $1 name: runs commands from stdin on a simulated Neo, pictures go to .test/<name>/
   local D=$T/$1; mkdir -p $D $T/home-$1/.claude; rm -f $D/*.png
@@ -41,7 +41,7 @@ build)         # a running copy keeps working until it is restarted
   need; C="$APP/Contents"; mkdir -p "$C/MacOS" "$C/Resources"
   engine "$C/Resources/engine" & a=$!; compile "$C/MacOS/LiquidDeck" app/*.swift & b=$!
   wait $a; wait $b
-  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns app/neo*.heic "$C/Resources/"; node -p 'process.execPath' > "$C/Resources/node.txt"
+  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns "$C/Resources/"; node -p 'process.execPath' > "$C/Resources/node.txt"
   [[ -x /opt/homebrew/bin/node && $(node -p 'process.execPath') == /opt/homebrew/Cellar/* ]] && echo /opt/homebrew/bin/node > "$C/Resources/node.txt"      # survives an update of Node
   walls "$C/MacOS/LiquidDeck" "$C/Resources/walls"
   # the same certificate every time keeps the macOS permissions after a rebuild
@@ -60,7 +60,7 @@ release)       # the download for others: Node inside, signed without a name, fo
   rm -rf "$APP" $R/*.zip; mkdir -p "$C/MacOS" "$C/Helpers" "$C/Resources/licenses"
   engine "$C/Resources/engine" & a=$!; compile "$C/MacOS/LiquidDeck" app/*.swift & b=$!
   wait $a; wait $b
-  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns app/neo*.heic "$C/Resources/"; cp $N/bin/node "$C/Helpers/node"      # keeps the signature of the Node.js Foundation
+  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns "$C/Resources/"; cp $N/bin/node "$C/Helpers/node"      # keeps the signature of the Node.js Foundation
   cp LICENSE "$C/Resources/licenses/Liquid Deck.txt"; cp $N/LICENSE "$C/Resources/licenses/Node.js.txt"; cp node_modules/ws/LICENSE "$C/Resources/licenses/ws.txt"
   walls "$C/MacOS/LiquidDeck" "$C/Resources/walls"
   for x in "$C/Resources/engine/helper" "$C/Resources/engine/Liquid Deck Mic Level.app" "$APP"; do codesign --force --sign - "$x" 2>/dev/null; done
@@ -68,7 +68,7 @@ release)       # the download for others: Node inside, signed without a name, fo
   ! grep -rlF -e "$HOME" -e "$(id -un)" "$APP" || { echo "These files name you or your folders"; exit 1; }
   ditto -c -k --norsrc --noextattr --keepParent "$APP" "$R/Liquid-Deck-$V.zip"; (cd $R; shasum -a 256 Liquid-Deck-$V.zip);;
 run) [[ -d $APP ]] || ./neo build; osascript -e "if application id \"$ID\" is running then quit application id \"$ID\"" 2>/dev/null || true; sleep 2; open "$APP"; echo "Liquid Deck is running";;
-test)          # about half a minute; nothing reaches Spotify, your light, Claude, the volume or the real Neo
+test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1 shows them); nothing reaches Spotify, your light, Claude, the volume or the real Neo
   prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion; jobs=()
   for mode in live simple; do mkdir -p $T/home-$mode
     ( [[ $mode == live ]] && { export NEO_GLASS=live; p=28301 } || p=28302

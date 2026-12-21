@@ -21,8 +21,9 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Motion.swift` | Wallpapers that move: draws frames, cuts them for the glass room, the window and the touch lights |
 | `app/Connections.swift` | Spotify, Claude, permissions |
 | `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window |
-| `app/Tilt.swift` | Try in 3D: the Neo tips back and its keys go down |
-| `app/neo*.heic`, `docs/render/` | The rendered case of the Neo in the window, and the Blender scripts that make it and the pictures in the README |
+| `app/Tilt.swift` | Try in 3D: the Neo in space, turned with the mouse, its keys go down |
+| `app/Solid.swift`, `Render.swift`, `Shader.swift` | The solid Neo: its shape in millimetres, and the Metal renderer with a small ray tracer for the clear keys |
+| `docs/render/neo.py` | The same Neo in Blender, for the pictures in the README |
 | `engine/src/engine.js` | Logic of all buttons and the Infobar |
 | `engine/src/look.js` | What lies on the glass, as layers for the helper |
 | `engine/src/spotify.js`, `volume.js` | The Spotify app on this Mac (works without a login), the Mac's volume |
@@ -47,7 +48,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 
 `./neo try NAME < commands.txt` runs commands on a simulated Neo. For example `down 5`, `up 5`, `snap NAME` (picture of the Neo), `window`, `shot NAME` (picture of the window), `wait 1`. All of them are in `listenForTestCommands` in `app/main.swift`.
 
-`NEO_BOARD=xl ./neo try NAME` simulates an XL (also `classic`, `mini`, `plus`, `plusxl`). `board xl` plugs in another model while it runs, `choose xl` picks it in the window without plugging it in, `try on` makes clicks press buttons. Keys count row by row from 0; on the Neo 8 and 9 are the touch points. `turn 0 3` turns the first dial, `push`/`pull`, `tap X` and `flick X X2` are the other things a + reports, `strip` prints what its fields show. Look at the pictures before saying something looks right.
+`NEO_BOARD=xl ./neo try NAME` simulates an XL (also `classic`, `mini`, `plus`, `plusxl`). `board xl` plugs in another model while it runs, `choose xl` picks it in the window without plugging it in, `try on` makes clicks press buttons. Keys count row by row from 0; on the Neo 8 and 9 are the touch points. `at 7` clicks a key where it is in space, `tilt` prints how the deck is held. `turn 0 3` turns the first dial, `push`/`pull`, `tap X` and `flick X X2` are the other things a + reports, `strip` prints what its fields show. Look at the pictures before saying something looks right.
 
 ## Common changes
 
@@ -61,7 +62,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - **New built-in wallpaper:** `Scenery.looks` and `Walls.builtIn`.
 - **New wallpaper that moves:** its id starts with `live-`. Add it to `Walls.builtIn` and `Scenery.moving`, its frames per second in `Scenery.fps`, a still picture in `Scenery.picture`, and the drawing in `Motion.step` (like `LivingSky`: cache what changes slowly, draw only the moving parts per frame). Everything else (glass room, window, touch lights, pausing) comes from `Motion`. `tests/motion.txt` checks it.
 - **New model:** an entry in `Board.swift`. If it speaks another USB protocol or wants other pictures, also `packets`, `DeckDevice` and `Painter`. Add it to `tests/`.
-- **Another case for the window, or one for another model:** render `case` and `through` with `docs/render/neo.py` (2160 px), join them with `case.py`, load it in `Board.art` and set `pad`, `corner` and `face` to its real proportions. One Blender at a time: several at once corrupt each other's pictures. For Try also `up-case`, `up-through`, `down-case`, `down-through`; `up-real` shows a real display, to compare with. Their angle (`POSE`, `FAR`, `WIDE`) is in `neo.py`, `case.py` and `Tilt.swift` and must be the same in all three.
+- **The shape of the Neo:** `Solid.swift` for the app and `docs/render/neo.py` for Blender have the same numbers, measured on photos of a real one. Change both. One Blender at a time: several at once corrupt each other's pictures.
 - **New Swift file:** put it in `app/`, it is included automatically.
 - **Another Elgato action in the import:** `act` in `ElgatoImport.swift`, and a case in `tests/elgato/` (made-up profile, never a real one).
 - **Another message of the plugin protocol:** `fromPlugin` or `fromPI` in `Plugins.swift`; `tests/plugin/` is a small plugin of our own that tests the host.
@@ -72,9 +73,11 @@ One deck at a time. `Board.now` is the model in use, only `App.use` changes it. 
 
 ## Learned the hard way
 
-- The tilted Neo shows the pictures `GlassRoom` takes for the real one (`Studio.photosNow`), because live glass cannot be turned in space. SwiftUI makes a second, invisible `TiltView` for VoiceOver: only the one with a window may listen for pictures.
+- The Neo in Try shows the pictures `GlassRoom` takes for the real one (`Studio.photosNow`), because live glass cannot be turned in space. SwiftUI makes a second, invisible `TiltView` for VoiceOver: only the one with a window may listen for pictures.
 - Screenshots in tests fail while the display is off: `caffeinate -d ./neo try NAME`.
-- The rendered case lies on top of the keys (`zIndex` 5) and is clear where the displays are. Whatever is dragged or lands has to be above it, whatever belongs in a key below it. Never lay a tint over the clear parts, it changes the colors of the glass.
+- In Edit the case is a picture `Render.front` makes once. It lies on top of the keys (`zIndex` 5) and is clear where the displays are. Whatever is dragged or lands has to be above it, whatever belongs in a key below it. Never lay a tint over the clear parts, it changes the colors of the glass.
+- At `Pose.t` 0 the deck is drawn without perspective, exactly like the picture in Edit. That is why nothing jumps when Try starts.
+- The shader is compiled when the app starts (`makeLibrary(source:)`): Apple's command line tools have no Metal compiler. A mistake in it shows up in the log as "3D:", not while building.
 - The window and the Neo draw glass through the same `Layout.scene()`. Never draw it separately for one of them.
 - `NSGlassEffectView` only renders fully in an active window. `GlassLayer` doesn't have that problem.
 - Photographing our own window needs no Screen Recording permission, but stops while the display sleeps. `GlassRoom.simple()` covers that.

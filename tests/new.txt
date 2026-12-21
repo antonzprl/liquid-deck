@@ -66,19 +66,31 @@ state
 shot case
 try on
 tilt
+tilt
 wait 1
 tilt
-click 755 481
+at 9
 wait .6
 state
-click 402 447
+at 8
 wait .6
 state
 down 6
 wait .3
 shot try
 up 6
+drag 595 165 755 235
+wait 1
+tilt
+shot turned
+at 9
+wait .6
+state
+at 7
+wait .6
+state
 try off
+tilt
 tilt
 wait 1
 tilt

@@ -30,6 +30,12 @@ func log(_ s: String) {
 
 /// tests only: looks active without taking the keyboard away (Liquid Glass is drawn fully only in the active window)
 final class AwakeWindow: NSWindow {
+    override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r }
+    /// out of the way: only the clear tip of its round corner touches the screen, so macOS keeps drawing it. NEO_SHOW=1 puts it in the middle
+    func hideAway() {
+        guard ENV["NEO_SHOW"] == nil, let s = NSScreen.screens.max(by: { $0.frame.maxX < $1.frame.maxX }) else { return }
+        setFrameOrigin(NSPoint(x: s.frame.maxX - 1, y: s.frame.minY - frame.height + 1))
+    }
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
     @objc(_hasActiveAppearance) func active1() -> Bool { true }
@@ -251,7 +257,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if FAKE != nil {       // test clicks reach an inactive window only like this
             let on: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
             for c in ["NSView", "NSScrollView", "NSClipView"] + (window!.contentView.map(allClasses) ?? []) { if let k = NSClassFromString(c) { class_replaceMethod(k, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(on), "B@:@") } }
-            window?.orderFrontRegardless(); return
+            (window as? AwakeWindow)?.hideAway(); window?.orderFrontRegardless(); return
         }
         NSApp.setActivationPolicy(.regular)
         window?.makeKeyAndOrderFront(nil); NSApp.activate()
@@ -432,7 +438,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "forget": studio.forget(.of(w[1]))
                     case "decks": studio.pick = .decks
                     case "try": studio.trying = w[1] == "on"
-                    case "tilt": print("TILT \(String(format: "%.2f", Tilt.seen))")
+                    case "tilt": print("TILT \(String(format: "%.2f", Tilt.seen)) yaw=\(Int(Tilt.pose.yaw.rounded())) pitch=\(Int(Tilt.pose.pitch.rounded()))")
+                    case "at": let i = Int(w[1])!, b = Board.now, k = studio.neo.width / b.face.width, r = i < b.keys ? Studio.rect(i) : CGRect(x: b.pad.x + (i == b.keys ? 51 : 429), y: b.pad.y + 291, width: 0, height: 0), p = Tilt.shown(CGPoint(x: r.midX, y: r.midY), b.face); mouse([studio.neo.minX + p.x * k, studio.neo.minY + p.y * k])       // click a key where it is in space
                     case "sleep": sleep()
                     case "wake": wake()
                     case "window": showWindow()

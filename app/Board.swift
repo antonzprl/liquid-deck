@@ -48,8 +48,8 @@ final class Board {
     var strip: CGRect { let z = 96 / CGFloat(px); return CGRect(x: 0, y: CGFloat(7 + 126 * rows), width: CGFloat(200 * dials) * z, height: 100 * z) }
     var width: CGFloat { dials > 0 ? strip.width.rounded(.up) : CGFloat(126 * cols - 24) }
     var height: CGFloat { infobar ? 320 : dials > 0 ? (strip.maxY + 8).rounded(.up) : CGFloat(126 * rows + 8) }
-    /// rendered case for the window (docs/render), nil: a drawn one. It lies on top of the keys and is clear where the displays are
-    private(set) lazy var art: CGImage? = self === Board.neo ? Glass.load((Bundle.main.resourcePath ?? "") + "/neo.heic") : nil
+    /// the case for the window from Render, nil: a flat one. It lies on top of the keys and is clear where the displays are
+    private(set) lazy var art: CGImage? = self === Board.neo ? Render.front(self, Render.finish) : nil
     /// where the display begins inside the deck in the window. The Neo has its real proportions there: 107 x 78 mm, keys 20 mm apart
     var pad: CGPoint { self === Board.neo ? CGPoint(x: 97, y: 74) : CGPoint(x: 24, y: 24) }
     var corner: CGFloat { self === Board.neo ? 108 : 38 }
