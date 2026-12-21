@@ -116,6 +116,27 @@ def glow(name, strength, color=None, image=None):
     t.links.new(e.outputs["Emission"], o.inputs["Surface"])
     return m
 
+def lcd(strength):
+    """the display as a camera sees it: its real 480 x 320 pixels with dark lines between the rows, a backlight that is never quite black, dimmer from the side"""
+    import numpy as np
+    i = bpy.data.images.load(SCREEN); w, h = i.size; f = w // 480; q = np.empty(w * h * 4, np.float32); i.pixels.foreach_get(q); q = q.reshape(h, w, 4)[: 320 * f, : 480 * f].reshape(320, f, 480, f, 4).mean((1, 3))
+    small = bpy.data.images.new("pixels", 480, 320); small.pixels.foreach_set(q.ravel()); small.pack()
+    m = glow("lcd", strength, image=small); t = m.node_tree; n, k = t.nodes.new, t.links.new; e = t.nodes["Emission"]; im = t.nodes["Image Texture"]; im.interpolation = "Closest"
+    def math_(op, x, y=None, z=None):
+        o = n("ShaderNodeMath"); o.operation = op
+        for v, c in zip((x, y, z), o.inputs):
+            if v is None: continue
+            if isinstance(v, (int, float)): c.default_value = v
+            else: k(v, c)
+        return o.outputs[0]
+    sep = n("ShaderNodeSeparateXYZ"); k(n("ShaderNodeTexCoord").outputs["UV"], sep.inputs[0])
+    row = math_("SMOOTH_MIN", math_("PINGPONG", math_("MULTIPLY", sep.outputs[1], 320), 0.5), 0.30, 0.1); col = math_("SMOOTH_MIN", math_("PINGPONG", math_("MULTIPLY", sep.outputs[0], 480), 0.5), 0.22, 0.1)
+    grid = math_("MULTIPLY", math_("MULTIPLY_ADD", row, 3.0, 0.25), math_("MULTIPLY_ADD", col, 1.6, 0.70))
+    fw = n("ShaderNodeLayerWeight"); fw.inputs[0].default_value = 0.5; side = math_("SUBTRACT", 1.0, math_("MULTIPLY", fw.outputs["Facing"], 0.55))
+    k(math_("MULTIPLY", math_("MULTIPLY", grid, side), strength), e.inputs["Strength"])
+    a = n("ShaderNodeMix"); a.data_type = "RGBA"; a.blend_type = "ADD"; a.inputs["Factor"].default_value = 1; a.inputs["B"].default_value = (0.010, 0.012, 0.018, 1); k(im.outputs["Color"], a.inputs["A"]); k(a.outputs["Result"], e.inputs["Color"])
+    return m
+
 def smooth_loft(name, w, h, r, prof, mat, n=360, bow=0.0, e=2.3, angle=30):
     """prof: (inset, z). The rings keep their points above each other, so light runs over them without waves"""
     return loft(name, [[(x, y, z) for x, y in even(ring(w - 2 * i, h - 2 * i, max(2, r - i * 0.8), n=60, e=e, bow=bow * max(0, 1 - i / 18)), n)] for i, z in prof], mat, angle)
@@ -136,7 +157,7 @@ def key(x, y, img, lift=0.0):
     return [cap, d, m]
 
 def build(screen_light, lights):
-    img = bpy.data.images.load(SCREEN); display = glow("display", screen_light, image=img)
+    display = lcd(screen_light) if PHOTO else glow("display", screen_light, image=bpy.data.images.load(SCREEN))
     # a crisp edge, from there a shallow dish that gets flat towards the keys; vertical sides, the seam, a deep round back
     dish = [(1.0 + 12.5 * t / 24, -0.02 + FACE * (1 - (1 - t / 24) ** 2.1)) for t in range(24, -1, -1)]
     prof = dish + [(0.75, -0.03), (0.5, -0.1), (0.28, -0.24), (0.12, -0.44), (0.03, -0.7), (0, -1.0), (0, -2.6), (0, -4.3), (0.03, -4.42), (0.4, -4.5), (0.4, -4.75), (0.03, -4.83), (0, -4.95),
@@ -156,7 +177,7 @@ def build(screen_light, lights):
     g = slab("bar glass", 0, BAR_Y, 36.6, 8.6, 1.6, [(0.2, FACE - 0.22), (0.06, FACE - 0.27), (0, FACE - 0.4), (0, FACE - 1.0)], glass)
     parts += [f, g, plane("bar picture", 0, BAR_Y, FACE - 1.1, 36.8, 8.75, display, (237 - 120.8, 291 - 28.7, 237 + 120.8, 291 + 28.7))]          # the case hides more of it on the right, see Studio.barShown
     for x, col in zip((-30, 30), lights):
-        parts.append(slab("touch light", x, BAR_Y, 10.5, 1.5, 0.74, [(0.35, FACE + 0.1), (0.15, FACE + 0.06), (0, FACE - 0.08), (0, -3.5)], glow("light", 1.0, col), e=2))
+        parts.append(slab("touch light", x, BAR_Y, 10.5, 1.5, 0.74, [(0.35, FACE + 0.1), (0.15, FACE + 0.06), (0, FACE - 0.08), (0, -3.5)], diffuser(col) if PHOTO else glow("light", 1.0, col), e=2))
         parts.append(loft("dot", [[(x + 0.85 * math.sin(t) * math.cos(u * math.pi / 24), DOTS_Y + 0.85 * math.sin(t) * math.sin(u * math.pi / 24), FACE - 0.3 + 0.72 * math.cos(t)) for u in range(48)] for t in [0.02] + [i * math.pi / 24 for i in range(1, 13)]], shell))
 
     # tipped back on its stand
@@ -183,7 +204,11 @@ def build(screen_light, lights):
     cable = bpy.data.objects.new("cable", cu); sc.collection.objects.link(cable); cu.materials.append(braid())
     return M
 
-CABLE, KIT = "away", ""
+CABLE, KIT, PHOTO = "away", "", False
+def diffuser(col):
+    """the touch lights are milky plastic with an LED behind the middle, so they catch the light of the room too"""
+    m = principled("milky", (0.42, 0.42, 0.43), 0.45, Emission_Strength=0.5); t, n, k = nodes(m); g = n("ShaderNodeTexGradient"); g.gradient_type = "SPHERICAL"; mp = n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.7, 1.7, 1.7); mp.inputs["Location"].default_value = (-0.5 * 1.7, -0.5 * 1.7, -0.5 * 1.7)
+    k(n("ShaderNodeTexCoord").outputs["Generated"], mp.inputs[0]); k(mp.outputs[0], g.inputs[0]); x = n("ShaderNodeMix"); x.data_type = "RGBA"; x.inputs["A"].default_value = tuple(c * 0.45 for c in col) + (1,); x.inputs["B"].default_value = (*col, 1); k(g.outputs["Fac"], x.inputs["Factor"]); k(x.outputs["Result"], t.nodes["Principled BSDF"].inputs["Emission Color"]); return m
 def braid():
     """threads that run around the cable in both directions"""
     m = principled("cable", (0.018, 0.018, 0.02) if BLACK else (0.66, 0.66, 0.67), 0.62); t = m.node_tree; n = t.nodes.new; k = t.links.new
@@ -293,7 +318,7 @@ def place(objects, M):
 
 def keyboard(loc, turn):
     """a flat one with white keys, of no brand"""
-    alu = worn(grain(principled("aluminium", (0.40, 0.40, 0.41), 0.50, Metallic=1.0), 160, 0.16), 0.4, 0.06); cap = worn(grain(principled("keycap", (0.66, 0.655, 0.635), 0.48, Subsurface_Weight=0.08, Subsurface_Scale=0.06), 130, 0.10), 0.9, 0.10, 0.8, 0.22); ink = principled("ink", (0.03, 0.03, 0.035), 0.6)
+    alu = worn(grain(principled("aluminium", (0.42, 0.42, 0.42), 0.55, Metallic=0.35), 160, 0.16), 0.4, 0.06); cap = worn(grain(principled("keycap", (0.66, 0.655, 0.635), 0.48, Subsurface_Weight=0.08, Subsurface_Scale=0.06), 130, 0.10), 0.9, 0.10, 0.8, 0.22); ink = principled("ink", (0.03, 0.03, 0.035), 0.6)
     try: font = bpy.data.fonts.load("/System/Library/Fonts/Helvetica.ttc")
     except Exception: font = None
     P = 19.0; parts = [slab("keyboard", 0, 0, 15 * P + 9, 6 * P + 9, 9, [(0.9, 6.0), (0.35, 5.85), (0.08, 5.5), (0, 5.0), (0, 1.0), (0.6, 0.4)], alu)]
@@ -317,7 +342,7 @@ def keyboard(loc, turn):
 def monitor(loc, turn, picture, light):
     alu = principled("stand", (0.60, 0.60, 0.62), 0.30, Metallic=1.0); w, h = 610, 350; up = 78 + h / 2
     edge = slab("monitor", 0, 0, w, h, 9, [(0.8, 0), (0.2, -0.3), (0, -1), (0, -17), (0.6, -18)], alu); pane = slab("pane", 0, 0, w - 3, h - 3, 8, [(0.2, 0.35), (0, 0.1), (0, -1)], black)
-    im = plane("screen", 0, 0, 0.5, w - 17, h - 17, glow("screen", light, image=bpy.data.images.load(picture)), (105, 40, 405, 240)); parts = [edge, pane, im]
+    im = plane("screen", 0, 0, 0.5, w - 17, h - 17, glow("screen", light, image=bpy.data.images.load(picture)), (0, 0, 480, 320)); parts = [edge, pane, im]
     bpy.context.view_layer.update(); place(parts, Matrix.Translation((0, 0, up * S)) @ Matrix.Rotation(math.radians(90 - 3), 4, "X"))
     parts += [slab("foot", 0, 55, 190, 170, 8, [(0.8, 5.5), (0.2, 5.3), (0, 4.6), (0, 0.4)], alu), slab("neck", 0, 62, 76, 11, 3, [(0, 300), (0, 5)], alu)]
     bpy.context.view_layer.update(); place(parts, Matrix.Translation(loc) @ Matrix.Rotation(math.radians(turn), 4, "Z"))
@@ -339,23 +364,45 @@ def mug(loc, turn):
     h = bpy.data.objects.new("handle", c); sc.collection.objects.link(h); c.materials.append(glaze); o.append(h)
     bpy.context.view_layer.update(); place(o, Matrix.Translation(loc) @ Matrix.Rotation(math.radians(turn), 4, "Z"))
 
+def lint(count, origin, right, up, size, down, color, seed, length=(0.02, 0.10), thick=0.0011, keep=None):
+    """dust: tiny fibres and crumbs that lie where a ray from above hits something. size: width and height of the area in cm"""
+    import random
+    R = random.Random(seed); dg = bpy.context.evaluated_depsgraph_get(); c = bpy.data.curves.new("lint", "CURVE"); c.dimensions = "3D"; c.bevel_depth = thick; c.bevel_resolution = 1; m = principled("lint", color, 0.9, Transmission_Weight=0.0); c.materials.append(m)
+    o = bpy.data.objects.new("lint", c); down = down.normalized()
+    for _ in range(count):
+        q = origin + right * R.uniform(-size[0] / 2, size[0] / 2) + up * R.uniform(-size[1] / 2, size[1] / 2); hit, p, no, _, ob, _ = sc.ray_cast(dg, q, down)
+        if not hit or (keep and not ob.name.startswith(keep)): continue
+        crumb = R.random() < 0.55; L = R.uniform(0.003, 0.010) if crumb else R.uniform(*length) * R.uniform(0.5, 1); t = R.uniform(0, 2 * math.pi); bend = R.uniform(-2.2, 2.2); n = 2 if crumb else 7; f = R.uniform(2.0, 4.5) if crumb else R.uniform(0.6, 1.3)
+        e1 = no.orthogonal().normalized(); e2 = no.cross(e1); s = c.splines.new("POLY"); s.points.add(n - 1); x = p + no * thick * f * 0.8
+        for i in range(n):
+            s.points[i].co = (*x, 1); s.points[i].radius = f; t += bend / n; x = x + (e1 * math.cos(t) + e2 * math.sin(t)) * (L / n) + no * (0 if crumb else R.uniform(-0.0006, 0.0010))
+    sc.collection.objects.link(o); return o
+
+def ripple(m, strength=0.06, scale=9.0):
+    """moulded plastic is never perfectly flat: the reflection in it swims a little"""
+    t, n, k = nodes(m); q = n("ShaderNodeTexNoise"); q.inputs["Scale"].default_value = scale; q.inputs["Detail"].default_value = 5; q.inputs["Roughness"].default_value = 0.7; k(n("ShaderNodeTexCoord").outputs["Object"], q.inputs["Vector"])
+    b = n("ShaderNodeBump"); b.inputs["Strength"].default_value = strength; b.inputs["Distance"].default_value = 0.01; k(q.outputs["Fac"], b.inputs["Height"]); k(b.outputs["Normal"], t.nodes["Principled BSDF"].inputs["Normal"]); return m
+
+def window(at, look, w, h, power, color):
+    """soft daylight: four panes with bars between them, so that whatever is shiny shows a window"""
+    f = (Vector(look) - Vector(at)).normalized(); r_ = f.cross(Vector((0, 0, 1))).normalized(); u = r_.cross(f)
+    for i in (-1, 1):
+        for j in (-1, 1): area(Vector(at) + r_ * i * w * 0.26 + u * j * h * 0.26, w * 0.47, power / 4, color, at=Vector(at) + r_ * i * w * 0.26 + u * j * h * 0.26 + f, sy=h * 0.47)
+
 def desk():
-    """where it really stands: next to the keyboard, late sun through the window on the left. The monitor shows the picture NEO_WALL"""
+    """where it really stands: next to the keyboard, daylight from a window on the left, taken with a phone. The monitor shows the picture NEO_WALL"""
     global CABLE, PHOTO, KIT; CABLE, PHOTO, KIT = "desk", True, os.path.abspath(os.environ["NEO_KIT"])
-    if BLACK: shell.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.0075, 0.0085, 0.0105, 1)          # the warm sun would turn it brown
-    worn(shell, 0.45, 0.07, 0.7, 0.10); worn(glass, 0.9, 0.035); worn(black, 0.8, 0.08)
-    build(1.75, PINK); bpy.context.view_layer.update()
-    slab("floor", 0, 150, 1700, 800, 6, [(1.6, 0), (0.4, -0.5), (0, -2), (0, -26), (1, -28)], worn(oak(), 0.12, 0.10, 0.9, 0.42))
-    keyboard((-22.5, -2.5, 0), 3); monitor((-20, 25, 0), 5, os.environ["NEO_WALL"], 1.2); mug((20.5, 13.5, 0), -24)
-    scanned("potted_plant_04", ("potted_plant_04_pot", "potted_plant_04_plant", "potted_plant_04_ground", "potted_plant_04_dirt"), (27, 36, 0), 40, 0.72); scanned("binder_notebook", ("binder_notebook_closed",), (19.5, -6.5, 0), -12)
-    room(114, 5, 0.62)
-    sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 9.5; sun.angle = math.radians(1.1); sun.color = (1, 0.78, 0.56); so = bpy.data.objects.new("sun", sun); sc.collection.objects.link(so); d = Vector((0.82, -0.26, -0.50)).normalized(); so.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
-    frame = principled("window", (0.6, 0.6, 0.6), 0.6); c = Vector((2, 1, 0)) - d * 140; bars = []
-    def bar(y0, y1, z0, z1): bars.append(mesh("bar", [((c.x) * 10, (c.y + y) * 10, (c.z + z) * 10) for y, z in ((y0, z0), (y1, z0), (y1, z1), (y0, z1))], [(0, 1, 2, 3)], frame, 0))
-    bar(-400, -13, -90, 300); bar(34, 400, -90, 300); bar(-13, 34, -90, -9); bar(-13, 34, 22, 300); bar(8.4, 10.8, -9, 22); bar(-13, 34, 6.6, 8.4)
-    for b in bars: b.visible_camera = b.visible_glossy = b.visible_diffuse = b.visible_transmission = False
-    camera((-8.0, -33.5, 14.5), (1.1, 1.2, 6.5), 41, 0.034, (0, 0.2, 4.4))
-PHOTO = False
+    b = shell.node_tree.nodes["Principled BSDF"]; b.inputs["Roughness"].default_value = 0.44
+    if BLACK: b.inputs["Base Color"].default_value = (0.0125, 0.0125, 0.013, 1)
+    worn(shell, 0.45, 0.06); ripple(glass, 0.05); worn(glass, 0.9, 0.05); worn(black, 0.8, 0.08)
+    M = build(1.45, PINK); bpy.context.view_layer.update(); n = Vector((0, -math.sin(TILT), math.cos(TILT))); up = Vector((0, math.cos(TILT), math.sin(TILT))); c = M @ Vector((0, 0, 0)); X = Vector((1, 0, 0))
+    slab("floor", 0, 150, 1700, 800, 6, [(1.6, 0), (0.4, -0.5), (0, -2), (0, -26), (1, -28)], worn(oak(), 0.12, 0.10, 0.5, 0.42))
+    keyboard((-22.5, -2.5, 0), 3); monitor((-20, 25, 0), 5, os.environ["NEO_WALL"], 1.15); mug((20.5, 13.5, 0), -24)
+    scanned("potted_plant_04", ("potted_plant_04_pot", "potted_plant_04_plant", "potted_plant_04_ground", "potted_plant_04_dirt"), (25, 31, 0), 40, 0.62); scanned("binder_notebook", ("binder_notebook_closed",), (19.5, -6.5, 0), -12)
+    bpy.context.view_layer.update()
+    lint(420, c + n * 8, X, up, (10.6, 7.7), -n, (0.75, 0.72, 0.68), 5, keep=("body", "key", "bar glass")); lint(500, Vector((0, 0, 30)), X, Vector((0, 1, 0)), (60, 40), Vector((0, 0, -1)), (0.62, 0.58, 0.52), 8, (0.05, 0.30), 0.0016, ("floor", "binder", "cap"))
+    room(114, 5, 0.15); window((-112, -44, 92), (0, 4, 3), 50, 80, 175000, (0.93, 0.97, 1.0))
+    camera((-7.6, -31.5, 17.0), (1.7, 2.0, 6.7), 38, 0.082, (0, -0.4, 4.2)); sc.camera.rotation_euler.rotate_axis("Z", math.radians(-1.3))
 LOOKS = dict(check=check, front=front, side=side, back=back, desk=desk)
 LOOKS[LOOK]()
 
@@ -368,20 +415,35 @@ cy.samples = SAMPLES; cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0
 cy.max_bounces = 16; cy.transmission_bounces = 12; cy.glossy_bounces = 8; cy.caustics_refractive = False; cy.caustics_reflective = False; cy.sample_clamp_indirect = 6
 r = sc.render; r.resolution_x = WIDTH; r.resolution_y = WIDTH * 9 // 16; r.filepath = OUT; r.image_settings.file_format = "PNG"
 sc.view_settings.view_transform = "Khronos PBR Neutral"       # keeps the colors of the display as they are
-if PHOTO:                     # a camera instead of a drawing: film that saves the highlights, a glow around bright things, darker corners, grain
-    sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Punchy"; sc.view_settings.exposure = 0.8
-    sc.camera.data.dof.aperture_blades = 9; sc.camera.data.dof.aperture_rotation = 0.3; cy.caustics_refractive = True; cy.sample_clamp_indirect = 4; cy.adaptive_threshold = 0.006
-    g = bpy.data.node_groups.new("film", "CompositorNodeTree"); sc.compositing_node_group = g; g.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
-    rl, gl, le, out = (g.nodes.new(x) for x in ("CompositorNodeRLayers", "CompositorNodeGlare", "CompositorNodeLensdist", "NodeGroupOutput"))
-    gl.inputs["Type"].default_value = "Bloom"; gl.inputs["Threshold"].default_value = 0.9; gl.inputs["Strength"].default_value = 0.16; gl.inputs["Size"].default_value = 0.45
-    le.inputs["Dispersion"].default_value = 0.0025
-    g.links.new(rl.outputs["Image"], gl.inputs["Image"]); g.links.new(gl.outputs["Image"], le.inputs["Image"]); g.links.new(le.outputs["Image"], out.inputs[0])
+if PHOTO:                     # raw light for develop(), more samples and less smoothing: a denoiser wipes away what makes a surface real
+    sc.camera.data.dof.aperture_blades = 0; cy.caustics_refractive = True; cy.sample_clamp_indirect = 6; cy.adaptive_threshold = 0.004; cy.denoising_prefilter = "ACCURATE"
+    sc.view_settings.view_transform = "Raw"; r.image_settings.file_format = "OPEN_EXR"; r.image_settings.color_depth = "16"; r.filepath = OUT + ".exr"
 if len(a) > 6: bpy.ops.wm.save_as_mainfile(filepath=a[6])
-bpy.ops.render.render(write_still=True)
-if PHOTO:                     # grain and corners, on the finished picture
+DEVELOP = os.environ.get("NEO_DEVELOP")          # only develop the last raw picture again
+if not DEVELOP: bpy.ops.render.render(write_still=True)
+
+def develop(raw, out, ev=0.0):
+    """what a phone does with the light: lens, sensor, brightened shadows, tone curve, sharpening"""
     import numpy as np
-    im = bpy.data.images.load(OUT); w, h = im.size; q = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(q); q = q.reshape(h, w, 4)
-    y, x = np.mgrid[0:h, 0:w]; far = ((x / w - 0.5) ** 2 + ((y / h - 0.5) * h / w) ** 2) / 0.33; R = np.random.default_rng(3); n = R.normal(0, 1, (h, w)); n = (n + np.roll(n, 1, 0) + np.roll(n, 1, 1) + np.roll(n, (1, 1), (0, 1))) / 2
-    light = q[..., :3].mean(-1); q[..., :3] = np.clip(q[..., :3] * (1 - 0.24 * far)[..., None] + (n * 0.0045 * (0.35 + 1.3 * np.sqrt(np.clip(light * (1 - light), 0, 1))))[..., None], 0, 1)
-    c = q[..., :3]; c = np.clip((c - 0.022) / 0.90, 0, 1); q[..., :3] = c + (c * c * (3 - 2 * c) - c) * 0.45          # deeper blacks, clearer lights
-    im.pixels.foreach_set(q.ravel()); im.filepath_raw = OUT; im.file_format = "PNG"; im.save()
+    im = bpy.data.images.load(raw); im.colorspace_settings.name = "Non-Color"; w, h = im.size; q = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(q); I = np.clip(q.reshape(h, w, 4)[..., :3].astype(np.float64), 0, 60); R = np.random.default_rng(3); k = w / 2400
+    fy, fx = np.fft.fftfreq(2 * h)[:, None], np.fft.rfftfreq(2 * w)[None]
+    def blur(a, s):
+        p = np.pad(a, ((h // 2, h - h // 2), (w // 2, w - w // 2)), mode="symmetric"); return np.fft.irfft2(np.fft.rfft2(p) * np.exp(-2 * (math.pi * s) ** 2 * (fx ** 2 + fy ** 2)), s=p.shape)[h // 2: h // 2 + h, w // 2: w // 2 + w]
+    def each(f, a): return np.stack([f(a[..., c]) for c in range(3)], -1)
+    luma = lambda a: a @ np.array([0.2126, 0.7152, 0.0722])
+    m = I.reshape(-1, 3).mean(0); I *= (m[1] / m) ** 0.45          # white balance: phones take out about half of a tint
+    I *= 2 ** ev * 0.142 / np.exp(np.log(luma(I) + 0.004).mean())
+    I = 0.972 * each(lambda c: blur(c, 0.62 * k), I) + 0.018 * each(lambda c: blur(c, 9 * k), I) + 0.007 * each(lambda c: blur(c, 60 * k), I) + 0.003 * each(lambda c: blur(c, 320 * k), I)          # the lens: sharp, but every light spreads a little
+    y, x = np.mgrid[0:h, 0:w]; dx, dy = x - w / 2, y - h / 2; far = (dx ** 2 + dy ** 2) / (w * w / 4 + h * h / 4)
+    def zoom(c, z):
+        u, v = np.clip(dx * z + w / 2, 0, w - 1.001), np.clip(dy * z + h / 2, 0, h - 1.001); a, b = u.astype(int), v.astype(int); u, v = u - a, v - b
+        return (c[b, a] * (1 - u) + c[b, a + 1] * u) * (1 - v) + (c[b + 1, a] * (1 - u) + c[b + 1, a + 1] * u) * v
+    I[..., 0] = zoom(I[..., 0], 0.99965); I[..., 2] = zoom(I[..., 2], 1.00035); I *= (1 - 0.30 * far)[..., None]
+    n = R.normal(0, 1, (h, w, 4)); grey = blur(n[..., 3], 0.55) * 2.0; color = each(lambda c: blur(c, 2.2) * 7.5, n[..., :3]); I += np.sqrt(0.00007 * np.clip(I, 0, 0.5) + 0.0000008) * (0.85 * grey[..., None] + 0.40 * color)          # few photons, uneven dark parts
+    I = np.clip(I, 1e-5, None); L = np.log2(luma(I) + 1e-4)          # brighten shadows and save lights area by area, without halos at the edges
+    s = 60 * k; mean = blur(L, s); var = blur(L * L, s) - mean ** 2; A = var / (var + 0.9); base = blur(A, s) * L + blur(mean * (1 - A), s); mid = math.log2(0.15); new = mid + (base - mid) * 0.88 + (L - base) * 1.10; I *= 2 ** (new - L)[..., None]
+    g = luma(I)[..., None]; I = g + (I - g) * 1.10; white = 3.2; I = np.clip(I, 0, None); f = lambda v: v * (1 + v / white ** 2) / (1 + v); T = 0.55 * f(I * 1.75) + 0.45 * I * (f(g * 1.75) / g); T = np.clip(T * 1.06, 0, 1)
+    T = np.where(T <= 0.0031308, T * 12.92, 1.055 * np.clip(T, 1e-9, None) ** (1 / 2.4) - 0.055); T = T + (T * T * (3 - 2 * T) - T) * 0.60
+    g = luma(T); T += np.clip(0.50 * (g - blur(g, 1.3 * k)) + 0.18 * (g - blur(g, 5 * k)), -0.09, 0.09)[..., None]          # sharpening
+    q[:] = 1; q.reshape(h, w, 4)[..., :3] = np.clip(T, 0, 1); o = bpy.data.images.new("photo", w, h); o.pixels.foreach_set(q); o.filepath_raw = out; o.file_format = "PNG"; o.save()
+if PHOTO: develop(OUT + ".exr", OUT, float(os.environ.get("NEO_EV", 0)))
