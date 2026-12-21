@@ -12,6 +12,9 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Deck.swift` | Pages and presses: tells the engine what is on the page |
 | `app/EngineHost.swift` | Starts the engine and passes messages between it and the app |
 | `app/Model.swift` | The layout, its file, undo, the list of buttons (`Kind.list`) |
+| `app/Pictures.swift` | Your own pictures and Elgato's: a copy in the data folder and a glass version without the background |
+| `app/ElgatoImport.swift` | Reads Elgato profiles and turns Elgato's actions into ours |
+| `app/Plugins.swift`, `PluginPanel.swift` | Runs Elgato plugins over Elgato's WebSocket protocol, and shows their settings pages |
 | `app/LiquidGlass.swift`, `GlassRoom.swift` | Live glass, photographed from a window outside the screen |
 | `app/Glass.swift` | Calculated glass, used if the live one does not work |
 | `app/Walls.swift`, `Scenery.swift` | Wallpapers, the sun, drawing the built-in wallpapers |
@@ -58,6 +61,8 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - **New model:** an entry in `Board.swift`. If it speaks another USB protocol or wants other pictures, also `packets`, `DeckDevice` and `Painter`. Add it to `tests/`.
 - **Another case for the window, or one for another model:** render `case` and `through` with `docs/render/neo.py` (2160 px), join them with `case.py`, load it in `Board.art` and set `pad`, `corner` and `face` to its real proportions. One Blender at a time: several at once corrupt each other's pictures. For Try also `up-case`, `up-through`, `down-case`, `down-through`; `up-real` shows a real display, to compare with. Their angle (`POSE`, `FAR`, `WIDE`) is in `neo.py`, `case.py` and `Tilt.swift` and must be the same in all three.
 - **New Swift file:** put it in `app/`, it is included automatically.
+- **Another Elgato action in the import:** `act` in `ElgatoImport.swift`, and a case in `tests/elgato/` (made-up profile, never a real one).
+- **Another message of the plugin protocol:** `fromPlugin` or `fromPI` in `Plugins.swift`; `tests/plugin/` is a small plugin of our own that tests the host.
 
 ## Models
 
@@ -79,3 +84,6 @@ One deck at a time. `Board.now` is the model in use, only `App.use` changes it. 
 - Only one program can own the Neo, and only one can listen on port 47811. Two copies of the app get in each other's way.
 - Claude Code only runs a status line in the terminal, not in the Claude desktop app. That is why the optional usage check exists.
 - Spotify renews its login with a new token each time, so two programs can't share one.
+- Plugins from Elgato's Marketplace are encrypted (the manifest starts with `ELGATO`). Never try to open them: we only say so. Open plugins work.
+- A plugin key's face is a normal custom key for the engine: the plugin's picture goes through `Pictures` (folder `plugin-images/`, tidied) and lands in `look`. Plugins never talk to the engine.
+- `tests/elgato.txt` runs after the other tests, not beside them: its window and plugin slow down their timing checks.

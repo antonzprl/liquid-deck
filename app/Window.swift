@@ -29,7 +29,11 @@ struct Glyph: View {
     var color = Color.white
     var body: some View {
         if name == "claude" { ClaudeMark().stroke(color, style: StrokeStyle(lineWidth: size * 0.13, lineCap: .round)).frame(width: size * 1.5, height: size * 1.5) }
-        else if name.hasPrefix("/") { if let i = NSImage(contentsOfFile: name) { Image(nsImage: i).resizable().interpolation(.high).frame(width: size * 1.9, height: size * 1.9) } }
+        else if name.hasPrefix("/") {
+            let g = name.contains("/glass/") ? name : Pictures.isOwn(name) ? Pictures.glass(name) : nil       // a symbol cut out of its picture: as big as an SF Symbol
+            if let g, let i = NSImage(contentsOfFile: g) { Image(nsImage: i).resizable().interpolation(.high).frame(width: size * 1.3, height: size * 1.3) }
+            else if let i = NSImage(contentsOfFile: name) { Image(nsImage: i).resizable().interpolation(.high).frame(width: size * 1.9, height: size * 1.9) }
+        }
         else if name.hasPrefix("text:") { Text(name.dropFirst(5)).font(.system(size: size, weight: .semibold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.4) }
         else { Image(systemName: name).font(.system(size: size, weight: .semibold)).foregroundStyle(color) }
     }
@@ -150,7 +154,7 @@ struct Library: View {
     @ObservedObject var s: Studio
     var body: some View {
         let q = s.query.trimmingCharacters(in: .whitespaces).lowercased()
-        let groups = Kind.list.map { g in (g.0, g.1.filter { q.isEmpty || "\($0.name) \($0.detail)".lowercased().contains(q) }) }.filter { !$0.1.isEmpty }
+        let groups = (Kind.list + [("Plugins", Kind.plugins(s.plugins))]).map { g in (g.0, g.1.filter { q.isEmpty || "\($0.name) \($0.detail)".lowercased().contains(q) }) }.filter { !$0.1.isEmpty }
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.55))
@@ -174,6 +178,7 @@ struct Library: View {
                         }
                     }
                     if groups.isEmpty { Text("No button called “\(s.query)”.").foregroundStyle(.white.opacity(0.6)).padding(.top, 20) }
+                    if q.isEmpty { Button("Install Elgato Plugin…") { s.choosePlugin() }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium).help("Runs plugins made for Elgato’s Stream Deck app") }
                 }.padding(14)
                 }
             }.scrollIndicators(.never)
@@ -186,13 +191,14 @@ struct LibraryItem: View {
     @State private var over = false
     var body: some View {
         VStack(spacing: 5) {
-            Chip(key: Key(kind: kind.id), size: 52).scaleEffect(over ? 1.07 : 1).animation(.pop, value: over)
+            Chip(key: kind.opts != nil ? Key(kind: "plugin", icon: kind.icon) : Key(kind: kind.id), size: 52).scaleEffect(over ? 1.07 : 1).animation(.pop, value: over)
             Text(kind.name).font(.system(size: 11)).multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity).opacity(s.used(kind) ? 0.36 : 1).contentShape(Rectangle()).onHover { over = $0 }
         .gesture(DragGesture(minimumDistance: 5, coordinateSpace: .named("win"))
             .onChanged { g in if s.drag == nil { s.startDrag(kind, at: g.location) }; s.move(g.location) }.onEnded { _ in s.drop() })
         .onTapGesture { s.add(kind) }
+        .contextMenu { if let p = kind.opts?["plugin"], let n = s.plugins?.installed[p]?.name { Button("Remove Plugin “\(n)”…") { s.removePlugin(p) } } }
         .help(s.used(kind) ? "\(kind.detail). Already on this page" : kind.detail)
         .accessibilityElement(children: .ignore).accessibilityLabel(kind.name).accessibilityAddTraits(.isButton).accessibilityAction { s.add(kind) }
     }

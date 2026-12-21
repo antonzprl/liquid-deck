@@ -30,3 +30,23 @@ snap imported
 page 4
 wait 1
 snap folder
+plugin tests/plugin/com.example.counter.sdPlugin
+plugin tests/plugin/com.example.locked.sdPlugin
+page 0
+key 2 {"kind": "plugin", "opts": {"plugin": "com.example.counter", "action": "com.example.counter.count", "name": "Count", "settings": "{\"count\":5}"}}
+wait 2
+faces
+down 2
+up 2
+wait 1
+faces
+settings 2
+snap counted
+pick 2 1
+wait 3
+settings 2
+shot pluginpage
+click 130 82
+type count
+wait 1
+shot library

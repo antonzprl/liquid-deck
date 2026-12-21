@@ -19,6 +19,8 @@ final class Deck {
     let lamps = Lamps(), knobs = Knobs(), connections: Connections
     var setLight: (Int) -> Void = { _ in }        // brightness of the deck, from a dial
     var onSetup: ((Int) -> Void)?                 // a key was pressed that needs to be set up first
+    var plugins: PluginHost? { didSet { plugins?.onFace = { [weak self] in self?.sync() }; plugins?.onAlert = { [weak self] c, ok in self?.pluginAlert(c, ok) } } }
+    private var pluginDown: [Int: String] = [:]      // key -> plugin context that got keyDown
     private var drift: Timer?
     private var states: [String: Int] = [:]
     private struct Live { let ctx, action: String, settings: [String: Any], place: String }
@@ -55,11 +57,17 @@ final class Deck {
         guard let k = p.key(slot) else { return Live(ctx: ctx, action: "empty", settings: s, place: p.wall) }
         let kind = Kind.of(k)
         var look: [String: String] = [:]
-        look["icon"] = k.icon; look["color"] = k.color; look["tint"] = k.tint
-        if let i = k.icon, Pictures.isOwn(i) {          // glass version unless you want it as it is
+        var icon = k.icon, label = k.label
+        if k.kind == "plugin", let ph = plugins, ph.action(k) != nil {          // what the plugin draws, else what the profile brought
+            let f = ph.face(ctx, k)
+            if let i = f.image { icon = i }
+            if let t = f.title { label = t.replacingOccurrences(of: "\n", with: " ") }
+        }
+        look["icon"] = icon; look["color"] = k.color; look["tint"] = k.tint
+        if let i = icon, Pictures.isOwn(i) {          // glass version unless you want it as it is
             if k.original == true { look["full"] = "1" } else if let g = Pictures.glass(i) { look["icon"] = g; look["glyph"] = "1" }
         }
-        if let l = k.label, !l.isEmpty { look["label"] = l; look["labelAt"] = k.labelAt; look["labelColor"] = k.labelColor; look["labelSize"] = k.labelSize.map { String($0) } }
+        if let l = label, !l.isEmpty { look["label"] = l; look["labelAt"] = k.labelAt; look["labelColor"] = k.labelColor; look["labelSize"] = k.labelSize.map { String($0) } }
         if !look.isEmpty { s["look"] = look }
         if kind.engine == "custom" { s["icon"] = kind.icon }
         if needsSetup(k) {        // a plain key that says so; a press opens the window there
@@ -77,7 +85,7 @@ final class Deck {
         case "lamp": return (k.opts?["shortcut"] ?? "").isEmpty && k.press == nil
         case "dictate": return (k.opts?["hotkey"] ?? "").isEmpty
         case "u5", "u7": return !connections.usage
-        case "plugin": return true                    // until Liquid Deck runs plugins
+        case "plugin": return plugins?.action(k) == nil       // until its plugin is installed
         default: return false
         }
     }
@@ -95,6 +103,16 @@ final class Deck {
     func sync() {
         if page >= store.layout.pages.count { page = store.layout.pages.count - 1; onPage?() }
         painter.show(page: now.id); lights(); knobs.use(now.knobs)
+        if let ph = plugins {
+            var w: [String: PluginHost.Inst] = [:]
+            for i in 0..<Board.now.keys where now.top(i) == i {
+                guard let k = now.key(i), k.kind == "plugin", let p = k.opts?["plugin"], let a = k.opts?["action"], ph.action(k) != nil else { continue }
+                let set = (k.opts?["settings"]).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any] ?? [:]
+                let c = "p\(now.id)-\(i)"
+                w[c] = .init(ctx: c, plugin: p, action: a, col: Board.now.col(i), row: Board.now.row(i), settings: set)
+            }
+            ph.show(w)
+        }
         guard host.connected else { return }
         let want = Board.now.slots.map(wanted)
         func same(_ a: Live, _ b: Live) -> Bool { a.ctx == b.ctx && a.action == b.action && a.place == b.place }
@@ -176,6 +194,7 @@ final class Deck {
         guard let k = now.key(i), let l = live[i] else { return }
         let kind = Kind.of(k)
         if needsSetup(k) { if k.press == nil { onSetup?(i) }; tell("neoPress", l.ctx, ["down": true]); pressed[i] = Press(ctx: l.ctx, hold: nil, used: k.press == nil); return }
+        if k.kind == "plugin" && k.press == nil && k.hold == nil && k.double == nil { pluginDown[i] = "p\(now.id)-\(i)"; tell("neoPress", l.ctx, ["down": true]); plugins?.key(pluginDown[i]!, true); return }
         // buttons left as they are go straight to the engine
         if kind.tall || (kind.engine != "custom" && k.press == nil && k.hold == nil && k.double == nil) { down[i] = l.ctx; send("keyDown", l, i); return }
         var p = Press(ctx: l.ctx, hold: nil)
@@ -195,13 +214,16 @@ final class Deck {
     }
     private func release(_ i: Int) {
         if let c = down.removeValue(forKey: i), let l = live[i], l.ctx == c { send("keyUp", l, i) }
+        if let c = pluginDown.removeValue(forKey: i) { plugins?.key(c, false); if let l = live[i] { tell("neoPress", l.ctx, ["down": false]) } }
         guard let p = pressed.removeValue(forKey: i) else { return }
         p.hold?.cancel()
         tell("neoPress", p.ctx, ["down": false])
         guard !p.used, let k = now.key(i), live[i]?.ctx == p.ctx else { return }
         let go = { [weak self] in
             guard let self else { return }
-            if let a = k.press, a.kind != "default" { self.run(a, p.ctx) } else { self.tell("neoDo", p.ctx, ["what": "press"]) }
+            if let a = k.press, a.kind != "default" { self.run(a, p.ctx) }
+            else if k.kind == "plugin" { let c = "p\(self.now.id)-\(i)"; self.plugins?.key(c, true); self.plugins?.key(c, false) }
+            else { self.tell("neoDo", p.ctx, ["what": "press"]) }
         }
         if let d = k.double, d.kind != "none" {       // wait a moment: it might become a double press
             let w = DispatchWorkItem { [weak self] in self?.tapped[i] = nil; go() }
@@ -212,7 +234,7 @@ final class Deck {
     func releaseAll() {
         if !touched.now.isEmpty { touched.now = [] }
         for i in pressed.keys { pressed[i]!.used = true }
-        for i in Set(down.keys).union(pressed.keys) { release(i) }
+        for i in Set(down.keys).union(pressed.keys).union(pluginDown.keys) { release(i) }
         tapped.values.forEach { $0.cancel() }; tapped = [:]
     }
     var byMouse = false                       // the last press was a click in the window
@@ -230,6 +252,11 @@ final class Deck {
                     failed: { [weak self] in log("action \(a.kind): \($0)"); if let ctx { self?.tell("neoError", ctx) } })
     }
 
+    private func pluginAlert(_ ctx: String, _ ok: Bool) {
+        guard let d = ctx.firstIndex(of: "-"), let p = Int(ctx.dropFirst().prefix(upTo: d)), let slot = Int(ctx[ctx.index(after: d)...]) else { return }
+        if ok { if let l = live[slot], l.ctx == ctx { tell("neoPress", l.ctx, ["down": true]); DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.tell("neoPress", l.ctx, ["down": false]) } } }
+        else { painter.alert(page: p, slot: slot) }
+    }
     private func handle(_ m: [String: Any]) {
         guard let e = m["event"] as? String else { return }
         if e == "logMessage" { return }       // the engine writes its own log file

@@ -1,0 +1,7 @@
+{
+  "Name": "Counter", "Author": "Liquid Deck tests", "UUID": "com.example.counter", "Version": "1.0.0", "SDKVersion": 2,
+  "Description": "Counts presses. Only for testing Liquid Deck's plugin host.", "Icon": "icon", "CodePath": "plugin.js", "PropertyInspectorPath": "pi.html",
+  "OS": [{ "Platform": "mac", "MinimumVersion": "12" }], "Software": { "MinimumVersion": "6.4" },
+  "Actions": [{ "UUID": "com.example.counter.count", "Name": "Count", "Icon": "icon", "Tooltip": "Counts presses", "Controllers": ["Keypad"],
+                "States": [{ "Image": "key", "Title": "Count" }, { "Image": "key" }] }]
+}

@@ -130,7 +130,7 @@ function iconLayer(icon, c, k = {}) {
   if (icon === "claude") return { t: "claude", x: 72, y: 72, s: 88, c, bold: 0.5 };
   if (icon.startsWith("/") && k.full) return { t: "img", p: icon, x: 0, y: 0, w: 144, h: 144, sd: false };          // your picture as it is
   if (icon.startsWith("/") && k.glyph) return { t: "img", p: icon, x: 41, y: 41, w: 62, h: 62 };                   // its symbol on the glass, as big as an SF Symbol
-  if (icon.startsWith("/") && /\/images\/[^/]+$/.test(icon)) return { t: "img", p: icon, x: 30, y: 30, w: 84, h: 84, r: 18, hl: true };   // a photo
+  if (icon.startsWith("/") && /images\/[^/]+$/.test(icon)) return { t: "img", p: icon, x: 30, y: 30, w: 84, h: 84, r: 18, hl: true };   // a photo
   if (icon.startsWith("/")) return { t: "img", p: icon, x: 25, y: 25, w: 94, h: 94 };
   if (icon.startsWith("text:")) { const s = icon.slice(5); return { t: "text", s, z: [...s].length > 2 ? 34 : 50, w: "semibold", c, x: 72, y: 72, mw: 112 }; }
   return { t: "sym", n: icon, s: 48, w: "semibold", c, x: 72, y: 72 };

@@ -141,7 +141,7 @@ enum ElgatoImport {
         // a plugin's action: kept with its settings, it works once the plugin is installed
         let pid = plugin.isEmpty ? (u.components(separatedBy: ".").dropLast().joined(separator: ".")) : plugin
         c.r.plugins[pid] = ((a["Plugin"] as? [String: Any])?["Name"] as? String) ?? pid
-        var o = ["plugin": pid, "action": a["UUID"] as? String ?? u, "name": a["Name"] as? String ?? ""]
+        var o = ["plugin": pid, "action": a["UUID"] as? String ?? u, "name": a["Name"] as? String ?? "", "pluginName": c.r.plugins[pid] ?? pid]
         if !s.isEmpty, let d = try? JSONSerialization.data(withJSONObject: s), let t = String(data: d, encoding: .utf8) { o["settings"] = t }
         return Key(kind: "plugin", opts: o)
     }

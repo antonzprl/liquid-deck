@@ -98,6 +98,7 @@ struct Layout: Codable, Equatable {
 struct Kind: Identifiable {
     let id, name, icon, detail: String
     var engine = "custom", press: String?, hold: String?, first: Act?, tall = false, many = false
+    var opts: [String: String]?                               // an action of an installed plugin: which one
     static let list: [(String, [Kind])] = [
         ("Make Your Own", [
             Kind(id: "blank", name: "Your Own", icon: "sparkles", detail: "You decide what it does", first: Act(), many: true),
@@ -124,7 +125,14 @@ struct Kind: Identifiable {
     static let plugin = Kind(id: "plugin", name: "Plugin", icon: "puzzlepiece.extension.fill", detail: "An action of an Elgato plugin", press: "What the Plugin Does", many: true)
     static let all = Dictionary(uniqueKeysWithValues: (list.flatMap { $0.1 } + [plugin]).map { ($0.id, $0) })
     static func of(_ k: Key) -> Kind { all[k.kind] ?? list[0].1[0] }
-    func make() -> Key { Key(kind: id, press: first) }
+    func make() -> Key { opts != nil ? Key(kind: "plugin", opts: opts) : Key(kind: id, press: first) }
+    /// the actions of installed plugins, for the library
+    static func plugins(_ h: PluginHost?) -> [Kind] {
+        (h?.installed.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } ?? []).flatMap { p in
+            p.actions.map { a in Kind(id: "plugin:" + a.uuid, name: a.name, icon: h?.icon(a) ?? "puzzlepiece.extension.fill", detail: a.tooltip.isEmpty ? "From \(p.name)" : a.tooltip, many: true,
+                                      opts: ["plugin": p.uuid, "action": a.uuid, "name": a.name]) }
+        }
+    }
 }
 
 let PALETTE: [(String, String)] = [("Red", "#ff453a"), ("Orange", "#ff9f0a"), ("Yellow", "#ffd60a"), ("Green", "#30d158"), ("Blue", "#0a84ff"), ("Purple", "#bf5af2")]
@@ -175,6 +183,8 @@ final class Store: ObservableObject {
         lastEdit = (key, Date())
         layout = l; changed()
     }
+    /// a change nobody made by hand (a plugin keeping its settings): saved, but not a step of undo
+    func quietly(_ change: (inout Layout) -> Void) { var l = layout; change(&l); guard l != layout else { return }; layout = l; changed() }
     func undo() { guard let l = past.popLast() else { return }; lastEdit = ("", .distantPast); layout = l; changed() }
     private func changed() {
         Walls.suns = layout.suns ?? []; Walls.place = layout.place

@@ -46,7 +46,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     var room: GlassRoom?                                  // live glass; nil = the engine draws
     var studio: Studio!, window: NSWindow?
     var autoPage: (id: Int, back: Int)?                  // page that came with an app, and where to go back to
-    let painter = Painter()
+    let painter = Painter(), plugins = PluginHost()
     var host: EngineHost!, deck: Deck!
     var link: Link?
     var fake: FakeDeck?, plugged = Board.now, unplugged = false, switching = false
@@ -67,7 +67,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                           env: ["NEO_DATA": BASE, "NEO_PX": String(Board.now.px)].merging(room == nil ? [:] : ["NEO_GLASS": "live"]) { $1 }.merging(ENV["NEO_HOME"].map { ["HOME": $0] } ?? [:]) { $1 })
         deck = Deck(host: host, painter: painter, store: layout, connections: Connections(path: BASE + "/connections.json"), page: FAKE != nil ? 0 : store.integer(forKey: Board.now.pageKey))
         deck.onSetup = { [unowned self] i in showWindow(); studio.setUp(i) }
+        deck.plugins = plugins
+        plugins.onSettings = { [unowned self] ctx, set in       // a plugin or its settings page keeps settings: in the layout, like Elgato
+            guard let d = ctx.firstIndex(of: "-"), let pid = Int(ctx.dropFirst().prefix(upTo: d)), let slot = Int(ctx[ctx.index(after: d)...]) else { return }
+            let text = (try? JSONSerialization.data(withJSONObject: set, options: .sortedKeys)).map { String(decoding: $0, as: UTF8.self) }
+            layout.quietly { l in if let i = l.pages.firstIndex(where: { $0.id == pid }), l.pages[i].slots.indices.contains(slot), l.pages[i].slots[slot]?.kind == "plugin" { l.pages[i].slots[slot]!.opts?["settings"] = set.isEmpty ? nil : text } }
+        }
         studio = Studio(store: layout, deck: deck, faces: faces, alive: alive, brightness: store.object(forKey: "brightness") as? Int)
+        studio.plugins = plugins
+        plugins.onSwitch = { [unowned self] in deck.sync(); studio.objectWillChange.send() }
+        plugins.start()
         if FAKE == nil, let l = store.stringArray(forKey: "boards") { studio.boards = Board.all.filter { b in b === Board.now || l.contains(b.id) } }
         alive.knobs = deck.knobs; deck.knobs.brightness = studio.brightness; deck.knobs.use(deck.now.knobs)
         deck.setLight = { [unowned self] v in studio.brightness = Double(v); studio.setBrightness(v) }
@@ -101,6 +110,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                 guard let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, let id = a.bundleIdentifier else { return }
                 if a != .current { deck.lastApp = a }
                 front(id)
+            }
+            for (name, on) in [(NSWorkspace.didLaunchApplicationNotification, true), (NSWorkspace.didTerminateApplicationNotification, false)] {
+                c.addObserver(forName: name, object: nil, queue: .main) { [unowned self] n in if let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier { plugins.app(id, launched: on) } }
             }
             c.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [unowned self] _ in sleep() }
             c.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [unowned self] _ in wake() }
@@ -310,10 +322,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         deck.releaseAll(); painter.detach(logo: true); link = nil; l.close()
     }
     func sleep() { log("Mac goes to sleep"); deck.releaseAll(); painter.sleep(); sleeping = true }
-    func wake() { log("Mac woke up"); sleeping = false; painter.wake(); tick() }
+    func wake() { log("Mac woke up"); sleeping = false; painter.wake(); plugins.wake(); tick() }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
-        if !quitting { quitting = true; layout.save(); letGo(); host.stop(); log("quit"); logQ.sync {} }
+        if !quitting { quitting = true; layout.save(); letGo(); host.stop(); plugins.stopAll(); log("quit"); logQ.sync {} }
         return .terminateNow
     }
 
@@ -345,6 +357,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         add("Restart Engine", #selector(restartEngine))
         add("Connections…", #selector(openConnections))
         add("Import Elgato Profile…", #selector(importElgato))
+        add("Install Elgato Plugin…", #selector(installPlugin))
         add("Show Log", #selector(showLog))
         m.addItem(.separator())
         add("Open at Login", #selector(toggleLogin), on: atLogin)
@@ -356,6 +369,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     @objc func pickBoard(_ s: NSMenuItem) { choose(Board.all[s.tag]) }
     @objc func restartEngine() { host.stop(); if link != nil { host.start() } }
     @objc func openConnections() { showWindow(); studio.pick = .connections }
+    @objc func installPlugin() { showWindow(); studio.choosePlugin() }
     @objc func importElgato() { showWindow(); studio.chooseElgatoProfile() }
     @objc func showLog() { NSWorkspace.shared.open(URL(fileURLWithPath: BASE + "/app.log")) }
     @objc func openAX() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
@@ -449,6 +463,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "pick": studio.pick = w[1] == "bar" ? .bar : w[1] == "touch" ? .touch : w[1] == "page" ? .page : w[1] == "dial" ? .dial(Int(w[2])!) : .key(Int(w[1])!); studio.tab = w.count > 2 ? Int(w[2])! : 0
                     case "key": let i = Int(w[1])!, d = Data(w[2...].joined(separator: " ").utf8); studio.edit { $0.slots[i] = try? JSONDecoder().decode(Key.self, from: d) }
                     case "picture": let i = Int(w[1])!; if let p = Pictures.add(URL(fileURLWithPath: w[2])) { studio.editKey(i) { $0.icon = p; $0.original = w.count > 3 ? true : nil }; print("PICTURE \(i) glass=\(Pictures.glass(p) != nil)") } else { print("PICTURE \(i) unreadable") }
+                    case "plugin": let r = plugins.install(URL(fileURLWithPath: w[1]), ask: false); print("PLUGIN \(r?.uuid ?? "none") actions=\(r?.actions.count ?? 0) locked=\(plugins.locked)")
+                    case "manifest": let p = Plugin.read(w[1...].joined(separator: " ")); print("MANIFEST \(p?.uuid ?? "none") code=\(p.map { ($0.code as NSString?)?.lastPathComponent ?? "-" } ?? "-") html=\(p?.html ?? false) actions=\(p?.actions.map(\.name).joined(separator: "|") ?? "")")
+                    case "faces": print("FACES " + (0..<Board.now.keys).compactMap { i in deck.now.key(i).flatMap { k in k.kind == "plugin" ? "\(i):" + (plugins.face("p\(deck.now.id)-\(i)", k).title ?? "-") : nil } }.joined(separator: " "))
+                    case "settings": print("SETTINGS " + (deck.now.key(Int(w[1])!)?.opts?["settings"] ?? "-"))
                     case "import": studio.importElgato(URL(fileURLWithPath: w[1...].joined(separator: " ")))
                     case "quit": NSApp.terminate(nil)
                     default: print("?", line)

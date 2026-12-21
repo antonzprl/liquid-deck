@@ -8,18 +8,18 @@ enum Pictures {
     static let side = 288                                     // twice the key, enough for every model
 
     /// a copy in the data folder, so the picture stays when the original moves; the path of the copy
-    static func add(_ url: URL) -> String? { NSImage(contentsOf: url).flatMap { add($0) } }
-    static func add(data: Data) -> String? { NSImage(data: data).flatMap { add($0) } }
+    static func add(_ url: URL, in folder: String? = nil) -> String? { NSImage(contentsOf: url).flatMap { add($0, in: folder) } }
+    static func add(data: Data, in folder: String? = nil) -> String? { NSImage(data: data).flatMap { add($0, in: folder) } }
     /// "data:image/png;base64,...", "data:image/svg+xml;charset=utf8,<svg ...>" or a file
-    static func add(uri: String, folder: String? = nil) -> String? {
+    static func add(uri: String, folder: String? = nil, in to: String? = nil) -> String? {
         if uri.hasPrefix("data:"), let comma = uri.firstIndex(of: ",") {
             let head = uri[..<comma], body = String(uri[uri.index(after: comma)...])
-            if head.hasSuffix(";base64") { return Data(base64Encoded: body, options: .ignoreUnknownCharacters).flatMap { add(data: $0) } }
-            return add(data: Data((body.removingPercentEncoding ?? body).utf8))
+            if head.hasSuffix(";base64") { return Data(base64Encoded: body, options: .ignoreUnknownCharacters).flatMap { add(data: $0, in: to) } }
+            return add(data: Data((body.removingPercentEncoding ?? body).utf8), in: to)
         }
-        if uri.trimmingCharacters(in: .whitespaces).hasPrefix("<svg") { return add(data: Data(uri.utf8)) }
-        if let folder { return file(uri, in: folder).flatMap { add(URL(fileURLWithPath: $0)) } }
-        return FileManager.default.fileExists(atPath: uri) ? add(URL(fileURLWithPath: uri)) : nil
+        if uri.trimmingCharacters(in: .whitespaces).hasPrefix("<svg") || uri.trimmingCharacters(in: .whitespaces).hasPrefix("<?xml") { return add(data: Data(uri.utf8), in: to) }
+        if let folder { return file(uri, in: folder).flatMap { add(URL(fileURLWithPath: $0), in: to) } }
+        return nil
     }
     /// Elgato names pictures without their ending and has sharper ones with @2x
     static func file(_ name: String, in folder: String) -> String? {
@@ -32,7 +32,8 @@ enum Pictures {
     }
     private static func isFolder(_ p: String) -> Bool { var d: ObjCBool = false; return FileManager.default.fileExists(atPath: p, isDirectory: &d) && d.boolValue }
 
-    static func add(_ im: NSImage) -> String? {
+    static func add(_ im: NSImage, in folder: String? = nil) -> String? {
+        let dir = folder ?? dir
         guard im.size.width > 0, im.size.height > 0 else { return nil }
         let c = Glass.context(side, side)
         let s = min(Double(side) / im.size.width, Double(side) / im.size.height), w = im.size.width * s, h = im.size.height * s
@@ -51,11 +52,11 @@ enum Pictures {
     }
     /// the glass version of one of our pictures; nil for photos and other pictures without one background
     static func glass(_ path: String) -> String? {
-        guard path.hasPrefix(dir + "/") else { return nil }
-        let g = dir + "/glass/" + (path as NSString).lastPathComponent
+        guard isOwn(path) else { return nil }
+        let g = (path as NSString).deletingLastPathComponent + "/glass/" + (path as NSString).lastPathComponent
         return FileManager.default.fileExists(atPath: g) ? g : nil
     }
-    static func isOwn(_ path: String) -> Bool { path.hasPrefix(dir + "/") }
+    static func isOwn(_ path: String) -> Bool { path.hasPrefix(dir + "/") || path.hasPrefix(BASE + "/plugin-images/") }
 
     private static func png(_ im: CGImage) -> Data? {
         let d = NSMutableData()

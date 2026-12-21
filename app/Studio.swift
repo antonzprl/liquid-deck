@@ -61,6 +61,7 @@ final class Studio: ObservableObject {
     @Published var shortcuts: [String] = []
     @Published var photos: [String] = Walls.myPhotos()
     @Published var busyPhoto = false
+    var plugins: PluginHost?
     @Published var trusted = AXIsProcessTrusted()
     @Published var brightness: Double
     @Published var settling: Int?                        // and stays above the case until it is there
@@ -308,6 +309,24 @@ final class Studio: ObservableObject {
                 say("Imported \(r.pages.count) page\(r.pages.count == 1 ? "" : "s")", lines.isEmpty ? "Everything came across." : lines.prefix(8).joined(separator: "\n\n"))
             }
         }
+    }
+    /// starts where Elgato's app keeps its plugins, if it was ever installed
+    func choosePlugin(then: ((Plugin) -> Void)? = nil) {
+        let o = NSOpenPanel(); o.canChooseDirectories = true; o.treatsFilePackagesAsDirectories = false; o.prompt = "Install"
+        o.message = "Choose a .streamDeckPlugin file or an .sdPlugin folder"
+        let mine = ElgatoImport.elgatoFolder + "/Plugins"
+        if FileManager.default.fileExists(atPath: mine) { o.directoryURL = URL(fileURLWithPath: mine) }
+        o.begin { [weak self] r in
+            guard r == .OK, let u = o.url, let self else { return }
+            if let p = self.plugins?.install(u) { then?(p) } else if self.plugins?.locked == true { self.say("This plugin is locked to Elgato’s app", "Plugins from Elgato’s Marketplace are encrypted so that only Elgato’s app can run them. Many plugins are also published openly, for example on GitHub: those work in Liquid Deck.") }
+            else if self.plugins?.unreadable == true { self.say("This is not a plugin Liquid Deck can read", "Choose a .streamDeckPlugin file or an .sdPlugin folder.") }
+        }
+    }
+    func removePlugin(_ uuid: String) {
+        guard let p = plugins?.installed[uuid] else { return }
+        let a = NSAlert(); a.messageText = "Remove “\(p.name)”?"; a.informativeText = "The plugin goes to the Trash. Its buttons stay on your pages and work again if you install it again."
+        a.addButton(withTitle: "Remove"); a.addButton(withTitle: "Cancel")
+        if a.runModal() == .alertFirstButtonReturn { plugins?.remove(uuid) }
     }
     private func say(_ title: String, _ text: String) { let a = NSAlert(); a.messageText = title; a.informativeText = text; a.runModal() }
     static func choosePicture(_ done: @escaping (String) -> Void) {

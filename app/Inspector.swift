@@ -97,7 +97,8 @@ struct KeyPanel: View {
     @State private var more = false
     var body: some View {
         let kind = Kind.of(key)
-        Head(title: key.label?.isEmpty == false ? key.label! : kind.name, detail: kind.detail) {
+        let plugin = key.kind == "plugin" ? (s.plugins?.action(key)?.name ?? key.opts?["name"]).flatMap { $0.isEmpty ? nil : $0 } : nil
+        Head(title: key.label?.isEmpty == false ? key.label! : plugin ?? kind.name, detail: key.kind == "plugin" ? (s.plugins?.plugin(key)?.name ?? key.opts?["pluginName"] ?? key.opts?["plugin"] ?? "") : kind.detail) {
             ZStack { Slice(wall: s.page.wall, i: i); if kind.tall { Tall(key: key, k: 0.31) } else { Chip(key: key, size: 52) } }.frame(width: 62, height: 62).clipShape(.rect(cornerRadius: 15, style: .continuous))
         }
         Picker("", selection: $s.tab) { Text("Look").tag(0); if GlassLayer.works { Text("Glass").tag(2) }; Text("Actions").tag(1) }.pickerStyle(.segmented).labelsHidden()
@@ -115,8 +116,8 @@ struct KeyPanel: View {
                         ForEach(icons(kind), id: \.self) { n in IconCell(name: n, on: (key.icon ?? kind.icon) == n, size: 37) { s.editKey(i) { $0.icon = n == kind.icon ? nil : n } } }
                     }
                 }
-                if let p = key.icon, Pictures.isOwn(p) {
-                    Row(name: "Picture") { Menu1(options: [(false, Pictures.glass(p) == nil ? "Small, on Glass" : "Symbol on Glass"), (true, "Fill the Key")], value: Binding(get: { key.original == true }, set: { v in s.editKey(i) { $0.original = v ? true : nil } })) }
+                if key.kind == "plugin" || (key.icon.map(Pictures.isOwn) ?? false) {
+                    Row(name: "Picture") { Menu1(options: [(false, key.icon.map { Pictures.isOwn($0) && Pictures.glass($0) == nil } == true ? "Small, on Glass" : "Symbol on Glass"), (true, "Fill the Key")], value: Binding(get: { key.original == true }, set: { v in s.editKey(i) { $0.original = v ? true : nil } })) }
                 }
                 if !(key.icon?.hasPrefix("/") ?? false) { VStack(spacing: 9) { Text("Icon Color").title(); Swatches(first: "White", clear: false, value: key.color) { c in s.editKey(i, "color") { $0.color = c } } } }
             }
@@ -165,6 +166,7 @@ struct KeyPanel: View {
                 if kind.engine.hasPrefix("usage") && !s.deck.connections.usage { Button("Connect Claude Usage…") { s.pick = .connections }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).padding(.bottom, 10)
                 }
                 if kind.id == "focus" { FocusRow(s: s) }
+                if kind.id == "plugin" { PluginSection(s: s, i: i, key: key).padding(.bottom, 10) }
                 ActRow(s: s, name: "Press", standard: kind.press, act: key.press, icon: icon) { a in s.editKey(i, "press") { $0.press = a } }
                 ActRow(s: s, name: "Hold", standard: kind.hold, act: key.hold) { a in s.editKey(i, "hold") { $0.hold = a } }
                 ActRow(s: s, name: "Press Twice", standard: nil, act: key.double) { a in s.editKey(i, "double") { $0.double = a } }
