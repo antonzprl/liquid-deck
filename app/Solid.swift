@@ -1,10 +1,14 @@
 // The deck as a solid body, in millimetres: x right, y up, z out of the face, 0,0 = middle of the face, z 0 = its edge.
-// The same shape as in docs/render/neo.py, measured on photos of a real Neo: change both together.
+// The same shape as in docs/render/neo.py, measured on photos of a real Neo: change both together. There it stands on its stand,
+// here it floats, so the stand is folded in: a plate flat on the back.
 import AppKit
 import simd
 
 struct Corner { var at: SIMD3<Float>, normal: SIMD3<Float> }
-struct Mesh { var points: [Corner] = [], faces: [UInt32] = [] }
+struct Mesh {
+    var points: [Corner] = [], faces: [UInt32] = []
+    static func + (a: Mesh, b: Mesh) -> Mesh { Mesh(points: a.points + b.points, faces: a.faces + b.faces.map { $0 + UInt32(a.points.count) }) }
+}
 
 /// measures of one model
 struct Solid {
@@ -12,6 +16,7 @@ struct Solid {
     let keys: [SIMD2<Double>], bar: SIMD4<Double>?  // middles of the clear keys; middle and size of the Infobar
     let lamps: [SIMD2<Double>]
     static let face = -2.2, top = -0.3, cap = 17.2, travel = 1.1
+    static let back = -24.9, stand = SIMD4(0, -0.5, 90, 58)          // the flat back; middle and size of the folded stand (Shader.swift has them too)
 
     static let mm = 126.0 / 20                      // key units per millimetre
     init(_ b: Board) {
@@ -63,17 +68,32 @@ struct Solid {
     }
 
     // ---------- parts ----------
+    /// the case and the stand on its back
+    var body: Mesh { shell + Solid.plate }
     /// a crisp edge, from there a shallow dish that gets flat towards the keys; vertical sides and a deep round back
-    var body: Mesh {
+    private var shell: Mesh {
         let w = size.x - 1.2, h = size.y - 1.2, n = 420
         var prof: [(Double, Double)] = (0...26).reversed().map { let t = Double($0) / 26; return (1 + 12.5 * t, -0.02 + Solid.face * (1 - pow(1 - t, 2.1))) }
         prof += [(0.86, -0.02), (0.68, -0.05), (0.5, -0.1), (0.36, -0.18), (0.24, -0.28), (0.14, -0.42), (0.07, -0.58), (0.02, -0.78), (0, -1), (0, -2.6), (0, -5), (0.1, -7), (0.4, -10), (0.8, -13), (1.3, -15.5)]
-        prof += (1...16).map { let a = Double($0) * .pi / 32; return (1.3 + 8.7 * (1 - cos(a)), -15.5 - 9 * sin(a)) } + [(14, -24.9)]
+        prof += (1...16).map { let a = Double($0) * .pi / 32; return (1.3 + 8.7 * (1 - cos(a)), -15.5 - 9 * sin(a)) } + [(14, Solid.back)]
         func ring(_ i: Double) -> [SIMD2<Double>] { Solid.ring(w - 2 * i, h - 2 * i, max(2, round - i * 0.8), e: 2.3, bow: 0.6 * max(0, 1 - i / 18), n: n) }
         let inner = ring(13.5)
         let middle = [0.0, 0.5].map { t in inner.map { SIMD3($0.x * t, $0.y * t, Solid.face - 0.02) } }
-        return Solid.loft(middle + prof.map { i, z in ring(i).map { SIMD3($0.x, $0.y, z) } })
+        return Solid.loft(middle + prof.map { i, z in ring(i).map { SIMD3($0.x, $0.y, z) } } + Solid.close(ring(14), Solid.back))
     }
+    /// the last rings of a body that ends flat, towards its middle
+    private static func close(_ r: [SIMD2<Double>], _ z: Double) -> [[SIMD3<Double>]] { [0.5, 0.001].map { t in r.map { SIMD3($0.x * t, $0.y * t, z) } } }
+    /// the folded stand: a flat plate with a rubber sole that looks away from the case
+    private static let plate: Mesh = {
+        let s = stand, n = 240
+        func ring(_ i: Double) -> [SIMD2<Double>] { Solid.ring(s.z - 2 * i, s.w - 2 * i, 9 - i, e: 2.25, n: n) }
+        func part(_ prof: [(Double, Double)]) -> Mesh {
+            var m = loft(prof.map { i, z in ring(i).map { SIMD3($0.x, $0.y, z) } } + close(ring(prof.last!.0 + 1), prof.last!.1))
+            for i in m.points.indices { m.points[i].at += SIMD3(Float(s.x), Float(s.y), Float(back)) }
+            return m
+        }
+        return part([(1, 0), (0.4, -0.15), (0.1, -0.5), (0, -0.9), (0, -3.2), (0.05, -3.4), (0.15, -3.55), (0.35, -3.7)]) + part([(0.5, -3.6), (0.5, -5.1), (0.55, -5.3), (0.7, -5.48), (0.95, -5.58), (1.3, -5.6)])
+    }()
     /// a clear block with a rounded, slightly raised rim
     static let block: Mesh = {
         let n = 240

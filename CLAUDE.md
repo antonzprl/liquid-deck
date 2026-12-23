@@ -63,7 +63,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - **New built-in wallpaper:** `Scenery.looks` and `Walls.builtIn`.
 - **New wallpaper that moves:** its id starts with `live-`. Add it to `Walls.builtIn` and `Scenery.moving`, its frames per second in `Scenery.fps`, a still picture in `Scenery.picture`, and the drawing in `Motion.step` (like `LivingSky`: cache what changes slowly, draw only the moving parts per frame). Everything else (glass room, window, touch lights, pausing) comes from `Motion`. `tests/motion.txt` checks it.
 - **New model:** an entry in `Board.swift`. If it speaks another USB protocol or wants other pictures, also `packets`, `DeckDevice` and `Painter`. Add it to `tests/`.
-- **The shape of the Neo:** `Solid.swift` for the app and `docs/render/neo.py` for Blender have the same numbers, measured on photos of a real one. Change both. One Blender at a time: several at once corrupt each other's pictures.
+- **The shape of the Neo:** `Solid.swift` for the app and `docs/render/neo.py` for Blender have the same numbers, measured on photos of a real one. Change both. In the app it floats, so its stand is folded in: a plate on the back (`Solid.plate`), above it the slot for the cable, which the shader draws with depth (`SLOT`). In Blender it stands and has no slot. One Blender at a time: several at once corrupt each other's pictures.
 - **New Swift file:** put it in `app/`, it is included automatically.
 - **Another Elgato action in the import:** `act` in `ElgatoImport.swift`, and a case in `tests/elgato/` (made-up profile, never a real one).
 - **Another message of the plugin protocol:** `fromPlugin` or `fromPI` in `Plugins.swift`; `tests/plugin/` is a small plugin of our own that tests the host.
@@ -86,6 +86,7 @@ One deck at a time. `Board.now` is the model in use, only `App.use` changes it. 
 - The desk picture needs `NEO_KIT`, a folder with free scans from polyhaven.com (CC0, list at the top of `neo.py`). They are not part of the project, only the finished picture is.
 - What made the desk picture look like a photo: soft light from one window, little blur (a phone keeps nearly everything sharp), lint, the display's real pixels, and `develop` in `neo.py`, which does what a phone does with the light. Orange sun, strong blur and clean surfaces looked like a game. `NEO_DEVELOP=1` develops the last raw picture (`OUT.png.exr`) again without rendering, `NEO_EV` makes it brighter or darker.
 - At `Pose.t` 0 the deck is drawn without perspective, exactly like the picture in Edit. That is why nothing jumps when Try starts.
+- In Try the Neo rests at most 48° to the side, but while the mouse holds it, it turns all the way around (`Tilt.drag`). So every side has to be finished. Its shadow is a flat plane that fades out when seen from the side, or it would be a dark line. `tests/new.py` looks whether anything shines through the back.
 - The shader is compiled when the app starts (`makeLibrary(source:)`): Apple's command line tools have no Metal compiler. A mistake in it shows up in the log as "3D:", not while building.
 - The window and the Neo draw glass through the same `Layout.scene()`. Never draw it separately for one of them.
 - `NSGlassEffectView` only renders fully in an active window. `GlassLayer` doesn't have that problem.

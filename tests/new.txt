@@ -98,4 +98,10 @@ click 780 387
 wait .3
 state
 shot straight
+try on
+wait 1
+hold 595 165 2600 165
+wait 1
+tilt
+shot back
 times
