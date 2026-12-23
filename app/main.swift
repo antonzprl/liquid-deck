@@ -388,8 +388,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     @objc func openConnections() { showWindow(); studio.pick = .connections }
     @objc func installPlugin() { showWindow(); studio.choosePlugin() }
     @objc func importElgato() { showWindow(); studio.chooseElgatoProfile() }
-    @objc func showLog() { NSWorkspace.shared.open(URL(fileURLWithPath: BASE + "/app.log")) }
-    @objc func openAX() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
+    @objc func showLog() { Outside.open(URL(fileURLWithPath: BASE + "/app.log")) }
+    @objc func openAX() { Outside.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
     @objc func quit() { NSApp.terminate(nil) }
     @objc func toElgato() {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: ELGATO) else { return }

@@ -335,7 +335,7 @@ final class PluginHost {
         default: break
         }
     }
-    private func open(_ s: String?) { if let s, let u = URL(string: s), ["http", "https"].contains(u.scheme?.lowercased() ?? "") { if FAKE != nil { print("WOULD open \(u.host ?? "")") } else { NSWorkspace.shared.open(u) } } }
+    private func open(_ s: String?) { if let s, let u = URL(string: s), ["http", "https"].contains(u.scheme?.lowercased() ?? "") { Outside.open(u) } }
     @discardableResult private func global(_ uuid: String, _ set: [String: Any]? = nil) -> [String: Any] {
         let f = BASE + "/plugin-settings/" + uuid + ".json"
         if let set {

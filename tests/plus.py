@@ -10,6 +10,7 @@ for m,d in (('+',s),('+ XL',q)):
     for n,(p,e) in d.items(): need(e=='0','%s %s: packet errors'%(m,n))
 need(set(s.get('rest',({},0))[0])==set(range(9)) and set(s.get('back',({},0))[0])==set(range(9)),'+: not everything was drawn')
 need(set(q.get('rest',({},0))[0])==set(range(37))==set(q.get('replug',({},0))[0]),'+ XL: not everything was drawn')
+need('WOULD open Mail.app' in t,'key 1 did not press Mail, or really opened it')
 need(s.get('moving',({},0))[0].get(8,0)>=4,'the strip does not move smoothly')
 need(len(a)==8 and len(b)==1,'strip states missing: %s %s'%(len(a),len(b)))
 if len(a)==8 and len(b)==1:

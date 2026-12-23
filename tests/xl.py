@@ -8,6 +8,7 @@ s={n:({int(x.split(':')[0]) for x in p.split()},e) for n,p,e in re.findall(r'^SN
 need(list(s)==['rest','press','volume','second','neo','back'],'pictures missing: %s'%list(s))
 for n,(p,e) in s.items(): need(e=='0',n+': packet errors')
 for n,w in (('rest',set(range(32))),('neo',set(range(9))),('back',set(range(32)))): need(s.get(n,({},0))[0]==w,n+': not every key was drawn')
+need('WOULD open Safari.app' in t,'key 5 did not press Safari, or really opened it');
 need(5 in s.get('press',({},0))[0],'press: key 5 did not move'); need({18,26}<=s.get('volume',({},0))[0],'volume: both keys should move')
 k=[x.split(',') for x in re.findall(r'^STATE .*slots=(\S+)',t,re.M)]
 need([len(x) for x in k]==[32,8,32],'number of keys: %s'%[len(x) for x in k])
