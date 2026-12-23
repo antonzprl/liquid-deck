@@ -1,6 +1,7 @@
 // Liquid Deck: drives a Stream Deck directly, without Elgato's app.
 import AppKit
 import ApplicationServices
+import IOKit.hid
 import SwiftUI
 
 if let i = CommandLine.arguments.firstIndex(of: "--walls") { Scenery.make(into: CommandLine.arguments[i + 1]); exit(0) }       // only while building
@@ -71,7 +72,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     var seen: [Board] = []                                // plugged in at the last look: only a newly plugged one takes over by itself
     static let absent = "No Stream Deck connected"
     var status = "Starting…" { didSet { if status != oldValue { log("status: \(status)"); studio?.status = status; studio?.connected = status == "Connected" } } }
-    var item: NSStatusItem!
+    var item: NSStatusItem!, question: NSWindow?          // question: asks after a crash
     var elgatoUntil = Date.distantPast, sleeping = false, quitting = false
     var resting = false, used = Date(), idle: Double?       // dark because nobody is there; last time the deck was needed; idle: tests say how long the Mac was not used
 
@@ -113,6 +114,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         deck.onPage = { [unowned self] in if FAKE == nil { store.set(deck.page, forKey: Board.now.pageKey) }; studio.pageMoved(); follow(); room?.refresh(); strip() }
         studio.restartEngine = { [unowned self] in restartEngine() }
+        studio.report = { [unowned self] in report() }
+        Report.shared.look = { [unowned self] in window.flatMap { $0.isVisible ? Shot.of($0) : nil } }
+        Report.shared.tell = { [unowned self] k in facts(k) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (FAKE == nil ? 6 : 1)) { [weak self] in self?.askAboutCrash() }       // macOS needs a moment to write a crash down
         Power.shared.onChange = { [unowned self] in Motion.shared.pace(); deck.connections.tellEngine(); room?.refresh() }
         Power.shared.start()
         Motion.shared.allowed = { [unowned self] in !sleeping && !resting && !quitting && !switching && room?.live == true && (link != nil || window?.isVisible == true) }
@@ -314,6 +319,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         _ = menu("File", [("New Page", #selector(newPage), "n"), ("Save", #selector(saveNow), "s"), nil, ("Close Window", #selector(NSWindow.performClose(_:)), "w")])
         _ = menu("Edit", [("Undo", #selector(undoChange), "z"), nil, ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
         NSApp.windowsMenu = menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
+        NSApp.helpMenu = menu("Help", [("Report a Problem…", #selector(report), "")])
         NSApp.mainMenu = bar
     }
     @objc func newPage() { showWindow(); studio.addPage() }
@@ -322,6 +328,35 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if let t = window?.firstResponder as? NSTextView, t.undoManager?.canUndo == true { t.undoManager?.undo() } else { studio.undo() }
     }
     @objc func openSettings() { showWindow(); studio.pick = .settings }
+    // ---------- report a problem ----------
+    @objc func report() { let before = studio.pick == .report ? Report.shared.photo : Report.shared.look(); showWindow(); Report.shared.open(before); studio.pick = .report }
+    /// how things are, without anything personal. kinds: also which kinds of buttons are on the page
+    func facts(_ kinds: Bool) -> String {
+        func sys(_ n: String) -> String { var c = 0; sysctlbyname(n, nil, &c, nil, 0); var b = [CChar](repeating: 0, count: max(c, 1)); sysctlbyname(n, &b, &c, nil, 0); return String(cString: b) }
+        func yes(_ b: Bool) -> String { b ? "yes" : "no" }
+        let i = ProcessInfo.processInfo, c = deck.connections, w = deck.now.wall, all = Set(Kind.list.flatMap(\.1).map(\.id) + ["plugin"])
+        var l = ["Liquid Deck \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "test") (\(FileManager.default.fileExists(atPath: Bundle.main.bundlePath + "/Contents/Helpers/node") ? "download" : "own build")), macOS \(i.operatingSystemVersionString.replacingOccurrences(of: "Version ", with: "")), \(sys("hw.model")), \(sys("machdep.cpu.brand_string")), \(i.physicalMemory >> 30) GB",
+                 "\(Board.now.name): \(status)\(sleeping || resting ? " (dark)" : ""), \(layout.layout.pages.count) pages, \(plugins.installed.count) plugins",
+                 "Accessibility \(yes(AXIsProcessTrusted())), Input Monitoring \(yes(IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted))",
+                 "Spotify login \(c.spotify), usage \(yes(c.usage)), usage check \(yes(c.check)), Claude messages \(yes(c.messages)), Wave Link \(c.wave)",
+                 "Performance \(Prefs.shared.power.rawValue), low power \(Power.shared.why?.rawValue ?? "no"), 3D \(yes(Tilt.works)), live glass \(yes(room?.live == true)), wallpaper \(Walls.builtIn.contains { $0.0 == w } ? w : "own")"]
+        if kinds { l.append("Buttons: " + deck.now.slots.prefix(Board.now.keys).map { $0.map { all.contains($0.kind) ? $0.kind : "other" } ?? "-" }.joined(separator: ", ") + ", Infobar " + (BarKind.all.contains { $0.id == deck.now.bar.show } ? deck.now.bar.show : "other")) }
+        return l.joined(separator: "\n")
+    }
+    /// only the app itself: a helper that stops is started again and nobody notices
+    func askAboutCrash() {
+        let p = Prefs.shared; if FAKE != nil, !FileManager.default.fileExists(atPath: Crash.dir) { return }
+        guard let seen = p.crash else { p.crash = Date(); return }                 // crashes from before this version are old news
+        guard let c = Crash.all(since: seen.addingTimeInterval(1), Tidy(names: [], own: [])).first(where: \.app) else { return }
+        p.crash = c.at
+        guard p.ask else { return }
+        if FAKE != nil { print("ASKS about \(c.part)") }
+        let w = (FAKE == nil ? NSWindow.self : AwakeWindow.self).init(contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.title = "Liquid Deck"; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.level = .floating
+        let v = NSHostingView(rootView: CrashQuestion { [weak self] yes in self?.question?.close(); self?.question = nil; if FAKE != nil { print("ANSWER \(yes)") }; if yes { self?.report() } }); v.safeAreaRegions = []
+        w.contentView = v; w.setContentSize(v.fittingSize); w.center(); question = w
+        (w as? AwakeWindow)?.hideAway(); w.orderFrontRegardless()                   // in front, but the keyboard stays where it is
+    }
     @objc func toggleLogin() { Login.set(!Login.on) }
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
         if i.action == #selector(toggleLogin) { i.state = Login.on ? .on : .off }
@@ -403,6 +438,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         add("Import Elgato Profile…", #selector(importElgato))
         add("Install Elgato Plugin…", #selector(installPlugin))
         add("Show Log", #selector(showLog))
+        add("Report a Problem…", #selector(report))
         m.addItem(.separator())
         add("Open at Login", #selector(toggleLogin), on: Login.on)
         if NSWorkspace.shared.urlForApplication(withBundleIdentifier: ELGATO) != nil { add("Switch to Elgato's App", #selector(toElgato)) }
@@ -426,8 +462,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     // ---------- simulated deck ----------
     func allClasses(_ v: NSView) -> [String] { v.layoutSubtreeIfNeeded(); return [NSStringFromClass(type(of: v))] + v.subviews.flatMap(allClasses) }
-    func shot(_ name: String) {
-        guard let w = window else { return }
+    func shot(_ name: String) { if let w = window { shoot(w, name) } }
+    func shoot(_ w: NSWindow, _ name: String) {
         var code: Int32 = 1
         for i in 0..<4 where code != 0 {          // macOS refuses now and then while the Mac is busy
             if i > 0 { Thread.sleep(forTimeInterval: 0.25) }
@@ -437,8 +473,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         print("SHOT \(name) \(code)")
     }
     /// window points from the top left: x y, or x y x2 y2 for a drag
-    func mouse(_ a: [Double], lift: Bool = true) {
-        guard let w = window else { return }
+    func mouse(_ a: [Double], lift: Bool = true, in q: NSWindow? = nil) {
+        guard let w = q ?? window else { return }
         let h = w.contentView!.bounds.height, pts = a.count == 2 ? [(a[0], a[1])] : (0...12).map { (a[0] + (a[2] - a[0]) * Double($0) / 12, a[1] + (a[3] - a[1]) * Double($0) / 12) }
         func send(_ t: NSEvent.EventType, _ p: (Double, Double)) {
             if let e = NSEvent.mouseEvent(with: t, location: NSPoint(x: p.0, y: h - p.1), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { w.sendEvent(e) }
@@ -470,6 +506,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "forget": studio.forget(.of(w[1]))
                     case "decks": studio.pick = .decks
                     case "settings!": studio.pick = .settings
+                    case "report": report()
+                    case "words": Report.shared.words = w[1...].joined(separator: " ").replacingOccurrences(of: "|", with: "\n")
+                    case "include": if w[1] == "picture" { Report.shared.picture = w[2] == "on"; Report.shared.takePicture() } else { Report.shared.kinds = w[2] == "on" }
+                    case "send": let r = Report.shared, u = r.link.absoluteString; r.send(); try? u.write(toFile: "\(BASE)/link-\(w[1]).txt", atomically: true, encoding: .utf8)
+                        try? r.issue.write(toFile: "\(BASE)/issue-\(w[1]).txt", atomically: true, encoding: .utf8); print("REPORT \(w[1]) link=\(u.count) files=\(r.files.map(\.lastPathComponent).joined(separator: "|")) crashes=\(r.crashes.count)")
+                    case "answer": if let q = question { shoot(q, "question"); let h = q.contentView!.bounds.height; mouse([w[1] == "yes" ? 198 : 72, h - 33], in: q) }
                     case "power": Prefs.shared.power = Power.Mode(rawValue: w[1])!
                     case "prefer": switch w[1] { case "battery": Prefs.shared.battery = w[2] == "on"; case "solid": Prefs.shared.solid = w[2] == "on"; default: Prefs.shared.rest = Int(w[2])! }
                     case "sign": let v = Double(w[2])!; switch w[1] { case "saving": Power.shared.signs.saving = v > 0; case "hot": Power.shared.signs.hot = v > 0; case "battery": Power.shared.signs.battery = v > 0; case "sky": Power.shared.signs.sky = v; case "light": Power.shared.signs.light = v; default: Power.shared.signs.frame = v }

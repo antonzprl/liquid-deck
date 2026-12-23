@@ -21,6 +21,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Motion.swift` | Wallpapers that move: draws frames, cuts them for the glass room, the window and the touch lights |
 | `app/Connections.swift` | Spotify, Claude, permissions |
 | `app/Power.swift` | Full or low power: what speaks for it, and measuring how fast this Mac draws |
+| `app/Report.swift` | Report a Problem: takes everything private out of the logs (`Tidy`), reads crash files, fits it into a link to a new GitHub issue |
 | `app/Settings.swift` | The settings and their file, and the parts panels are made of (`Card`, `Switch`, `Note`, `Dot`) |
 | `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window |
 | `app/Tilt.swift` | Try in 3D: the Neo in space, turned with the mouse, its keys go down |
@@ -38,7 +39,9 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - New fields in `Layout`, `Page` and `Key` must be optional, or old layout files can't be read.
 - Never read or store a Claude login. Usage comes only from Claude Code itself: the status line, or the optional check in `claude.js`.
 - Change `~/.claude/settings.json` only when the user flips a switch, and restore it exactly.
-- Nothing personal in the code: no names, places or paths of one person. User data belongs in the data folder.
+- Nothing personal in the code: no names, places or paths of one person. User data belongs in the data folder. The one exception is the address of this repository in `Report.home`.
+- Never write names of apps, devices, files or people into a log, and never an answer that can hold a login. What a report contains is public: `Tidy` takes private things out, but it is the second line of defence.
+- The app never sends a report itself. It opens the browser with exactly the text the window shows.
 - No pictures by others in this project. Built-in wallpapers are drawn by `Scenery.swift`.
 - Look like Apple made it: dark, SF Symbols semibold, SF Pro, Apple's system colors.
 - Run `./neo test` before every commit, and look at the pictures in `.test/`.
@@ -59,6 +62,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - **New button that needs setting up first:** add it to `needsSetup` in `Deck.swift` and `setUp` in `Studio.swift`.
 - **New action for a press:** `Actions.swift`, its settings in `ActDetail` (`Inspector.swift`).
 - **New glass setting:** a property in `GlassLook`, read it in `init(from:)`, use it in `GlassLayer.show` or `SceneLayer.show`, add a `Dial` in `GlassPanel.swift` and a value in `tests/restart.txt`.
+- **New line in a log, or a new field someone can type into:** think of the report. Add an example with a made-up name to `tests/report.py` (`SECRET` lists what must never come out), and the field's key to `Tidy.typed`.
 - **New setting:** an optional field in `File` in `Settings.swift`, a property in `Prefs`, a row in `SettingsPanel`. Only what belongs to this Mac: what belongs to pages goes into `Layout`.
 - **Something new that moves or costs time:** ask `Power.low` (the engine: `conf.calm`) and do less there. The glass itself never changes.
 - **New Infobar:** `BarKind.all` and its preview in `Infobars.swift`, the face in `infobarExtra` (`look.js`), the choice in `drawBar` (`engine.js`).
@@ -88,6 +92,7 @@ A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`,
 
 ## Learned the hard way
 
+- A link to a new GitHub issue may be about 7,500 characters long, then GitHub refuses it. From about 6,000 on, people who have to log in first lose the text (measured on 2026-12-23). `Report.room` stays below that. `labels=` in the link gives strangers a 404.
 - The Neo in Try shows the pictures `GlassRoom` takes for the real one (`Studio.photosNow`), because live glass cannot be turned in space. SwiftUI makes a second, invisible `TiltView` for VoiceOver: only the one with a window may listen for pictures.
 - Screenshots in tests fail while the display is off: `caffeinate -d ./neo try NAME`.
 - In Edit the case is a picture `Render.front` makes once. It lies on top of the keys (`zIndex` 5) and is clear where the displays are. Whatever is dragged or lands has to be above it, whatever belongs in a key below it. Never lay a tint over the clear parts, it changes the colors of the glass.

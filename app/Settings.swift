@@ -5,7 +5,7 @@ import SwiftUI
 final class Prefs: ObservableObject {
     static let shared = Prefs(BASE + "/settings.json")
     /// all optional, so files of older and newer versions can be read
-    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int? }
+    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double? }
     @Published private var file: File
     private let path: String
     private init(_ p: String) { path = p; file = FileManager.default.contents(atPath: p).flatMap { try? JSONDecoder().decode(File.self, from: $0) } ?? File() }
@@ -19,6 +19,8 @@ final class Prefs: ObservableObject {
     var battery: Bool { get { file.battery ?? false } set { change { $0.battery = newValue } } }            // low power on battery
     var solid: Bool { get { file.solid ?? true } set { change { $0.solid = newValue } } }                   // the Neo in 3D while trying
     var rest: Int { get { file.rest ?? 0 } set { change { $0.rest = newValue > 0 ? newValue : nil } } }     // minutes until the deck goes dark, 0: never
+    var ask: Bool { get { file.ask ?? true } set { change { $0.ask = newValue ? nil : false } } }            // offer a report after a crash
+    var crash: Date? { get { file.crash.map(Date.init(timeIntervalSince1970:)) } set { change { $0.crash = newValue?.timeIntervalSince1970 } } }      // the last crash you were asked about
 }
 
 /// opens by itself when you log in
@@ -58,6 +60,8 @@ struct SettingsPanel: View {
             Switch("Open at Login", login) { Login.set($0); login = Login.on }.onAppear { login = Login.on }
         }
         Card("Help", "questionmark.circle.fill") {
+            Button("Report a Problem…") { s.report() }.foregroundStyle(Color(hex: "#64b5ff")).help("Opens as an issue on GitHub. You see everything before it is sent")
+            Switch("Ask After a Crash", p.ask) { p.ask = $0 }
             Button("Restart Engine") { s.restartEngine() }.foregroundStyle(Color(hex: "#64b5ff")).help("If buttons hang or show something old. Your pages stay as they are")
             HStack(spacing: 14) {
                 Button("Show Log") { Outside.open(URL(fileURLWithPath: BASE + "/app.log")) }

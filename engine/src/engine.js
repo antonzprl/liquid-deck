@@ -1163,7 +1163,7 @@ async function spotToken(params) {
       body: new URLSearchParams({ client_id: spotClientId(), ...params }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.access_token) {
-      log("spotify token: " + r.status + " " + JSON.stringify(j).slice(0, 160));
+      log("spotify token: " + r.status + " " + (/^[a-z_]{1,40}$/.test(j.error) ? j.error : "no reason given"));      // never the answer itself: it can hold a login
       if (params.grant_type === "refresh_token" && (r.status === 400 || r.status === 401)) { spotNote = "failed"; spotLogout(); }      // not for a short outage
       return false;
     }
@@ -1180,7 +1180,7 @@ async function spotApi(method, p, body) {
     const r = await fetch("https://api.spotify.com/v1" + p, { method, headers: { authorization: "Bearer " + spotTok.access, ...(body ? { "content-type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined });
     if (r.status === 204 || r.status === 202) return {};
-    if (!r.ok) { log(`spotify api ${method} ${p}: ${r.status}`); return null; }
+    if (!r.ok) { log(`spotify api ${method} ${p.split("?")[0]}: ${r.status}`); return null; }
     return await r.json().catch(() => ({}));
   } catch (e) { log("spotify api: " + e.message); return null; }
 }
@@ -1193,7 +1193,7 @@ async function pollSpotDevice() {
   const d = j && j.device;
   const remote = d && macName && d.name !== macName && (j.is_playing || duckPausedRemote)
     ? { name: d.name, type: d.type, id: d.id, supportsVol: !!d.supports_volume, volume: d.volume_percent } : null;
-  if (remote && (!spRemote || remote.name !== spRemote.name)) log(`spotify connect: playing on ${remote.name} (${remote.type}), volume control ${remote.supportsVol ? "yes" : "no"}`);
+  if (remote && (!spRemote || remote.name !== spRemote.name)) log(`spotify connect: playing on another device (${remote.type}), volume control ${remote.supportsVol ? "yes" : "no"}`);
   const was = remoteVol();
   const key = (r) => JSON.stringify(r ? [r.name, r.type] : null);
   if (key(remote) !== key(spRemote)) { spRemote = remote; lastSpImage = null; spotifyTick(); }

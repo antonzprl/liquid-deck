@@ -2,8 +2,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum Pick: Equatable { case page, key(Int), bar, touch, dial(Int), connections, decks, settings
-    var isPanel: Bool { self == .connections || self == .decks || self == .settings }        // has nothing to do with the page
+enum Pick: Equatable { case page, key(Int), bar, touch, dial(Int), connections, decks, settings, report
+    var isPanel: Bool { self == .connections || self == .decks || self == .settings || self == .report }        // has nothing to do with the page
 }
 struct Drag { var key: Key, from: Int?, at: CGPoint }
 extension Animation { static let pop = Animation.spring(response: 0.34, dampingFraction: 0.68) }
@@ -67,7 +67,7 @@ final class Studio: ObservableObject {
     @Published var settling: Int?                        // and stays above the case until it is there
     @Published var landed: (slot: Int, at: CGPoint)? { didSet { if let l = landed { settling = l.slot; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if self.landed == nil { self.settling = nil } } } } }     // button that was just let go: it springs from there into its slot
     var neo = CGRect.zero                                // the deck inside the window
-    var setBrightness: (Int) -> Void = { _ in }, restartEngine: () -> Void = {}
+    var setBrightness: (Int) -> Void = { _ in }, restartEngine: () -> Void = {}, report: () -> Void = {}
 
     // ---------- which Stream Deck ----------
     @Published var boards: [Board] = [.now]              // the ones you added or connected once
@@ -309,7 +309,7 @@ final class Studio: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async {
             let r = ElgatoImport.read(u, firstId: first)
             DispatchQueue.main.async { [self] in
-                guard let r else { log("import: nothing found in \(u.lastPathComponent)"); if FAKE != nil { print("IMPORT none") } else { say("No Stream Deck profile found", "Choose an exported .streamDeckProfile file, a Stream Deck backup, or an .sdProfile folder.") }; return }
+                guard let r else { log("import: nothing found"); if FAKE != nil { print("IMPORT none") } else { say("No Stream Deck profile found", "Choose an exported .streamDeckProfile file, a Stream Deck backup, or an .sdProfile folder.") }; return }
                 let at = store.layout.pages.count
                 store.edit { $0.pages += r.pages }
                 deck.go(to: at); pick = .page
@@ -319,7 +319,7 @@ final class Studio: ObservableObject {
                     let more = r.dials.count - 8
                     lines.insert("Dials can’t be imported yet. Left out:\n" + r.dials.prefix(8).joined(separator: "\n") + (more > 0 ? "\nand on \(more) more page\(more == 1 ? "" : "s")" : ""), at: 0)
                 }
-                log("import: \(r.pages.count) pages from \(u.lastPathComponent); " + lines.joined(separator: "; "))
+                log("import: \(r.pages.count) pages, \(r.notes.count) notes, \(r.plugins.count) plugins, \(r.dials.count) dials left out")
                 if FAKE != nil { print("IMPORT pages=\(r.pages.count) plugins=\(r.plugins.keys.sorted().joined(separator: ",")) notes=\(r.notes.count) dials=\(r.dials.joined(separator: "; "))"); return }
                 say("Imported \(r.pages.count) page\(r.pages.count == 1 ? "" : "s")", lines.isEmpty ? "Everything came across." : lines.prefix(8).joined(separator: "\n\n"))
             }
