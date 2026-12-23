@@ -496,15 +496,6 @@ def backlit():
 LOOKS = dict(hero=hero, close=close, app=app, window=lambda: app(False), check=check, front=front, side=side, back=back, desk=desk, evening=evening, backlit=backlit)
 LOOKS[LOOK]()
 
-if os.environ.get("NEO_OUTLINE"):          # where the displays are in the picture, for photo.py. Does not render
-    import json
-    from bpy_extras.object_utils import world_to_camera_view
-    sc.render.resolution_x, sc.render.resolution_y = 1600, 900; bpy.context.view_layer.update(); M = bpy.data.objects["body"].matrix_world; mon = bpy.data.objects.get("screen")
-    at = lambda v: (lambda c: (round(c.x, 5), round(1 - c.y, 5)))(world_to_camera_view(sc, sc.camera, v))
-    flat = lambda ps, x=0, y=0, z=FACE: [at(M @ (Vector((x + px, y + py, z)) * S)) for px, py in ps]
-    json.dump(dict(body=[at(M @ v.co) for v in bpy.data.objects["body"].data.vertices], keys=[flat(ring(18.4, 18.4, 5.0, n=10, e=2.4), x, y) for y in ROWS for x in COLS], bar=flat(ring(37.6, 9.6, 2.0, n=8), 0, BAR_Y),
-        lights=[flat(ring(12, 3, 1.4, n=6), x, BAR_Y) for x in (-30, 30)], screen=[at(mon.matrix_world @ v.co) for v in mon.data.vertices] if mon else []), open(os.environ["NEO_OUTLINE"], "w")); sys.exit()
-
 # ---------- render ----------
 sc.render.engine = "CYCLES"; cy = sc.cycles
 p = bpy.context.preferences.addons["cycles"].preferences
