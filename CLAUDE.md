@@ -24,6 +24,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Tilt.swift` | Try in 3D: the Neo in space, turned with the mouse, its keys go down |
 | `app/Solid.swift`, `Render.swift`, `Shader.swift` | The solid Neo: its shape in millimetres, and the Metal renderer with a small ray tracer for the clear keys |
 | `docs/render/neo.py` | The same Neo in Blender, for the pictures in the README |
+| `docs/render/photo.py` | Makes `docs/neo-desk.jpg`: an AI picture of the desk with the exact displays of the render on it |
 | `engine/src/engine.js` | Logic of all buttons and the Infobar |
 | `engine/src/look.js` | What lies on the glass, as layers for the helper |
 | `engine/src/spotify.js`, `volume.js` | The Spotify app on this Mac (works without a login), the Mac's volume |
@@ -80,6 +81,7 @@ One deck at a time. `Board.now` is the model in use, only `App.use` changes it. 
 - The case hides 1 pixel of the Infobar's display on the left and 7 on the right, so its middle is not the middle of the window in the case. `Studio.barShown`, `Shader.swift` and `docs/render/neo.py` all count with that. The ring around a chosen Infobar lies above the case.
 - The desk picture needs `NEO_KIT`, a folder with free scans from polyhaven.com (CC0, list at the top of `neo.py`). They are not part of the project, only the finished picture is.
 - What made the desk picture look like a photo: soft light from one window, little blur (a phone keeps nearly everything sharp), lint, the display's real pixels, and `develop` in `neo.py`, which does what a phone does with the light. Orange sun, strong blur and clean surfaces looked like a game. `NEO_DEVELOP=1` develops the last raw picture (`OUT.png.exr`) again without rendering, `NEO_EV` makes it brighter or darker.
+- `docs/neo-desk.jpg` is not a plain render: an AI image generator repainted our desk render (wood, leather, coffee and the case look more real than anything we can model), then `photo.py` put the exact displays and the monitor back, because the generator garbles every text. Say so wherever the picture is shown. Give the generator only our own renders, never photos or pictures by others.
 - At `Pose.t` 0 the deck is drawn without perspective, exactly like the picture in Edit. That is why nothing jumps when Try starts.
 - The shader is compiled when the app starts (`makeLibrary(source:)`): Apple's command line tools have no Metal compiler. A mistake in it shows up in the log as "3D:", not while building.
 - The window and the Neo draw glass through the same `Layout.scene()`. Never draw it separately for one of them.

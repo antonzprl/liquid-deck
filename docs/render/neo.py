@@ -204,7 +204,7 @@ def build(screen_light, lights):
     cable = bpy.data.objects.new("cable", cu); sc.collection.objects.link(cable); cu.materials.append(braid())
     return M
 
-CABLE, KIT, PHOTO = "away", "", False
+CABLE, KIT, PHOTO, ISO = "away", "", False, 1.0          # ISO: how much the sensor has to amplify the light
 def diffuser(col):
     """the touch lights are milky plastic with an LED behind the middle, so they catch the light of the room too"""
     m = principled("milky", (0.42, 0.42, 0.43), 0.45, Emission_Strength=0.5); t, n, k = nodes(m); g = n("ShaderNodeTexGradient"); g.gradient_type = "SPHERICAL"; mp = n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.7, 1.7, 1.7); mp.inputs["Location"].default_value = (-0.5 * 1.7, -0.5 * 1.7, -0.5 * 1.7)
@@ -283,14 +283,18 @@ def worn(m, scale=0.5, much=0.12, dust=0.0, grey=0.30):
 def oak(cm=80):
     """scanned oak from the kit, grain along x, with its own fine pores on top: a scan is too coarse this close"""
     m = principled("oak", (0.5, 0.3, 0.15), 0.4); t, n, k = nodes(m); b = t.nodes["Principled BSDF"]; at = n("ShaderNodeTexCoord").outputs["Object"]
-    mp = n("ShaderNodeMapping"); mp.inputs["Rotation"].default_value = (0, 0, math.radians(90)); mp.inputs["Scale"].default_value = (1 / cm,) * 3; mp.inputs["Location"].default_value = (0.37, 0.21, 0); k(at, mp.inputs[0])
+    mp = n("ShaderNodeMapping"); mp.inputs["Rotation"].default_value = (0, 0, math.radians(90)); mp.inputs["Scale"].default_value = (1 / cm,) * 3; mp.inputs["Location"].default_value = (0.37, 0.21, 0)
+    sp = n("ShaderNodeSeparateXYZ"); k(at, sp.inputs[0]); st = n("ShaderNodeMath"); st.operation = "DIVIDE"; k(sp.outputs[1], st.inputs[0]); st.inputs[1].default_value = 7.3; fl = n("ShaderNodeMath"); fl.operation = "FLOOR"; k(st.outputs[0], fl.inputs[0])          # glued together from staves, each cut from another place
+    wn = n("ShaderNodeTexWhiteNoise"); wn.noise_dimensions = "1D"; k(fl.outputs[0], wn.inputs["W"]); of = n("ShaderNodeVectorMath"); of.operation = "MULTIPLY_ADD"; k(wn.outputs["Color"], of.inputs[0]); of.inputs[1].default_value = (190, 160, 0); k(at, of.inputs[2]); k(of.outputs[0], mp.inputs[0])
+    pp = n("ShaderNodeMath"); pp.operation = "PINGPONG"; k(st.outputs[0], pp.inputs[0]); pp.inputs[1].default_value = 0.5; gap = n("ShaderNodeMapRange"); k(pp.outputs[0], gap.inputs["Value"]); gap.inputs["From Min"].default_value = 0.0; gap.inputs["From Max"].default_value = 0.0035; gap.inputs["To Min"].default_value = 0.35; gap.inputs["To Max"].default_value = 1.0
+    tone = n("ShaderNodeMapRange"); k(wn.outputs["Value"], tone.inputs["Value"]); tone.inputs["To Min"].default_value = 0.80; tone.inputs["To Max"].default_value = 1.12; shade = n("ShaderNodeMath"); shade.operation = "MULTIPLY"; k(tone.outputs[0], shade.inputs[0]); k(gap.outputs[0], shade.inputs[1])
     def scan(which, raw):
         i = n("ShaderNodeTexImage"); i.image = bpy.data.images.load(KIT + "/oak/oak_veneer_01_%s_4k.jpg" % which); i.interpolation = "Cubic"; k(mp.outputs[0], i.inputs[0])
         if raw: i.image.colorspace_settings.name = "Non-Color"
         return i.outputs["Color"]
-    fine = n("ShaderNodeMapping"); fine.inputs["Scale"].default_value = (1.1, 34, 1); k(at, fine.inputs[0]); q = n("ShaderNodeTexNoise"); q.inputs["Scale"].default_value = 1; q.inputs["Detail"].default_value = 4; k(fine.outputs[0], q.inputs["Vector"])
+    fine = n("ShaderNodeMapping"); fine.inputs["Scale"].default_value = (2.6, 70, 1); k(at, fine.inputs[0]); q = n("ShaderNodeTexNoise"); q.inputs["Scale"].default_value = 1; q.inputs["Detail"].default_value = 4; k(fine.outputs[0], q.inputs["Vector"])
     c = n("ShaderNodeValToRGB"); k(q.outputs["Fac"], c.inputs[0]); e = c.color_ramp.elements; e[0].position, e[0].color = 0.30, (0.50, 0.44, 0.38, 1); e[1].position, e[1].color = 0.46, (1, 1, 1, 1)
-    mx = n("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs["Factor"].default_value = 0.75; k(scan("diff", False), mx.inputs["A"]); k(c.outputs[0], mx.inputs["B"]); k(mx.outputs["Result"], b.inputs["Base Color"])
+    mx = n("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs["Factor"].default_value = 0.55; k(scan("diff", False), mx.inputs["A"]); k(c.outputs[0], mx.inputs["B"]); sh = n("ShaderNodeVectorMath"); sh.operation = "SCALE"; k(mx.outputs["Result"], sh.inputs[0]); k(shade.outputs[0], sh.inputs["Scale"]); k(sh.outputs[0], b.inputs["Base Color"])
     ro = n("ShaderNodeMath"); ro.operation = "MULTIPLY_ADD"; k(scan("rough", True), ro.inputs[0]); ro.inputs[1].default_value = 0.55; ro.inputs[2].default_value = 0.12; k(ro.outputs[0], b.inputs["Roughness"])
     no = n("ShaderNodeNormalMap"); no.inputs["Strength"].default_value = 0.8; k(scan("nor_gl", True), no.inputs["Color"]); bu = n("ShaderNodeBump"); bu.inputs["Strength"].default_value = 0.35; bu.inputs["Distance"].default_value = 0.012; k(c.outputs[0], bu.inputs["Height"]); k(no.outputs[0], bu.inputs["Normal"]); k(bu.outputs[0], b.inputs["Normal"]); return m
 
@@ -321,6 +325,7 @@ def keyboard(loc, turn):
     alu = worn(grain(principled("aluminium", (0.42, 0.42, 0.42), 0.55, Metallic=0.35), 160, 0.16), 0.4, 0.06); cap = worn(grain(principled("keycap", (0.66, 0.655, 0.635), 0.48, Subsurface_Weight=0.08, Subsurface_Scale=0.06), 130, 0.10), 0.9, 0.10, 0.8, 0.22); ink = principled("ink", (0.03, 0.03, 0.035), 0.6)
     try: font = bpy.data.fonts.load("/System/Library/Fonts/Helvetica.ttc")
     except Exception: font = None
+    import random; R = random.Random(4)
     P = 19.0; parts = [slab("keyboard", 0, 0, 15 * P + 9, 6 * P + 9, 9, [(0.9, 6.0), (0.35, 5.85), (0.08, 5.5), (0, 5.0), (0, 1.0), (0.6, 0.4)], alu)]
     rows = [[("esc", 1)] + [("F%d" % i, 1) for i in range(1, 13)] + [("", 2)], [(c, 1) for c in "`1234567890-="] + [("delete", 2)], [("tab", 1.5)] + [(c, 1) for c in "QWERTYUIOP[]"] + [("\\", 1.5)],
             [("caps", 1.75)] + [(c, 1) for c in "ASDFGHJKL;'"] + [("return", 2.25)], [("shift", 2.25)] + [(c, 1) for c in "ZXCVBNM,./"] + [("shift", 2.75)],
@@ -331,7 +336,7 @@ def keyboard(loc, turn):
         for text, w in row:
             if w not in shapes:
                 k = slab("cap", 0, 0, w * P - 2.4, P - 2.4, 3.2, [(1.5, 9.25), (0.9, 9.2), (0.45, 9.0), (0.18, 8.65), (0.05, 8.1), (0, 7.4), (0, 5.4)], cap, n=88); shapes[w] = k.data; bpy.data.objects.remove(k)
-            o = bpy.data.objects.new("cap", shapes[w]); sc.collection.objects.link(o); o.location = ((x + w * P / 2) * S, y * S, 0); parts.append(o)
+            o = bpy.data.objects.new("cap", shapes[w]); sc.collection.objects.link(o); o.location = ((x + w * P / 2 + R.uniform(-0.12, 0.12)) * S, (y + R.uniform(-0.12, 0.12)) * S, R.uniform(-0.012, 0.006)); o.rotation_euler = [math.radians(R.uniform(-v, v)) for v in (0.5, 0.5, 0.4)]; parts.append(o)
             if text:
                 c = bpy.data.curves.new("letter", "FONT"); c.body = text; c.size = (0.74 if len(text) == 1 else 0.40); c.align_x = "CENTER"; c.align_y = "CENTER"; c.materials.append(ink)
                 if font: c.font = font
@@ -358,7 +363,7 @@ def speckled(m):
 def mug(loc, turn):
     glaze = worn(speckled(principled("glaze", (0.58, 0.555, 0.505), 0.34, Coat_Weight=0.5, Coat_Roughness=0.12)), 0.35, 0.10); r = 41
     o = [lathe("mug", [(0.1, 7), (r - 11, 7), (r - 5, 11), (r - 3.6, 18), (r - 3.6, 86)] + [(r - 1.8 - 1.8 * math.cos(t * math.pi / 8), 86 + 1.8 * math.sin(t * math.pi / 8)) for t in range(1, 8)] + [(r, 86), (r, 14), (r - 1.5, 6), (r - 6, 1.6), (r - 9, 0), (0.1, 0.6)], glaze),
-         lathe("coffee", [(0.1, 74), (r - 5, 74), (r - 3.7, 74.7)], principled("coffee", (0.020, 0.008, 0.003), 0.05))]
+         lathe("coffee", [(0.1, 80), (r - 5, 80), (r - 3.7, 80.6)], principled("coffee", (0.020, 0.008, 0.003), 0.05))]
     c = bpy.data.curves.new("handle", "CURVE"); c.dimensions = "3D"; c.bevel_depth = 0.46; c.bevel_resolution = 8; c.resolution_u = 24; sp = c.splines.new("BEZIER"); pts = [(3.8, 0, 7.2), (6.3, 0, 7.0), (6.9, 0, 4.6), (5.6, 0, 2.6), (3.8, 0, 2.1)]; sp.bezier_points.add(4)
     for b, p in zip(sp.bezier_points, pts): b.co = p; b.handle_left_type = b.handle_right_type = "AUTO"
     h = bpy.data.objects.new("handle", c); sc.collection.objects.link(h); c.materials.append(glaze); o.append(h)
@@ -389,22 +394,65 @@ def window(at, look, w, h, power, color):
     for i in (-1, 1):
         for j in (-1, 1): area(Vector(at) + r_ * i * w * 0.26 + u * j * h * 0.26, w * 0.47, power / 4, color, at=Vector(at) + r_ * i * w * 0.26 + u * j * h * 0.26 + f, sy=h * 0.47)
 
-def desk():
-    """where it really stands: next to the keyboard, daylight from a window on the left, taken with a phone. The monitor shows the picture NEO_WALL"""
+def cloth(cm=0.055):
+    """a desk mat: threads over and under each other, a little fuzzy"""
+    m = principled("cloth", (0.020, 0.020, 0.022), 0.92, Sheen_Weight=0.35, Sheen_Roughness=0.5); t, n, k = nodes(m); b = t.nodes["Principled BSDF"]; at = n("ShaderNodeTexCoord").outputs["Object"]
+    wob = n("ShaderNodeTexNoise"); wob.inputs["Scale"].default_value = 3; k(at, wob.inputs["Vector"]); mv = n("ShaderNodeMix"); mv.data_type = "RGBA"; mv.blend_type = "LINEAR_LIGHT"; mv.inputs["Factor"].default_value = 0.03; k(at, mv.inputs["A"]); k(wob.outputs["Color"], mv.inputs["B"])
+    mp = n("ShaderNodeMapping"); mp.inputs["Rotation"].default_value = (0, 0, math.radians(38)); k(mv.outputs["Result"], mp.inputs[0]); waves = []
+    for d, size in (("X", cm), ("Y", cm * 1.6)):
+        w = n("ShaderNodeTexWave"); w.bands_direction = d; w.inputs["Scale"].default_value = 0.314 / size; w.inputs["Distortion"].default_value = 0.6; w.inputs["Detail"].default_value = 1; k(mp.outputs[0], w.inputs["Vector"]); waves.append(w.outputs["Fac"])
+    mx = n("ShaderNodeMath"); mx.operation = "MULTIPLY"; k(waves[0], mx.inputs[0]); k(waves[1], mx.inputs[1]); fz = n("ShaderNodeTexNoise"); fz.inputs["Scale"].default_value = 28; fz.inputs["Detail"].default_value = 6; k(at, fz.inputs["Vector"])
+    ad = n("ShaderNodeMath"); ad.operation = "MULTIPLY_ADD"; k(fz.outputs["Fac"], ad.inputs[0]); ad.inputs[1].default_value = 0.7; k(mx.outputs[0], ad.inputs[2])
+    bu = n("ShaderNodeBump"); bu.inputs["Strength"].default_value = 0.9; bu.inputs["Distance"].default_value = 0.02; k(ad.outputs[0], bu.inputs["Height"]); k(bu.outputs[0], b.inputs["Normal"])
+    c = n("ShaderNodeValToRGB"); k(ad.outputs[0], c.inputs[0]); e = c.color_ramp.elements; e[0].position, e[0].color = 0.25, (0.008, 0.008, 0.009, 1); e[1].position, e[1].color = 1.0, (0.045, 0.044, 0.044, 1); k(c.outputs[0], b.inputs["Base Color"]); return m
+
+def set_up(light, lights, dust=420):
+    """what all pictures on a desk have in common: the Neo as it looks in use. Gives the middle of the face and its directions"""
     global CABLE, PHOTO, KIT; CABLE, PHOTO, KIT = "desk", True, os.path.abspath(os.environ["NEO_KIT"])
     b = shell.node_tree.nodes["Principled BSDF"]; b.inputs["Roughness"].default_value = 0.44
     if BLACK: b.inputs["Base Color"].default_value = (0.0125, 0.0125, 0.013, 1)
-    worn(shell, 0.45, 0.06); ripple(glass, 0.05); worn(glass, 0.9, 0.05); worn(black, 0.8, 0.08)
-    M = build(1.45, PINK); bpy.context.view_layer.update(); n = Vector((0, -math.sin(TILT), math.cos(TILT))); up = Vector((0, math.cos(TILT), math.sin(TILT))); c = M @ Vector((0, 0, 0)); X = Vector((1, 0, 0))
-    slab("floor", 0, 150, 1700, 800, 6, [(1.6, 0), (0.4, -0.5), (0, -2), (0, -26), (1, -28)], worn(oak(), 0.12, 0.10, 0.5, 0.42))
-    keyboard((-22.5, -2.5, 0), 3); monitor((-20, 25, 0), 5, os.environ["NEO_WALL"], 1.15); mug((20.5, 13.5, 0), -24)
-    scanned("potted_plant_04", ("potted_plant_04_pot", "potted_plant_04_plant", "potted_plant_04_ground", "potted_plant_04_dirt"), (25, 31, 0), 40, 0.62); scanned("binder_notebook", ("binder_notebook_closed",), (19.5, -6.5, 0), -12)
-    bpy.context.view_layer.update()
-    lint(420, c + n * 8, X, up, (10.6, 7.7), -n, (0.75, 0.72, 0.68), 5, keep=("body", "key", "bar glass")); lint(500, Vector((0, 0, 30)), X, Vector((0, 1, 0)), (60, 40), Vector((0, 0, -1)), (0.62, 0.58, 0.52), 8, (0.05, 0.30), 0.0016, ("floor", "binder", "cap"))
+    worn(shell, 0.45, 0.06); ripple(glass, 0.05); worn(glass, 0.9, 0.05); worn(black, 0.8, 0.08); M = build(light, lights); bpy.context.view_layer.update()
+    n = Vector((0, -math.sin(TILT), math.cos(TILT))); lint(dust, M @ Vector((0, 0, 0)) + n * 8, Vector((1, 0, 0)), Vector((0, math.cos(TILT), math.sin(TILT))), (10.6, 7.7), -n, (0.75, 0.72, 0.68), 5, keep=("body", "key", "bar glass"))
+def crumbs(count, keep=("floor", "mat", "binder", "cap"), color=(0.62, 0.58, 0.52)):
+    bpy.context.view_layer.update(); lint(count, Vector((0, 0, 30)), Vector((1, 0, 0)), Vector((0, 1, 0)), (60, 40), Vector((0, 0, -1)), color, 8, (0.05, 0.30), 0.0016, keep)
+def table(): slab("floor", 0, 150, 1700, 800, 6, [(1.6, 0), (0.4, -0.5), (0, -2), (0, -26), (1, -28)], worn(oak(), 0.12, 0.10, 0.5, 0.42))
+def succulent(loc, size): scanned("potted_plant_04", ("potted_plant_04_pot", "potted_plant_04_plant", "potted_plant_04_ground", "potted_plant_04_dirt"), loc, 40, size)
+
+def desk():
+    """next to the keyboard, daylight from a window on the left, taken with a phone. The monitor shows the picture NEO_WALL"""
+    set_up(1.45, PINK); table(); keyboard((-22.5, -2.5, 0), 3); monitor((-20, 25, 0), 5, os.environ["NEO_WALL"], 1.15); mug((20.5, 13.5, 0), -24)
+    succulent((25, 31, 0), 0.62); scanned("binder_notebook", ("binder_notebook_closed",), (19.5, -6.5, 0), -12); crumbs(500)
     room(114, 5, 0.15); window((-112, -44, 92), (0, 4, 3), 50, 80, 175000, (0.93, 0.97, 1.0))
     camera((-7.6, -31.5, 17.0), (1.7, 2.0, 6.7), 38, 0.082, (0, -0.4, 4.2)); sc.camera.rotation_euler.rotate_axis("Z", math.radians(-1.3))
-LOOKS = dict(check=check, front=front, side=side, back=back, desk=desk)
+
+def evening():
+    """a snapshot at night: one warm desk lamp, a dark mat, the monitor as second light"""
+    global ISO; ISO = 3.5
+    set_up(0.42, [tuple(c * 0.5 for c in x) for x in PINK], 700); table(); slab("mat", 0, 60, 900, 400, 12, [(1.2, 3.0), (0.3, 2.7), (0, 2.0), (0, 0)], cloth())
+    for o in list(sc.objects):
+        if o.name.split(".")[0] not in ("floor", "mat"): o.location.z += 0.3
+    keyboard((-22.5, -2.5, 0.3), 5); monitor((-14, 29, 0.3), 3, os.environ["NEO_WALL"], 0.5); mug((19.0, 10.0, 0.3), -38); scanned("binder_notebook", ("binder_notebook_closed",), (20.5, -8.5, 0.3), -16)
+    crumbs(1500, ("mat", "binder", "cap"), (0.55, 0.52, 0.48)); room(114, 5, 0.006)
+    area((-36, 10, 42), 9, 5200, (1.0, 0.63, 0.33), at=(0, -2, 0))
+    camera((-6.5, -27.5, 23.0), (1.2, 2.2, 3.8), 34, 0.075, (0, -0.4, 4.4)); sc.camera.rotation_euler.rotate_axis("Z", math.radians(3.2))
+
+def backlit():
+    """morning: the window is behind the desk, its light glides over the wood towards the camera"""
+    global ISO; ISO = 1.4
+    set_up(1.15, PINK, 520); table(); keyboard((-22.5, -2.5, 0), 3); mug((17.5, 14.5, 0), -30); succulent((-15, 36, 0), 0.62); scanned("binder_notebook", ("binder_notebook_closed",), (20.5, -5.5, 0), -14); crumbs(700)
+    room(6, 5, 0.22); window((-62, 128, 86), (0, 0, 2), 75, 100, 300000, (0.95, 0.98, 1.0)); area((60, -90, 90), 90, 26000, (1, 0.93, 0.85), at=(0, 0, 3), seen=False)
+    camera((-6.6, -30.5, 15.5), (0.9, 2.0, 6.5), 38, 0.080, (0, -0.4, 4.2)); sc.camera.rotation_euler.rotate_axis("Z", math.radians(0.9))
+LOOKS = dict(check=check, front=front, side=side, back=back, desk=desk, evening=evening, backlit=backlit)
 LOOKS[LOOK]()
+
+if os.environ.get("NEO_OUTLINE"):          # where the displays are in the picture, for photo.py. Does not render
+    import json
+    from bpy_extras.object_utils import world_to_camera_view
+    sc.render.resolution_x, sc.render.resolution_y = 1600, 900; bpy.context.view_layer.update(); M = bpy.data.objects["body"].matrix_world; mon = bpy.data.objects.get("screen")
+    at = lambda v: (lambda c: (round(c.x, 5), round(1 - c.y, 5)))(world_to_camera_view(sc, sc.camera, v))
+    flat = lambda ps, x=0, y=0, z=FACE: [at(M @ (Vector((x + px, y + py, z)) * S)) for px, py in ps]
+    json.dump(dict(body=[at(M @ v.co) for v in bpy.data.objects["body"].data.vertices], keys=[flat(ring(18.4, 18.4, 5.0, n=10, e=2.4), x, y) for y in ROWS for x in COLS], bar=flat(ring(37.6, 9.6, 2.0, n=8), 0, BAR_Y),
+        lights=[flat(ring(12, 3, 1.4, n=6), x, BAR_Y) for x in (-30, 30)], screen=[at(mon.matrix_world @ v.co) for v in mon.data.vertices] if mon else []), open(os.environ["NEO_OUTLINE"], "w")); sys.exit()
 
 # ---------- render ----------
 sc.render.engine = "CYCLES"; cy = sc.cycles
@@ -439,7 +487,7 @@ def develop(raw, out, ev=0.0):
         u, v = np.clip(dx * z + w / 2, 0, w - 1.001), np.clip(dy * z + h / 2, 0, h - 1.001); a, b = u.astype(int), v.astype(int); u, v = u - a, v - b
         return (c[b, a] * (1 - u) + c[b, a + 1] * u) * (1 - v) + (c[b + 1, a] * (1 - u) + c[b + 1, a + 1] * u) * v
     I[..., 0] = zoom(I[..., 0], 0.99965); I[..., 2] = zoom(I[..., 2], 1.00035); I *= (1 - 0.30 * far)[..., None]
-    n = R.normal(0, 1, (h, w, 4)); grey = blur(n[..., 3], 0.55) * 2.0; color = each(lambda c: blur(c, 2.2) * 7.5, n[..., :3]); I += np.sqrt(0.00007 * np.clip(I, 0, 0.5) + 0.0000008) * (0.85 * grey[..., None] + 0.40 * color)          # few photons, uneven dark parts
+    n = R.normal(0, 1, (h, w, 4)); grey = blur(n[..., 3], 0.55) * 2.0; color = each(lambda c: blur(c, 2.2) * 7.5, n[..., :3]); I += np.sqrt((0.00007 * np.clip(I, 0, 0.5) + 0.0000008) * ISO) * (0.85 * grey[..., None] + 0.40 * color)          # few photons, uneven dark parts
     I = np.clip(I, 1e-5, None); L = np.log2(luma(I) + 1e-4)          # brighten shadows and save lights area by area, without halos at the edges
     s = 60 * k; mean = blur(L, s); var = blur(L * L, s) - mean ** 2; A = var / (var + 0.9); base = blur(A, s) * L + blur(mean * (1 - A), s); mid = math.log2(0.15); new = mid + (base - mid) * 0.88 + (L - base) * 1.10; I *= 2 ** (new - L)[..., None]
     g = luma(I)[..., None]; I = g + (I - g) * 1.10; white = 3.2; I = np.clip(I, 0, None); f = lambda v: v * (1 + v / white ** 2) / (1 + v); T = 0.55 * f(I * 1.75) + 0.45 * I * (f(g * 1.75) / g); T = np.clip(T * 1.06, 0, 1)
