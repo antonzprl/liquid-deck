@@ -1,6 +1,5 @@
 // Right side of the window: everything you can change about the thing you clicked.
 import SwiftUI
-import ServiceManagement
 
 struct Inspector: View {
     @ObservedObject var s: Studio
@@ -14,6 +13,7 @@ struct Inspector: View {
                 case .dial(let i): if i < Board.now.dials { DialPanel(s: s, c: s.deck.connections, i: i) }
                 case .connections: ConnectionsPanel(s: s, c: s.deck.connections)
                 case .decks: DecksPanel(s: s)
+                case .settings: SettingsPanel(s: s)
                 case .page: PagePanel(s: s).id(s.page.id)
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -490,7 +490,7 @@ struct PagePanel: View {
                     if p.app != nil { Button("Never") { s.edit { $0.app = nil; $0.appName = nil } } }
                 }.fixedSize()
             }
-            Row(name: "Brightness") { Slider(value: Binding(get: { s.brightness }, set: { let v = Dial.exact ? $0 : Dial.snap($0, 10...100, 10, nil); if v != s.brightness { s.brightness = v; s.setBrightness(Int(v)) } }), in: 10...100).frame(width: 150) }
+            Row(name: "Brightness") { BrightnessSlider(s: s).frame(width: 150) }
         }
         if p.app != nil { Text("This page appears when you switch to \(p.appName ?? "the app"), and the last one comes back when you leave it.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true) }
         HStack(spacing: 16) {

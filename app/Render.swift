@@ -44,6 +44,7 @@ final class Render {
     struct State {
         var pose = Pose(), finish = Finish.black, deep: [Double] = []            // deep: how far each key is down, 0 to 1
         var lamps: [[SIMD4<Float>]] = [], glow = 0.0                             // colors along each touch light, and how far it shines
+        var light = false                                                       // fewer calculations per pixel, for low power
         var clear = false                                                       // displays let the window below through instead
         var span = SIMD2<Double>(1, 1), middle = SIMD2<Double>(0, 0)             // mm the picture shows, and what is in its middle
     }
@@ -53,7 +54,9 @@ final class Render {
         var lampAt = (SIMD4<Float>(), SIMD4<Float>())
     }
     let device: MTLDevice, queue: MTLCommandQueue
-    private let shell, block, shade: MTLRenderPipelineState, depth, noDepth: MTLDepthStencilState, black: MTLTexture
+    private struct Pipes { let shell, block, shade: MTLRenderPipelineState }
+    private var ready: [Bool: Pipes] = [:]                                       // light or not; the light ones are compiled when they are needed first
+    private let depth, noDepth: MTLDepthStencilState, black: MTLTexture
     private var solids: [String: (Solid, MTLBuffer, MTLBuffer, Int)] = [:]
     private let caps: (MTLBuffer, MTLBuffer, Int)
     static let format = MTLPixelFormat.bgra8Unorm_srgb, samples = 4
@@ -61,21 +64,28 @@ final class Render {
     private init?() {
         guard let d = MTLCreateSystemDefaultDevice(), let q = d.makeCommandQueue() else { return nil }
         device = d; queue = q
-        do {
-            let lib = try d.makeLibrary(source: Render.shader, options: nil)
-            func pipe(_ v: String, _ f: String) throws -> MTLRenderPipelineState {
-                let p = MTLRenderPipelineDescriptor(); p.vertexFunction = lib.makeFunction(name: v); p.fragmentFunction = lib.makeFunction(name: f); p.rasterSampleCount = Render.samples; p.depthAttachmentPixelFormat = .depth32Float
-                let c = p.colorAttachments[0]!; c.pixelFormat = Render.format; c.isBlendingEnabled = true; c.sourceRGBBlendFactor = .one; c.sourceAlphaBlendFactor = .one; c.destinationRGBBlendFactor = .oneMinusSourceAlpha; c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-                return try d.makeRenderPipelineState(descriptor: p)
-            }
-            shell = try pipe("shellV", "shellF"); block = try pipe("blockV", "blockF"); shade = try pipe("shadeV", "shadeF")
-        } catch { log("3D: \(error)"); return nil }
         let z = MTLDepthStencilDescriptor(); z.depthCompareFunction = .greater; z.isDepthWriteEnabled = true
         let o = MTLDepthStencilDescriptor()
         let t = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Render.format, width: 1, height: 1, mipmapped: false)
         guard let a = d.makeDepthStencilState(descriptor: z), let b = d.makeDepthStencilState(descriptor: o), let x = d.makeTexture(descriptor: t), let c = Render.load(Solid.block, d) else { return nil }
         x.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: [UInt8(0), 0, 0, 255], bytesPerRow: 4)
         depth = a; noDepth = b; black = x; caps = c
+        if pipes(false) == nil { return nil }
+    }
+    /// light: a clear key is calculated once per pixel instead of four times, and light bounces less often inside it
+    private func pipes(_ light: Bool) -> Pipes? {
+        if let p = ready[light] { return p }
+        do {
+            let o = MTLCompileOptions(); if light { o.preprocessorMacros = ["LIGHT": 1 as NSNumber] }
+            let lib = try device.makeLibrary(source: Render.shader, options: o)
+            func pipe(_ v: String, _ f: String) throws -> MTLRenderPipelineState {
+                let p = MTLRenderPipelineDescriptor(); p.vertexFunction = lib.makeFunction(name: v); p.fragmentFunction = lib.makeFunction(name: f); p.rasterSampleCount = Render.samples; p.depthAttachmentPixelFormat = .depth32Float
+                let c = p.colorAttachments[0]!; c.pixelFormat = Render.format; c.isBlendingEnabled = true; c.sourceRGBBlendFactor = .one; c.sourceAlphaBlendFactor = .one; c.destinationRGBBlendFactor = .oneMinusSourceAlpha; c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+                return try device.makeRenderPipelineState(descriptor: p)
+            }
+            ready[light] = Pipes(shell: try pipe("shellV", "shellF"), block: try pipe("blockV", "blockF"), shade: try pipe("shadeV", "shadeF"))
+        } catch { log("3D: \(error)") }
+        return ready[light]
     }
     private static func load(_ m: Mesh, _ d: MTLDevice) -> (MTLBuffer, MTLBuffer, Int)? {
         guard let a = d.makeBuffer(bytes: m.points, length: m.points.count * MemoryLayout<Corner>.stride), let b = d.makeBuffer(bytes: m.faces, length: m.faces.count * 4) else { return nil }
@@ -97,7 +107,7 @@ final class Render {
     private var targets: (MTLTexture, MTLTexture)?
     private func pass(_ to: MTLTexture) -> MTLRenderPassDescriptor? {
         if targets == nil || targets!.0.width != to.width || targets!.0.height != to.height {
-            func make(_ f: MTLPixelFormat) -> MTLTexture? { let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: to.width, height: to.height, mipmapped: false); d.textureType = .type2DMultisample; d.sampleCount = Render.samples; d.usage = .renderTarget; d.storageMode = .memoryless; return device.makeTexture(descriptor: d) }
+            func make(_ f: MTLPixelFormat) -> MTLTexture? { let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: to.width, height: to.height, mipmapped: false); d.textureType = .type2DMultisample; d.sampleCount = Render.samples; d.usage = .renderTarget; d.storageMode = device.supportsFamily(.apple1) ? .memoryless : .private; return device.makeTexture(descriptor: d) }
             guard let a = make(Render.format), let b = make(.depth32Float) else { return nil }; targets = (a, b)
         }
         let p = MTLRenderPassDescriptor(), c = p.colorAttachments[0]!
@@ -107,7 +117,7 @@ final class Render {
     }
     /// draws one deck. pictures: slot -> display
     func draw(_ b: Board, _ s: State, _ pictures: [Int: MTLTexture], to: MTLTexture, _ c: MTLCommandBuffer) {
-        guard let (o, points, faces, n) = solid(b), let p = pass(to), let e = c.makeRenderCommandEncoder(descriptor: p) else { return }
+        guard let look = pipes(s.light), let (o, points, faces, n) = solid(b), let p = pass(to), let e = c.makeRenderCommandEncoder(descriptor: p) else { return }
         var u = Uniforms(); let R = s.pose.turn, (k, home) = s.pose.fit, middle = s.middle / k + home, per = Float(s.pose.t / Pose.far)
         u.turn = simd_float4x4(SIMD4(R.columns.0, 0), SIMD4(R.columns.1, 0), SIMD4(R.columns.2, 0), SIMD4(0, 0, 0, 1))
         let sx = Float(2 * k / s.span.x), sy = Float(2 * k / s.span.y), mx = Float(-2 * k * middle.x / s.span.x), my = Float(-2 * k * middle.y / s.span.y)
@@ -124,11 +134,11 @@ final class Render {
         var lamps = [SIMD4<Float>](repeating: SIMD4(0.03, 0.03, 0.032, 1), count: 16)
         for (i, l) in s.lamps.prefix(2).enumerated() where !l.isEmpty { for j in 0..<8 { let x = Float(j) / 7 * Float(l.count - 1), a = Int(x); lamps[i * 8 + j] = simd_mix(l[a], l[min(l.count - 1, a + 1)], SIMD4(repeating: x - Float(a))) } }
         for f in [e.setVertexBytes, e.setFragmentBytes] { f(&u, MemoryLayout<Uniforms>.stride, 1); f(keys, keys.count * 16, 2); f(lamps, 256, 3) }
-        if !s.clear { e.setDepthStencilState(noDepth); e.setRenderPipelineState(shade); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4) }
+        if !s.clear { e.setDepthStencilState(noDepth); e.setRenderPipelineState(look.shade); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4) }
         e.setDepthStencilState(depth)
-        e.setRenderPipelineState(shell); e.setVertexBuffer(points, offset: 0, index: 0); e.setFragmentTexture(pictures[b.bar] ?? black, index: 0)
+        e.setRenderPipelineState(look.shell); e.setVertexBuffer(points, offset: 0, index: 0); e.setFragmentTexture(pictures[b.bar] ?? black, index: 0)
         e.drawIndexedPrimitives(type: .triangle, indexCount: n, indexType: .uint32, indexBuffer: faces, indexBufferOffset: 0)
-        e.setRenderPipelineState(block); e.setVertexBuffer(caps.0, offset: 0, index: 0)
+        e.setRenderPipelineState(look.block); e.setVertexBuffer(caps.0, offset: 0, index: 0)
         for i in o.keys.indices {
             e.setFragmentTexture(pictures[i] ?? black, index: 0); e.drawIndexedPrimitives(type: .triangle, indexCount: caps.2, indexType: .uint32, indexBuffer: caps.1, indexBufferOffset: 0, instanceCount: 1, baseVertex: 0, baseInstance: i)
         }
@@ -138,9 +148,25 @@ final class Render {
     func picture(_ b: Board, _ s: State, _ pictures: [Int: CGImage] = [:], width: Int) -> CGImage? {
         let h = Int((Double(width) * s.span.y / s.span.x).rounded()), d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Render.format, width: width, height: h, mipmapped: false); d.usage = [.renderTarget, .shaderRead]
         guard let t = device.makeTexture(descriptor: d), let c = queue.makeCommandBuffer() else { return nil }
-        draw(b, s, pictures.compactMapValues { texture($0) }, to: t, c); c.commit(); c.waitUntilCompleted(); targets = nil
+        draw(b, s, pictures.compactMapValues { texture($0) }, to: t, c)
+        if t.storageMode == .managed, let e = c.makeBlitCommandEncoder() { e.synchronize(resource: t); e.endEncoding() }          // Intel: the picture is still on the graphics card
+        c.commit(); c.waitUntilCompleted(); targets = nil
         guard let g = CGContext(data: nil, width: width, height: h, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
         t.getBytes(g.data!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, h), mipmapLevel: 0); return g.makeImage()
+    }
+    /// how long the graphics chip works on one frame of Try, in ms: the best of a few, so what other programs do right now counts less. Doesn't wait for it
+    func time(_ size: CGSize, light: Bool, done: @escaping (Double) -> Void) {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Render.format, width: max(1, Int(size.width)), height: max(1, Int(size.height)), mipmapped: false); d.usage = .renderTarget; d.storageMode = .private
+        let g = Glass.context(192, 192), b = Board.neo; g.drawLinearGradient(Scenery.gradient([CGColor(gray: 0.1, alpha: 1), CGColor(gray: 0.8, alpha: 1)]), start: .zero, end: CGPoint(x: 192, y: 192), options: [])
+        guard let to = device.makeTexture(descriptor: d), let im = g.makeImage(), let show = texture(im) else { return done(0) }
+        var s = State(); s.pose.box = Solid(b).size; s.light = light; s.span = Tilt.span(b); s.lamps = [[SIMD4(1, 1, 1, 1)], [SIMD4(1, 1, 1, 1)]]; s.glow = 0.7
+        var all: [Double] = []; let n = 5
+        for _ in 0..<n {
+            guard let c = queue.makeCommandBuffer() else { return done(0) }
+            draw(b, s, Dictionary(uniqueKeysWithValues: b.slots.map { ($0, show) }), to: to, c)
+            c.addCompletedHandler { x in let ms = (x.gpuEndTime - x.gpuStartTime) * 1000; DispatchQueue.main.async { all.append(ms); if all.count == n { done(all.min()!) } } }
+            c.commit()
+        }
     }
     /// the case for Edit, straight from the front: lies on top of the live glass
     static func front(_ b: Board, _ f: Finish = .black) -> CGImage? {

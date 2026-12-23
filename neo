@@ -79,7 +79,7 @@ run) [[ -d $APP ]] || ./neo build
   echo "Liquid Deck $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") is running";;
 update) ./neo build && ./neo run;;
 test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1 shows them); nothing reaches Spotify, Wave Link, your light, Claude, the volume or the real Neo
-  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave; jobs=()
+  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power; jobs=()
   for mode in live simple; do mkdir -p $T/home-$mode
     ( [[ $mode == live ]] && { export NEO_GLASS=live; p=28301 } || p=28302
       HOME=$T/home-$mode NEO_DATA=$T/home-$mode/data NEO_PX=96 NODE_OPTIONS="--require=\"$ROOT/tests/safe-nodraw.js\"" node tests/engine.js $p $T/walls/std-violet > $T/engine-$mode.txt 2>&1; c=$?; echo "engine, $mode glass: $(tail -1 $T/engine-$mode.txt)"; exit $c ) & jobs+=$!
@@ -88,6 +88,7 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
   node tests/wave.js 28311 & jobs+=$!
   ( sim new < tests/new.txt > $T/new.txt; python3 -I tests/new.py $T/new.txt $T/new ) & jobs+=$!
   ( NEO_BOARD=xl sim xl < tests/xl.txt > $T/xl.txt; python3 -I tests/xl.py $T/xl.txt $T/xl ) & jobs+=$!
+  ( sim power < tests/power.txt > $T/power.txt; python3 -I tests/power.py $T/power.txt $T/power ) & jobs+=$!
   ( NEO_BOARD=plusxl sim plusxl < tests/plusxl.txt > $T/plusxl.txt & NEO_BOARD=plus sim plus < tests/plus.txt > $T/plus.txt; wait; python3 -I tests/plus.py $T/plus.txt $T/plusxl.txt ) & jobs+=$!
   ( mkdir -p $T/decks; cp tests/decks.json $T/decks/layout.json; cp tests/decks.json $T/decks/layout-classic.json      # a sun set of photos that exist only for the Neo
     sim decks < tests/decks.txt > $T/decks.txt; python3 -I tests/decks.py $T/decks.txt $T/decks ) & jobs+=$!

@@ -69,6 +69,14 @@ It also asks before it controls Spotify or Shortcuts for the first time, for Blu
 
 Quit Elgato's app if it runs. Liquid Deck steps aside while it is open, because only one program can use the Neo.
 
+## Settings
+
+Click the gear at the top of the window, or press ⌘,.
+
+**Performance.** Low Power is for Macs that struggle with the 3D view and moving wallpapers. The glass on the keys stays, but moving wallpapers hold still, the Neo in Try is drawn more simply, and animations are less smooth. **Automatic** switches it on while your Mac is in Low Power Mode, gets hot or can't keep up, and if you like, whenever it runs on battery. You can also always use Full or Low Power, or switch off the 3D view.
+
+**Turn Off When Away.** The keys go dark after 5 minutes to an hour without anyone using the Mac or the Stream Deck. The first press turns them back on and does nothing else. They stay on while the focus timer runs.
+
 ## Connections
 
 Click **Connections** at the top of the window. Everything there is optional and off at first. Buttons that need one say "Set Up" until it is done.

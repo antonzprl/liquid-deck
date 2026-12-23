@@ -1,0 +1,87 @@
+powered
+sign saving 1
+powered
+sign saving 0
+sign battery 1
+powered
+prefer battery on
+powered
+sign battery 0
+sign hot 1
+powered
+sign hot 0
+sign sky 60
+powered
+sign sky 9
+sign frame 25
+powered
+power full
+powered
+power auto
+sign light 40
+window
+wait 1
+powered
+sign light 12
+powered
+try on
+wait 1.5
+shot try
+tilt
+try off
+sign frame 3
+powered
+wall live-sky
+wait 2
+powered
+power low
+wait 0.6
+powered
+wait 2
+powered
+snap still
+settings!
+wait 0.4
+shot settings
+power auto
+wait 1.5
+powered
+wall std-violet
+prefer rest 5
+away 200
+powered
+away 400
+powered
+snap dark
+state
+down 7
+up 7
+wait 0.5
+powered
+state
+snap awake
+down 7
+up 7
+wait 0.8
+state
+away 400
+powered
+prefer rest 0
+wait 1.2
+powered
+prefer rest 5
+page 0
+wait 0.5
+down 3
+up 3
+wait 1
+away 400
+powered
+measure 1000
+wait 1
+powered
+measure 0.01
+wait 4.5
+powered
+power low
+save

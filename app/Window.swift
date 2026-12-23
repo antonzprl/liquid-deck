@@ -145,6 +145,8 @@ struct TopRight: View {
                 .buttonStyle(.plain).glassEffect(.regular.tint(s.pick == .connections ? .white.opacity(0.18) : nil).interactive(), in: .capsule).help("Spotify, Claude and permissions")
             Button { s.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
                 .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule).opacity(s.store.past.isEmpty ? 0.4 : 1).disabled(s.store.past.isEmpty).help("Undo the last change (⌘Z)")
+            Button { s.pick = s.pick == .settings ? .page : .settings } label: { Image(systemName: "gearshape.fill").font(.system(size: 14, weight: .semibold)).frame(width: 30, height: 30).contentShape(Circle()) }
+                .buttonStyle(.plain).glassEffect(.regular.tint(s.pick == .settings ? .white.opacity(0.18) : nil).interactive(), in: .circle).help("Settings (⌘,)").accessibilityLabel("Settings")
         }.font(.system(size: 13)).foregroundStyle(.white).environment(\.colorScheme, .dark).padding(.trailing, 12).padding(.bottom, 14).frame(width: 620, height: 52, alignment: .trailing)
     }
 }
@@ -242,11 +244,11 @@ struct NeoView: View {
                 }
             }
             .frame(width: f.width * k, height: f.height * k).opacity(tilted ? 0 : 1)
-            if tilted { TryNeo(s: s, lamps: s.deck.lamps, pressed: s.deck.touched, k: k) { if !s.trying { tilted = false } } }
+            if tilted { TryNeo(s: s, lamps: s.deck.lamps, pressed: s.deck.touched, k: k) { if !(s.trying && Tilt.works) { tilted = false } } }
             if s.trying { PressPad(s: s) }
             }
             .frame(width: f.width * k, height: f.height * k)
-            .onChange(of: s.trying, initial: true) { if s.trying, Tilt.works { tilted = true } }
+            .onChange(of: s.trying && Tilt.works, initial: true) { _, on in if on { tilted = true } }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("win")) } action: { s.neo = $0 }
             .frame(width: g.size.width, height: g.size.height)
         }.aspectRatio(f.width / f.height, contentMode: .fit).frame(maxWidth: f.width * 1.6)

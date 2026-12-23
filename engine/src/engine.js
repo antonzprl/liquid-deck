@@ -207,7 +207,7 @@ function flash(kind, data, ms = 1500) {
   barCtx.forEach(drawBar);
 }
 const framePending = new Map();
-const FRAME_MS = 16;          // up to ~60 fps; a key only gets a new frame once its last one has been shown
+const frameMs = () => (conf.calm ? 33 : 16);          // up to ~60 fps, 30 in low power; a key only gets a new frame once its last one has been shown
 function canFrame(ctx) {
   const t0 = framePending.get(ctx);
   if (t0 && Date.now() - t0 < 100) return false;
@@ -282,7 +282,7 @@ function scaleLayers(layers, k) {
   });
 }
 let pressTimer = null;
-function kick() { if (!pressTimer) pressTimer = setInterval(pressTick, FRAME_MS); }
+function kick() { if (!pressTimer) pressTimer = setInterval(pressTick, frameMs()); }
 function pressTick() {
   const moving = [...bub.keys()].filter(bubMoving);
   const ids = new Set([...fx.keys(), ...errAnim.keys(), ...moving]);
@@ -439,7 +439,7 @@ function drawUsage(ctx) {
 let battAC = null, battPct = null;
 const ACTION_BAR = "infobar";
 const barCtx = new Set();
-const conf = { h12: false, monthFirst: false, spotifyId: "", focusMusic: false, check: false };      // from the app
+const conf = { h12: false, monthFirst: false, spotifyId: "", focusMusic: false, check: false, calm: false };      // from the app
 const clock = (d) => { const s = d.toLocaleTimeString(conf.h12 ? "en-US" : "de-DE", { hour: conf.h12 ? "numeric" : "2-digit", minute: "2-digit", hour12: conf.h12 }); return s.replace(/\s?[AP]M$/i, ""); };
 function drawBar(ctx) {
   const now = new Date();
@@ -474,7 +474,7 @@ function barCompose(ctx, o) {
   else if (kind !== st.kind) {
     st.trans = { from: st.trans ? st.lastFrame || st.layers : st.layers, t0: Date.now(), pill: kind !== "normal" };
     st.kind = kind;
-    if (!barTransTimer) barTransTimer = setInterval(barTick, FRAME_MS);
+    if (!barTransTimer) barTransTimer = setInterval(barTick, frameMs());
   }
   st.layers = layers;
   const dot = privDot();
@@ -677,7 +677,7 @@ const recLv = new Array(7).fill(0.08);      // what the bars show, easing toward
 function recAnimate() {
   if (recTimer || !contexts.size || !(shown() || recP > 0)) return;
   recLast = Date.now(); recFrames = 0;
-  recTimer = setInterval(recTick, FRAME_MS);
+  recTimer = setInterval(recTick, frameMs());
 }
 function recTick() {
   const now = Date.now(), on = shown() ? 1 : 0;
@@ -690,7 +690,7 @@ function recTick() {
   while (t > 0) { const h = Math.min(0.004, t); t -= h; recV += (w * w * (on - recP) - 2 * z * w * recV) * h; recP += recV * h; }
   const still = Math.abs(on - recP) < 0.004 && Math.abs(recV) < 0.05;
   if (still) { recP = on; recV = 0; }
-  if (still && on && ++recFrames % 2) return;       // only the waveform moves now: 30 pictures a second are enough
+  if (still && on && !conf.calm && ++recFrames % 2) return;       // only the waveform moves now: 30 pictures a second are enough
   if (still && !on) { if (GLASS) send({ event: "neoVoice", payload: { v: 0 } }); clearInterval(recTimer); recTimer = null; contexts.forEach((c) => face(c, LOOK.dictateIdle())); return; }
   // the press spring may be drawing this key right now: it then takes the newest layers along instead of repainting old ones
   if (GLASS) send({ event: "neoVoice", payload: { v: still && !on ? 0 : +(recP * recLv.reduce((a, b) => a + b, 0) / 7).toFixed(3) } });
@@ -823,7 +823,7 @@ function remoteBadge() {
 function wake() {
   if (!volAnimTimer) pill.last = Date.now();
   pill.until = Date.now() + SHRINK_AFTER_MS;   // stays open between taps
-  if (!volAnimTimer) volAnimTimer = setInterval(drawVol, FRAME_MS);
+  if (!volAnimTimer) volAnimTimer = setInterval(drawVol, frameMs());
 }
 
 function pillSymbolAt(w, h, cy, level, muted) {
@@ -960,7 +960,7 @@ function spKick() {
   spTimer = setInterval(() => {
     spDraw();
     if (!spAnimS && !spSkip) { clearInterval(spTimer); spTimer = null; spDraw(); }
-  }, FRAME_MS);
+  }, frameMs());
 }
 function showBanner() {
   spBanner = { until: Date.now() + 4000 };
@@ -970,7 +970,7 @@ function showBanner() {
     for (let i = 0; i < bannerBars.length; i++) bannerBars[i] += (bannerTargets[i] - bannerBars[i]) * 0.25;
     if (Date.now() > spBanner.until) { spBanner = null; clearInterval(bannerTimer); bannerTimer = null; }
     barCtx.forEach(drawBar);
-  }, FRAME_MS * 2);
+  }, conf.calm ? 50 : 32);
 }
 // music as a permanent Live Activity while Spotify plays
 // scrolling titles: phase in seconds since the title appeared; the bar redraws ~30x/s while a long title is shown
@@ -980,7 +980,7 @@ function marqueePhase(title) {
   return (Date.now() - marqueeT0) / 1000;
 }
 function marqueeTick(on) {
-  if (on && !marqueeTimer) marqueeTimer = setInterval(() => barCtx.forEach(drawBar), FRAME_MS * 2);
+  if (on && !marqueeTimer) marqueeTimer = setInterval(() => barCtx.forEach(drawBar), conf.calm ? 50 : 32);
   else if (!on && marqueeTimer) { clearInterval(marqueeTimer); marqueeTimer = null; }
 }
 const tooLong = (t, px, z) => (t || "").length * z * 0.58 > px;   // rough SF Pro width estimate
@@ -1066,7 +1066,7 @@ function focusShortcut(name) {   // optional "Focus On" / "Focus Off" shortcuts;
   if (missingShortcuts.has(name)) return;
   runShortcut(name).catch((e) => { if (/Can.t get shortcut/i.test(String(e && e.message || e))) missingShortcuts.add(name); });
 }
-let fLastSec = -1;
+let fLastSec = -1, fTold = false;
 setInterval(() => {
   if (fRunning) {
     fLeft = Math.max(0, Math.ceil((fEnd - Date.now()) / 1000));
@@ -1079,6 +1079,7 @@ setInterval(() => {
       barCtx.forEach(drawBar);
     }
   }
+  if (fRunning !== fTold) { fTold = fRunning; tellApp(); }      // the app keeps the deck on meanwhile
   // smooth ring while running, soft glow when done
   if ((fRunning || fDone) && focusCtx.size) focusDraw();
   if (fRunning && fLeft !== fLastSec) { fLastSec = fLeft; barCtx.forEach(drawBar); }
@@ -1322,7 +1323,7 @@ ccSock.on("message", (m) => {
 ccSock.bind(claude.PORT, "127.0.0.1");
 // what the app's Connections page shows
 function tellApp() {
-  send({ event: "neoState", payload: { spotify: spotTok ? "on" : spotNote || "off", claude: claudeState, usageAt: usage ? usage.at : 0, checkNote, wave: { state: wave.state(), channels: wave.list() } } });
+  send({ event: "neoState", payload: { spotify: spotTok ? "on" : spotNote || "off", claude: claudeState, usageAt: usage ? usage.at : 0, checkNote, timer: fRunning, wave: { state: wave.state(), channels: wave.list() } } });
 }
 function configure(p) { Object.assign(conf, p); wave.use(!!p.wave); lastSpImage = null; drawAllUsage(); focusDraw(); checkSetup(); tellApp(); }
 function claudeSwitch(p) {

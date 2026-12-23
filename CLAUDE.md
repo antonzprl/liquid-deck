@@ -20,6 +20,8 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Walls.swift`, `Scenery.swift` | Wallpapers, the sun, drawing the built-in wallpapers (Living Sky too) |
 | `app/Motion.swift` | Wallpapers that move: draws frames, cuts them for the glass room, the window and the touch lights |
 | `app/Connections.swift` | Spotify, Claude, permissions |
+| `app/Power.swift` | Full or low power: what speaks for it, and measuring how fast this Mac draws |
+| `app/Settings.swift` | The settings and their file, and the parts panels are made of (`Card`, `Switch`, `Note`, `Dot`) |
 | `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window |
 | `app/Tilt.swift` | Try in 3D: the Neo in space, turned with the mouse, its keys go down |
 | `app/Solid.swift`, `Render.swift`, `Shader.swift` | The solid Neo: its shape in millimetres, and the Metal renderer with a small ray tracer for the clear keys |
@@ -57,6 +59,8 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - **New button that needs setting up first:** add it to `needsSetup` in `Deck.swift` and `setUp` in `Studio.swift`.
 - **New action for a press:** `Actions.swift`, its settings in `ActDetail` (`Inspector.swift`).
 - **New glass setting:** a property in `GlassLook`, read it in `init(from:)`, use it in `GlassLayer.show` or `SceneLayer.show`, add a `Dial` in `GlassPanel.swift` and a value in `tests/restart.txt`.
+- **New setting:** an optional field in `File` in `Settings.swift`, a property in `Prefs`, a row in `SettingsPanel`. Only what belongs to this Mac: what belongs to pages goes into `Layout`.
+- **Something new that moves or costs time:** ask `Power.low` (the engine: `conf.calm`) and do less there. The glass itself never changes.
 - **New Infobar:** `BarKind.all` and its preview in `Infobars.swift`, the face in `infobarExtra` (`look.js`), the choice in `drawBar` (`engine.js`).
 - **New job for a dial:** `Knob.all`, `faces` and `target` in `Knobs.swift`; `Deck.dial` if the app does it itself, otherwise `tellStrip` and `dial` in `engine.js`.
 - **New connection:** `Connections.swift` for the switch, `neoConfig` and `neoState` for the messages between app and engine. Off by default, and say what it costs or changes.
@@ -71,6 +75,16 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 ## Models
 
 One deck at a time. `Board.now` is the model in use, only `App.use` changes it. It doesn't have to be plugged in: the window and the engine run without one. A model you chose stays until another one is newly plugged in, or the window closes while a different one is there. Every model has its own layout file, its own `GlassRoom` and its own cut of the wallpapers (`walls-xl/`, made on the first use; the Neo's are made by the build). Never write 8, 4 or 2 for keys, columns or rows: ask `Board.now`. All except the Neo were tested only on simulated ones so far. They follow Elgato's USB documentation. The engine only reports what a dial is worth (`neoStrip`), the app draws the strip, because it moves with every turn. Gaps between keys and the size of the dials on the + models are estimated. The Mini speaks its own language (`Mini` in `Link.swift`): its picture format follows two drivers that are in use, because Elgato's text describes the turning differently.
+
+## Low power
+
+`Power.why` says why it is on, nil means full. In Automatic: macOS Low Power Mode, a hot Mac, the battery (if chosen), or a Mac that is too slow. Too slow is measured, never guessed from the model: `Power.measure` draws a few frames of the solid Neo unseen 1.5 s after the window opens (more than 10 ms each, twice in a row), and `Motion` looks at how long its own frames take (more than 40 ms). If even the simple Neo takes more than 20 ms, Try stays flat. Opening the window measures again.
+
+Measured on an M5 with a simulated deck: Living Sky takes 17 % of a core all the time and 36 % with the window open, a press 15 to 39 % while it moves, a quiet deck under 1 %. The simple Neo (`LIGHT` in `Shader.swift`) calculates the clear keys once per pixel instead of four times and takes about half as long. Try costs nothing while the deck stands still.
+
+A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`, `sign frame 25`, `prefer rest 5` and `away 400` play it instead, `powered` prints the result, `gpu 2` times the solid Neo (`tests/power.txt`).
+
+"Turn Off When Away" uses the same black as when the Mac sleeps (`Painter.sleep`). The first press only wakes the deck. The focus timer and dictation count as someone being there.
 
 ## Learned the hard way
 

@@ -6,7 +6,14 @@ using namespace metal;
 struct Corner { float3 at; float3 normal; };
 struct U { float4x4 clip, turn; float4 eye, shell, shape, bar, count, glow, pivot; float4 lampAt[2]; };
 struct V { float4 at [[position]]; float3 p; float3 n [[centroid_perspective]]; float3 view [[centroid_perspective]]; uint i [[flat]]; };
-struct K { float4 at [[position]]; float3 p [[sample_perspective]]; float3 n [[sample_perspective]]; float3 view [[sample_perspective]]; uint i [[flat]]; };      // every sample on its own: fine lines in the clear keys
+#ifdef LIGHT
+#define EACH centroid_perspective
+constant int BOUNCES = 2;
+#else
+#define EACH sample_perspective
+constant int BOUNCES = 4;
+#endif
+struct K { float4 at [[position]]; float3 p [[EACH]]; float3 n [[EACH]]; float3 view [[EACH]]; uint i [[flat]]; };      // every sample on its own: fine lines in the clear keys
 constant float FACE = -2.2, CAP = 8.6, IOR = 1.49;
 constant float BACK = -24.9, SOLE = -28.55; constant float4 STAND = float4(0, -0.5, 45, 29), SLOT = float4(0, 20, 3.5, 17);          // the back, as in Solid.swift: middle and half the size of the folded stand and of the slot for the cable
 constexpr sampler smooth(filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
@@ -127,13 +134,13 @@ vertex K blockV(uint id [[vertex_id]], uint i [[instance_id]], const device Corn
 /// what a ray inside the clear block gets to see: rgb of the display, a = how much of it came straight through
 static float4 inside(float3 p, float3 d, float down, float half_, float round_, texture2d<float> show, float blur) {
     float floor_ = FACE - 0.8, much = 1; float straight = 1;
-    for (int k = 0; k < 4; k++) {                                   // the sides mirror
+    for (int k = 0; k < BOUNCES; k++) {                                   // the sides mirror
         if (d.z > -0.02) return 0;
         float l = length(d.xy), to = (floor_ - p.z) / d.z, t = l > 1e-4 ? wall(p.xy, d.xy / l, CAP, 4.6) / l : 1e5;
         if (t >= to) { p += d * to; break; }
         p += d * t; float2 n = -away(p.xy, CAP, 4.6); float c = -dot(d.xy, n), s2 = (1 - c * c) * IOR * IOR;
         much *= s2 >= 1 ? 0.93 : fresnel(sqrt(1 - s2), 0.05); straight = 0;
-        d.xy -= 2 * dot(d.xy, n) * n; p.xy += n * 0.02; if (k == 3) return 0;
+        d.xy -= 2 * dot(d.xy, n) * n; p.xy += n * 0.02; if (k == BOUNCES - 1) return 0;
     }
     float3 o = refract(d, float3(0, 0, 1), IOR); if (o.z > -0.02) return 0;
     // the glossy black shaft below, with the display at its end

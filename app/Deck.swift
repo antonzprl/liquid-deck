@@ -40,7 +40,7 @@ final class Deck {
         connections.onChange = { [weak self] in self?.sync() }
         painter.show(page: now.id); lights()
         host.onReady = { [weak self] in guard let self else { return }; log("engine connected"); self.live = [:]; self.sendMirror(); self.connections.tellEngine(); self.sync() }
-        host.onStopped = { [weak self] in self?.down = [:]; self?.live = [:]; self?.states = [:]; self?.lights() }
+        host.onStopped = { [weak self] in self?.down = [:]; self?.live = [:]; self?.states = [:]; self?.connections.timer = false; self?.lights() }
         host.onMessage = { [weak self] in self?.handle($0) }
     }
 
@@ -188,6 +188,9 @@ final class Deck {
     }
     private func tellDial(_ kind: String, _ n: Int) { if host.connected { tell("neoDial", "p\(now.id)-\(Painter.bar)", ["kind": kind, "ticks": n]) } }
     private func light(_ v: Int) { let v = max(10, min(100, v)); knobs.brightness = Double(v); knobs.refresh(); setLight(v) }
+
+    /// someone needs the deck without touching it: the focus timer runs, or you dictate
+    var busy: Bool { connections.timer || states["dictate"] == 1 }
 
     // ---------- presses ----------
     let touched = Pressed()                   // for the window: which keys are down

@@ -2,7 +2,6 @@
 import AppKit
 import ApplicationServices
 import SwiftUI
-import ServiceManagement
 
 if let i = CommandLine.arguments.firstIndex(of: "--walls") { Scenery.make(into: CommandLine.arguments[i + 1]); exit(0) }       // only while building
 /// for wallpapers you cut yourself: bg/c0r0.png ... c3r1.png and bg/infobar.png in a folder get their glass
@@ -74,6 +73,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     var status = "Starting…" { didSet { if status != oldValue { log("status: \(status)"); studio?.status = status; studio?.connected = status == "Connected" } } }
     var item: NSStatusItem!
     var elgatoUntil = Date.distantPast, sleeping = false, quitting = false
+    var resting = false, used = Date(), idle: Double?       // dark because nobody is there; last time the deck was needed; idle: tests say how long the Mac was not used
 
     func applicationDidFinishLaunching(_ n: Notification) {
         if FAKE == nil, let id = Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 { exit(0) }
@@ -112,7 +112,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             }
         }
         deck.onPage = { [unowned self] in if FAKE == nil { store.set(deck.page, forKey: Board.now.pageKey) }; studio.pageMoved(); follow(); room?.refresh(); strip() }
-        Motion.shared.allowed = { [unowned self] in !sleeping && !quitting && !switching && room?.live == true && (link != nil || window?.isVisible == true) }
+        studio.restartEngine = { [unowned self] in restartEngine() }
+        Power.shared.onChange = { [unowned self] in Motion.shared.pace(); deck.connections.tellEngine(); room?.refresh() }
+        Power.shared.start()
+        Motion.shared.allowed = { [unowned self] in !sleeping && !resting && !quitting && !switching && room?.live == true && (link != nil || window?.isVisible == true) }
         Motion.shared.onFrame.append { [unowned self] f in room?.refresh(); if f.n % 4 == 0, Board.now.touch { deck.lights() } }
         follow()
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [unowned self] _ in deck.sync(); moved(); strip() }       // the sun
@@ -185,6 +188,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     var elgatoRuns: Bool { FAKE == nil && (!NSRunningApplication.runningApplications(withBundleIdentifier: ELGATO).isEmpty || Date() < elgatoUntil) }
     func tick() {
         if quitting || sleeping || switching { return }
+        rest()
         if elgatoRuns {                       // never both: step aside, including the engine (same ports, same files)
             letGo(); host.stop()
             status = "Paused: Elgato's app is running"
@@ -194,6 +198,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if host.noNode && link != nil { status = "Node.js is missing, see the README" }
         if link == nil && window?.isVisible == true { host.start() }       // without a deck the window still shows live keys
     }
+    /// goes dark after the time you chose, and comes back when someone uses the Mac or the deck
+    func rest() {
+        let after = Double(Prefs.shared.rest) * 60
+        if deck.busy { used = Date() }                    // the focus timer or dictation: someone looks at it without touching anything
+        let mac = idle ?? (FAKE != nil ? 0 : CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)), away = min(mac, -used.timeIntervalSinceNow)
+        if !resting, after > 0, link != nil, away > after { log("nobody there, the deck goes dark"); deck.releaseAll(); painter.sleep(); resting = true }
+        else if resting, after == 0 || away < 3 { rouse() }
+    }
+    func rouse() { used = Date(); if FAKE != nil { idle = nil }; guard resting else { return }; resting = false; log("back on"); painter.wake(); Motion.shared.poke(); room?.refresh() }
+    /// the deck was touched. false: it was dark, so this only turned it on
+    private func woken(_ on: Bool = true) -> Bool { let was = resting; if on { rouse() }; return !was }
     /// pages that open with an app; leaving the app brings the page before back
     func front(_ id: String) {
         if id == Bundle.main.bundleIdentifier { return }
@@ -235,7 +250,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
     func moved() { if window?.isVisible == true { faces.objectWillChange.send() }; room?.refresh() }
     /// keeps the window moving while a ripple runs; the room does that by itself
-    private func run() { moved(); if alive.moving { DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { if self.window?.isVisible == true && self.alive.moving { self.run() } } } }
+    private func run() { moved(); if alive.moving { DispatchQueue.main.asyncAfter(deadline: .now() + max(0.016, Power.pause)) { if self.window?.isVisible == true && self.alive.moving { self.run() } } } }
 
     // ---------- window ----------
     @objc func showWindow() {
@@ -273,8 +288,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         NSApp.setActivationPolicy(.regular)
         window?.makeKeyAndOrderFront(nil); NSApp.activate()
+        Power.shared.signs.sky = 0                      // moving wallpapers get another chance
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.measure() }
         tick()
     }
+    func measure() { if let w = window, w.isVisible, Tilt.can { let z = Tilt.wide * w.backingScaleFactor; Power.shared.measure(CGSize(width: studio.neo.width * z, height: studio.neo.height * z)) } }
     func windowWillClose(_ n: Notification) {
         if room == nil { deck.mirror = false; painter.watch(nil); deck.onMirror = nil; faces.now = [:] }
         layout.save(); studio.trying = false
@@ -291,7 +309,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             for x in items { if let x { m.addItem(NSMenuItem(title: x.0, action: x.1, keyEquivalent: x.2)) } else { m.addItem(.separator()) } }
             return m
         }
-        _ = menu("Liquid Deck", [("About Liquid Deck", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), nil, ("Open at Login", #selector(toggleLogin), ""), nil,
+        _ = menu("Liquid Deck", [("About Liquid Deck", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), nil, ("Settings…", #selector(openSettings), ","), ("Open at Login", #selector(toggleLogin), ""), nil,
                               ("Hide Liquid Deck", #selector(NSApplication.hide(_:)), "h"), nil, ("Quit Liquid Deck", #selector(quit), "q")])
         _ = menu("File", [("New Page", #selector(newPage), "n"), ("Save", #selector(saveNow), "s"), nil, ("Close Window", #selector(NSWindow.performClose(_:)), "w")])
         _ = menu("Edit", [("Undo", #selector(undoChange), "z"), nil, ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
@@ -303,14 +321,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     @objc func undoChange() {
         if let t = window?.firstResponder as? NSTextView, t.undoManager?.canUndo == true { t.undoManager?.undo() } else { studio.undo() }
     }
-    var atLogin: Bool { SMAppService.mainApp.status == .enabled }
-    @objc func toggleLogin() {
-        do { if atLogin { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() } }
-        catch { log("open at login: \(error.localizedDescription)") }
-        if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
-    }
+    @objc func openSettings() { showWindow(); studio.pick = .settings }
+    @objc func toggleLogin() { Login.set(!Login.on) }
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
-        if i.action == #selector(toggleLogin) { i.state = atLogin ? .on : .off }
+        if i.action == #selector(toggleLogin) { i.state = Login.on ? .on : .off }
         return true
     }
     func connect() {
@@ -331,11 +345,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             case .failed(let r): again(); status = String(format: "Could not open the Stream Deck (0x%08x)", UInt32(bitPattern: r)); return
             }
         }
-        l.onInput = { [weak self] i, d in DispatchQueue.main.async { self?.deck.byMouse = false; self?.deck.input(i, d) } }
+        l.onInput = { [weak self] i, d in DispatchQueue.main.async { guard let self, self.woken(d) else { return }; self.deck.byMouse = false; self.deck.input(i, d) } }
         l.onGone = { [weak self, weak l] in DispatchQueue.main.async { if let self, let l, self.link === l { self.lost("unplugged") } } }
-        l.onDial = { [weak self] e in DispatchQueue.main.async { self?.deck.byMouse = false; self?.deck.dial(e) } }
+        l.onDial = { [weak self] e in DispatchQueue.main.async { guard let self, self.woken() else { return }; self.deck.byMouse = false; self.deck.dial(e) } }
         (l as? DeckDevice)?.start()
-        link = l
+        link = l; resting = false; used = Date()
         painter.attach(l)
         host.start()
         status = "Connected"
@@ -351,7 +365,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         deck.releaseAll(); painter.detach(logo: true); link = nil; l.close()
     }
     func sleep() { log("Mac goes to sleep"); deck.releaseAll(); painter.sleep(); sleeping = true }
-    func wake() { log("Mac woke up"); sleeping = false; painter.wake(); plugins.wake(); tick() }
+    func wake() { log("Mac woke up"); sleeping = false; resting = false; used = Date(); Power.shared.signs.sky = 0; painter.wake(); plugins.wake(); tick() }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
         if !quitting { quitting = true; layout.save(); letGo(); host.stop(); plugins.stopAll(); log("quit"); logQ.sync {} }
@@ -384,19 +398,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             let di = NSMenuItem(title: "Stream Deck", action: nil, keyEquivalent: ""); di.submenu = d; m.addItem(di)
         }
         add("Restart Engine", #selector(restartEngine))
+        add("Settings…", #selector(openSettings))
         add("Connections…", #selector(openConnections))
         add("Import Elgato Profile…", #selector(importElgato))
         add("Install Elgato Plugin…", #selector(installPlugin))
         add("Show Log", #selector(showLog))
         m.addItem(.separator())
-        add("Open at Login", #selector(toggleLogin), on: atLogin)
+        add("Open at Login", #selector(toggleLogin), on: Login.on)
         if NSWorkspace.shared.urlForApplication(withBundleIdentifier: ELGATO) != nil { add("Switch to Elgato's App", #selector(toElgato)) }
         add("Quit Liquid Deck", #selector(quit))
     }
     @objc func pickPage(_ s: NSMenuItem) { deck.go(to: s.tag) }
     @objc func pickBrightness(_ s: NSMenuItem) { studio.brightness = Double(s.tag); studio.setBrightness(s.tag) }
     @objc func pickBoard(_ s: NSMenuItem) { choose(Board.all[s.tag]) }
-    @objc func restartEngine() { host.stop(); if link != nil { host.start() } }
+    @objc func restartEngine() { host.stop(); if link != nil || window?.isVisible == true { host.start() } }
     @objc func openConnections() { showWindow(); studio.pick = .connections }
     @objc func installPlugin() { showWindow(); studio.choosePlugin() }
     @objc func importElgato() { showWindow(); studio.chooseElgatoProfile() }
@@ -454,9 +469,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "choose": studio.choose(.of(w[1]))
                     case "forget": studio.forget(.of(w[1]))
                     case "decks": studio.pick = .decks
+                    case "settings!": studio.pick = .settings
+                    case "power": Prefs.shared.power = Power.Mode(rawValue: w[1])!
+                    case "prefer": switch w[1] { case "battery": Prefs.shared.battery = w[2] == "on"; case "solid": Prefs.shared.solid = w[2] == "on"; default: Prefs.shared.rest = Int(w[2])! }
+                    case "sign": let v = Double(w[2])!; switch w[1] { case "saving": Power.shared.signs.saving = v > 0; case "hot": Power.shared.signs.hot = v > 0; case "battery": Power.shared.signs.battery = v > 0; case "sky": Power.shared.signs.sky = v; case "light": Power.shared.signs.light = v; default: Power.shared.signs.frame = v }
+                    case "measure": Power.most = Double(w[1])!; measure()
+                    case "powered": print("POWER \(Power.shared.why?.rawValue ?? "full") solid=\(Tilt.works) frames=\(Motion.shared.frames) dark=\(resting) rest=\(Prefs.shared.rest)")
+                    case "away": idle = Double(w[1])!; used = Date(timeIntervalSinceNow: -idle!); tick()
                     case "try": studio.trying = w[1] == "on"
                     case "tilt": print("TILT \(String(format: "%.2f", Tilt.seen)) yaw=\(Int(Tilt.pose.yaw.rounded())) pitch=\(Int(Tilt.pose.pitch.rounded()))")
                     case "at": let i = Int(w[1])!, b = Board.now, k = studio.neo.width / b.face.width, r = i < b.keys ? Studio.rect(i) : CGRect(x: b.pad.x + (i == b.keys ? 51 : 429), y: b.pad.y + 291, width: 0, height: 0), p = Tilt.shown(CGPoint(x: r.midX, y: r.midY), b.face); mouse([studio.neo.minX + p.x * k, studio.neo.minY + p.y * k])       // click a key where it is in space
+                    case "gpu": let z = Double(w[1])!; for l in [false, true] { Render.shared?.time(CGSize(width: 1078 * z, height: 786 * z), light: l) { print("GPU \(l ? "light" : "full") \(String(format: "%.2f", $0)) ms") } }
                     case "sleep": sleep()
                     case "wake": wake()
                     case "window": showWindow()

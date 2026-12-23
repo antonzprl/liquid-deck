@@ -2,8 +2,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum Pick: Equatable { case page, key(Int), bar, touch, dial(Int), connections, decks
-    var isPanel: Bool { self == .connections || self == .decks }        // has nothing to do with the page
+enum Pick: Equatable { case page, key(Int), bar, touch, dial(Int), connections, decks, settings
+    var isPanel: Bool { self == .connections || self == .decks || self == .settings }        // has nothing to do with the page
 }
 struct Drag { var key: Key, from: Int?, at: CGPoint }
 extension Animation { static let pop = Animation.spring(response: 0.34, dampingFraction: 0.68) }
@@ -67,7 +67,7 @@ final class Studio: ObservableObject {
     @Published var settling: Int?                        // and stays above the case until it is there
     @Published var landed: (slot: Int, at: CGPoint)? { didSet { if let l = landed { settling = l.slot; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if self.landed == nil { self.settling = nil } } } } }     // button that was just let go: it springs from there into its slot
     var neo = CGRect.zero                                // the deck inside the window
-    var setBrightness: (Int) -> Void = { _ in }
+    var setBrightness: (Int) -> Void = { _ in }, restartEngine: () -> Void = {}
 
     // ---------- which Stream Deck ----------
     @Published var boards: [Board] = [.now]              // the ones you added or connected once
@@ -118,7 +118,7 @@ final class Studio: ObservableObject {
         self.faces = faces; self.alive = alive
         self.store = store; self.deck = deck; self.brightness = Double(brightness ?? 75)
         pageIndex = deck.page
-        bag.append(store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() })
+        for o in [store.objectWillChange, Power.shared.objectWillChange, Prefs.shared.objectWillChange] { bag.append(o.sink { [weak self] in self?.objectWillChange.send() }) }
     }
     var page: Page { store.layout.pages[min(pageIndex, store.layout.pages.count - 1)] }
     func pageMoved() {

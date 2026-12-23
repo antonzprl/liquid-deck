@@ -1,6 +1,6 @@
 // Wallpapers that move. A frame is the whole deck drawn at one moment; it is cut into the same pieces as a still
 // wallpaper (Walls.pieces) and handed to the glass room (the Neo), the window and the touch lights. Frames are only
-// drawn while someone can see them.
+// drawn while someone can see them. In low power it holds still and only follows the sun.
 import AppKit
 import SwiftUI
 
@@ -16,7 +16,7 @@ final class Motion {
     static let k = 2.0 / 3                          // frames are drawn at 2 pixels per key unit, as the glass room photographs
     static let idle = 300.0                         // seconds without anyone at the Mac or the deck before it holds still
     private(set) var wall: String?                  // the built-in wallpaper that moves now
-    private var timer: Timer?, busy = false, n = 0, started = Date(), touched = Date()
+    private var timer: Timer?, busy = false, n = 0, started = Date(), touched = Date(), stopped: Double?, sun: LivingSky.State?       // stopped: where it holds still in low power
     private let q = DispatchQueue(label: "motion", qos: .userInitiated)
     private var sky = LivingSky()
     private(set) var times: [Double] = [], frames = 0, held = false
@@ -31,9 +31,15 @@ final class Motion {
     func follow(_ w: String) {
         let m = Walls.moving(w)
         if m == wall && (m == nil || frame?.board === Board.now) { return }
-        wall = m; timer?.invalidate(); timer = nil; frame = nil
-        guard let m else { return }
-        let t = Timer(timeInterval: 1 / Scenery.fps(m), repeats: true) { [weak self] _ in self?.step() }
+        wall = m; frame = nil
+        pace()
+    }
+    /// full or low power
+    func pace() {
+        timer?.invalidate(); timer = nil
+        guard let m = wall else { return }
+        if Power.low { if stopped == nil { stopped = -started.timeIntervalSinceNow } } else if let s = stopped { started = Date(timeIntervalSinceNow: -s); stopped = nil }       // goes on where it stopped
+        let t = Timer(timeInterval: Power.low ? 20 : 1 / Scenery.fps(m), repeats: true) { [weak self] _ in self?.step() }
         RunLoop.main.add(t, forMode: .common); timer = t
         step()
     }
@@ -49,9 +55,10 @@ final class Motion {
     private func step() {
         guard let w = wall, !busy else { return }
         held = !allowed() || away
-        if held && frame != nil { return }
-        busy = true; n += 1
-        let b = Board.now, num = n, t = Date().timeIntervalSince(started), state = LivingSky.now()
+        let state = LivingSky.now().rounded
+        if frame != nil && (held || Power.low && state == sun) { return }
+        busy = true; n += 1; sun = state
+        let b = Board.now, num = n, t = stopped ?? Date().timeIntervalSince(started)
         q.async { [self] in
             let t0 = Date()
             let im = sky.frame(b, k: Motion.k, at: t, state)
@@ -64,6 +71,7 @@ final class Motion {
                 busy = false
                 guard wall == w, b === Board.now else { return }
                 frame = f; frames += 1; times.append(dt); if times.count > 300 { times.removeFirst(100) }
+                if frames % 36 == 0, !Power.low, FAKE == nil { Power.shared.signs.sky = times.suffix(36).sorted()[min(18, times.count - 1)] }       // can this Mac keep up?
                 for o in onFrame { o(f) }
                 NotificationCenter.default.post(name: Motion.changed, object: nil)
             }

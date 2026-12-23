@@ -67,7 +67,10 @@ extension Scenery {
 /// Living Sky: the sky follows the real sun. Night, dawn or dusk and day blend by how high it stands, the sun moves
 /// from left to right through the day and sets behind the hills; clouds drift slowly and stars twinkle. One per thread.
 final class LivingSky {
-    struct State: Equatable { var height = 4.0, morning = false, across = 0.93 }
+    struct State: Equatable { var height = 4.0, morning = false, across = 0.93
+        /// steps too small to see, about one a minute
+        var rounded: State { State(height: (height * 5).rounded() / 5, morning: morning, across: (across * 500).rounded() / 500) }
+    }
     private struct Star { let x, y, r, a, phase, speed: Double }
     private var key: (State, Int)?, base: CGImage?, front: CGImage?, dim = 0.0, night = 0.0, day = 0.0
     private let stars: [Star], clouds: [(CGImage, Double, Double, Double)]        // picture, height, speed in px a second, start
@@ -91,7 +94,7 @@ final class LivingSky {
 
     private func draw(_ w: Int, _ h: Int, _ s: State, t: Double) -> CGImage {
         let f = Double(w) / 1452, W = 1452.0, H = Double(h) / f, all = CGRect(x: 0, y: 0, width: w, height: h)
-        let q = State(height: (s.height * 5).rounded() / 5, morning: s.morning, across: (s.across * 500).rounded() / 500)
+        let q = s.rounded
         if key == nil || key!.0 != q || key!.1 != w { build(q, w, h); key = (q, w) }
         let g = Glass.context(w, h)
         g.draw(base!, in: all)

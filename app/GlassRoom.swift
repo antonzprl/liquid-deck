@@ -316,7 +316,7 @@ final class GlassRoom {
     }
     private func next() {
         if again { again = false; refresh() }
-        else if alive.moving || old[0].opacity > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { self.refresh() } }
+        else if alive.moving || old[0].opacity > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + Power.pause) { self.refresh() } }
     }
     /// which state a picture shows: the six little squares in the corner count along
     private func read(_ im: CGImage) -> Int? {
