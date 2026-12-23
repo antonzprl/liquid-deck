@@ -7,5 +7,5 @@
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSUIElement</key><true/>
-<key>NSMicrophoneUsageDescription</key><string>Shows how loud you are speaking as a waveform on your Neo while you dictate. Nothing is recorded.</string>
+<key>NSMicrophoneUsageDescription</key><string>Shows how loud you are speaking as a waveform on your Stream Deck while you dictate. Nothing is recorded.</string>
 </dict></plist>

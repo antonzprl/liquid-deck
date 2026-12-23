@@ -13,9 +13,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.16.1</string>
+	<string>2.16.2</string>
 	<key>CFBundleVersion</key>
-	<string>30</string>
+	<string>31</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
 	<key>LSUIElement</key>
@@ -26,5 +26,7 @@
 	<string>Liquid Deck shows when your headphones or speaker connect.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License. Not affiliated with Elgato, Apple, Anthropic or Spotify.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Shows how loud you are speaking as a waveform on your Stream Deck while you dictate. Nothing is recorded.</string>
 </dict>
 </plist>
