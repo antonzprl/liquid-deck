@@ -146,8 +146,8 @@ def key(x, y, img, lift=0.0):
     """a clear block with a rounded, slightly raised rim. It sits on a glossy black shaft with the display at its end"""
     w, r = 17.2, 4.6
     def at(i): return even(ring(w - 2 * i, w - 2 * i, max(0.6, r - i), n=90, e=2.4), 288)
-    rim = [(0.95 * (1 - math.sin(t * math.pi / 2 / 12)), TOP - 0.95 * (1 - math.cos(t * math.pi / 2 / 12))) for t in range(13)]      # a quarter of an ellipse
-    inner = at(0.95); sink = lambda t: TOP - 0.22 * (1 - t ** 4)
+    rim = [(0.5 * (1 - math.sin(t * math.pi / 2 / 12)), TOP - 0.5 * (1 - math.cos(t * math.pi / 2 / 12))) for t in range(13)]      # a quarter of a circle
+    inner = at(0.5); soft = lambda u: u * u * u * (u * (6 * u - 15) + 10); sink = lambda t: TOP - 0.12 * (1 - soft(max(0, (t - 0.5) / 0.5)))          # flat in the middle and without a kink at the rim, or the picture below gets hooks
     rings = [[(x + px * t, y + py * t, sink(t)) for px, py in inner] for t in [0.02] + [i / 26 for i in range(1, 26)]] + [[(x + px, y + py, z) for px, py in at(i)] for i, z in rim]
     rings += [[(x + px, y + py, z) for px, py in at(i)] for i, z in [(0, FACE - 0.2), (0, FACE - 0.7), (0.12, FACE - 0.82)]]
     cap = loft("key", rings, glass, 40)
@@ -224,8 +224,9 @@ def braid():
     return m
 
 # ---------- studio ----------
-def area(loc, size, power, color=(1, 1, 1), at=(0, 0, 3), sy=None, seen=True, on=None):
-    """on: "shell" lights only the case, "neo" everything except the table"""
+GROUPS = dict(shell=("body", "base", "strut", "hinge", "sole", "cable"), keys=("key", "shaft", "frame", "bar frame", "bar glass"))
+def area(loc, size, power, color=(1, 1, 1), at=(0, 0, 3), sy=None, seen=True, on=None, skip=()):
+    """on: "shell" lights only the case, "keys" only the clear keys and their holes, "neo" everything except the table"""
     l = bpy.data.lights.new("light", "AREA"); l.energy = power; l.color = color; l.size = size
     if sy: l.shape = "RECTANGLE"; l.size_y = sy
     o = bpy.data.objects.new("light", l); sc.collection.objects.link(o); o.location = loc
@@ -233,7 +234,7 @@ def area(loc, size, power, color=(1, 1, 1), at=(0, 0, 3), sy=None, seen=True, on
     if on:
         c = bpy.data.collections.new(on); o.light_linking.receiver_collection = c
         for x in sc.objects:
-            if x.type in ("MESH", "CURVE") and (x.name.split(".")[0] in ("body", "base", "strut", "cable") if on == "shell" else x.name != "floor"): c.objects.link(x)
+            if x.type in ("MESH", "CURVE") and (x.name.split(".")[0] in GROUPS[on] if on in GROUPS else x.name != "floor") and x.name.split(".")[0] not in skip: c.objects.link(x)
     return o
 
 def floor(color, rough, back=45, spec=0.5):
@@ -279,21 +280,23 @@ def studio(back, strength, turn=0, z=40, rough=0.30):
     for l, uv in zip(w.data.uv_layers.active.data, [(0, 0), (1, 0), (1, 1), (0, 1)]): l.uv = uv
     w.matrix_world = R @ Matrix.Translation((0, back, z)) @ Matrix.Rotation(math.radians(90), 4, "X"); world((0.10, 0.07, 0.20), 0.05)
 
-def dusk(on=None):
-    """the light of the studio pictures. Its edge is drawn by the light behind it, the keys shine by themselves"""
-    area((-2, 24, 26), 40, 24000, (1.0, 0.80, 0.72), at=(0, 2, 6), sy=8, on="shell")          # behind and above: runs along the upper edge
-    area((9, -13, 36), 26, 2900, (0.93, 0.90, 1.0), at=(1, 0, 5), sy=9, on="shell")          # above the face: a soft shine in its hollow, not in the clear keys
-    area((26, 4, 9), 5, 7000, (1.0, 0.45, 0.24), at=(3, 0, 4), sy=22, on=on); area((-27, 3, 9), 5, 5200, (0.50, 0.34, 1.0), at=(-3, 0, 4), sy=22, on=on)          # dusk on the right, night on the left
-    area((-15, 9, 22), 16, 6500, (1.0, 0.95, 0.96), at=(0, 0, 5), sy=2.5, on=on); area((3, -26, 2.2), 26, 900, (0.9, 0.88, 1.0), at=(0, 0, 4), sy=1.2, on=on)          # thin lines of light in the rims of the keys, above and below
+def dusk(on="neo", power=1.0):
+    """the light of the studio pictures: two soft lamps above draw the hollow of the face, the dusk behind draws the edges, the keys shine by themselves"""
+    B = shell.node_tree.nodes["Principled BSDF"].inputs; B["Base Color"].default_value = (0.012, 0.012, 0.013, 1); B["Roughness"].default_value = 0.40
+    black.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.10          # the walls around the displays mirror them
+    area((13, 5, 38), 26, 6000 * power, (1.0, 0.90, 0.92), at=(0, 0, 4), sy=11, on="shell"); area((-15, 1, 38), 22, 4500 * power, (0.80, 0.78, 1.0), at=(0, 0, 4), sy=11, on="shell")
+    area((0, 30, 24), 46, 60000, (1.0, 0.72, 0.62), at=(0, 2, 7), sy=8, on="shell")          # behind: runs along the upper edge
+    area((34, 9, 10), 5, 22000, (1.0, 0.42, 0.22), at=(3, 0, 4), sy=22, on=on, skip=("cable",)); area((-34, 9, 11), 5, 22000, (0.48, 0.34, 1.0), at=(-3, 0, 4), sy=22, on=on)          # dusk on the right, night on the left
+    area((-9, 16, 26), 22, 6000, (1.0, 0.95, 0.97), at=(0, 0, 5), sy=2, on=on); area((2, -34, 6), 36, 6500, (0.80, 0.74, 1.0), at=(0, 0, 1), sy=3, on="shell")          # a thin line in the rims of the keys, and the front of the base
+    area((0, 30, 24), 46, 30000, (1.0, 0.80, 0.76), at=(0, 2, 7), sy=8, on="keys"); area((2, -34, 6), 36, 16000, (0.88, 0.84, 1.0), at=(0, 0, 4), sy=3, on="keys")          # from behind and from the front: only the rims mirror these, never the flat tops, so the displays stay clear
 def hero():
     """the main picture: the black Neo at dusk"""
-    build(1.25, PINK); studio(80, 0.62, 18, 27); dusk()
-    camera((-10.5, -33.5, 8.8), (0.75, 1.0, 4.35), 62, 0.18, (-0.5, -1.2, 4.6))
+    build(1.25, PINK); studio(80, 0.62, 18, 27, 0.16); dusk()
+    camera((-10.8, -35.0, 9.6), (0.9, 1.0, 3.95), 60, 0.22, (-0.5, -1.2, 4.6))
 def close():
     """so near that you see how thick the clear keys are, and the glass Liquid Deck draws inside them"""
-    M = build(1.25, PINK); studio(80, 0.62, 18, 27); dusk(); on = lambda x, y, z: M @ (Vector((x, y, z)) * S)
-    area(on(80, 150, 120), 12, 420, (0.93, 0.84, 0.95), at=on(0, 5, 0), sy=12, on="shell")          # what the case mirrors from here
-    camera(on(-27, -47, 42), on(-1.0, 5.2, FACE), 49, 0.45, on(-7, 4, TOP))
+    M = build(1.25, PINK); studio(80, 0.62, 18, 27, 0.16); dusk(); bpy.context.view_layer.update(); on = lambda x, y, z: M @ (Vector((x, y, z)) * S)
+    camera(on(-33, -43, 62), on(1.5, 4.0, FACE), 53, 0.40, on(-4, 3, 0))
 
 def app(neo=True):
     """the window of the app (NEO_WALL, a picture of it with NEO_ZOOM=2) on the same table, with the Neo in front of it"""
@@ -303,13 +306,13 @@ def app(neo=True):
         build(1.15, PINK); turn = Matrix.Rotation(math.radians(-20), 4, "Z"); bpy.context.view_layer.update()
         for o in list(sc.objects): o.matrix_world = turn @ o.matrix_world
         dusk("neo")
-    studio(80, 0.75, 0, 20, 0.07); sky_ = bpy.data.objects["sky"]; sky_.location.x = x0; sky_.scale = (1.7, 1.45, 1)
-    im = bpy.data.images.load(os.environ["NEO_WALL"]); w, h = 400, 400 * im.size[1] / im.size[0]; line = ring(w, h, 26 / 1240 * w, n=24, e=2.3); up = Matrix.Translation((x0, 12, 2.95 + h * S / 2)) @ Matrix.Rotation(math.radians(90), 4, "X")
+    studio(80, 0.62, 0, 34, 0.17); sky_ = bpy.data.objects["sky"]; sky_.location.x = x0; sky_.scale = (2.4, 1.7, 1)
+    im = bpy.data.images.load(os.environ["NEO_WALL"]); w, h = 400, 400 * im.size[1] / im.size[0]; line = ring(w, h, 26 / 1240 * w, n=24, e=2.3); up = Matrix.Translation((x0, 12, 0.45 + h * S / 2)) @ Matrix.Rotation(math.radians(90), 4, "X")
     face = mesh("window", [(x, y, 0) for x, y in line], [tuple(range(len(line)))], glow("window", 1.0, image=im), 0); uv = face.data.uv_layers.new()
     for l in face.data.loops: v = line[l.vertex_index]; uv.data[l.index].uv = (v[0] / w + 0.5, v[1] / h + 0.5)
     rim = slab("rim", 0, 0, w + 0.7, h + 0.7, 26 / 1240 * w + 0.35, [(0, -0.05), (0, -1.5)], glow("rim", 0.30, (0.80, 0.70, 0.95)), e=2.3, n=2400)
     for o in (face, rim): o.matrix_world = up; o.visible_shadow = False
-    camera((x0, -85, 13.45), (x0, 12, 13.45), 75, 0.6, (x0, 4, 13.45))
+    camera((x0, -85, 11.0), (x0, 12, 11.0), 70, 0.6, (x0, 4, 11.0))
 
 # ---------- a desk ----------
 def nodes(m): t = m.node_tree; return t, t.nodes.new, t.links.new
@@ -510,6 +513,7 @@ if PHOTO:                     # raw light for develop(), more samples and less s
     sc.view_settings.view_transform = "Raw"; r.image_settings.file_format = "OPEN_EXR"; r.image_settings.color_depth = "16"; r.filepath = OUT + ".exr"
 if len(a) > 6: bpy.ops.wm.save_as_mainfile(filepath=a[6])
 DEVELOP = os.environ.get("NEO_DEVELOP")          # only develop the last raw picture again
+if os.environ.get("NEO_BUILD"): sys.exit()          # only the Blender file
 if not DEVELOP: bpy.ops.render.render(write_still=True)
 
 def develop(raw, out, ev=0.0):
