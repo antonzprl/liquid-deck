@@ -78,7 +78,7 @@ One deck at a time. `Board.now` is the model in use, only `App.use` changes it. 
 
 ## Low power
 
-`Power.why` says why it is on, nil means full. In Automatic: macOS Low Power Mode, a hot Mac, the battery (if chosen), or a Mac that is too slow. Too slow is measured, never guessed from the model: `Power.measure` draws a few frames of the solid Neo unseen 1.5 s after the window opens (more than 10 ms each, twice in a row), and `Motion` looks at how long its own frames take (more than 40 ms). If even the simple Neo takes more than 20 ms, Try stays flat. Opening the window measures again.
+`Power.why` says why it is on, nil means full. In Automatic: macOS Low Power Mode, a hot Mac, the battery (if chosen), or a Mac that is too slow. Too slow is measured, never guessed from the model: `Power.measure` draws the solid Neo unseen for a quarter of a second, 1.5 s after the window opens (more than 10 ms a frame, twice in a row), and `Motion` looks at how long its own frames take (more than 40 ms). If even the simple Neo takes more than 20 ms, Try stays flat. Opening the window measures again.
 
 Measured on an M5 with a simulated deck: Living Sky takes 17 % of a core all the time and 36 % with the window open, a press 15 to 39 % while it moves, a quiet deck under 1 %. The simple Neo (`LIGHT` in `Shader.swift`) calculates the clear keys once per pixel instead of four times and takes about half as long. Try costs nothing while the deck stands still.
 
@@ -101,6 +101,7 @@ A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`,
 - What made the desk picture look like a photo: soft light from one window, little blur (a phone keeps nearly everything sharp), lint, the display's real pixels, and `develop` in `neo.py`, which does what a phone does with the light. Orange sun, strong blur and clean surfaces looked like a game. `NEO_DEVELOP=1` develops the last raw picture (`OUT.png.exr`) again without rendering, `NEO_EV` makes it brighter or darker.
 - At `Pose.t` 0 the deck is drawn without perspective, exactly like the picture in Edit. That is why nothing jumps when Try starts.
 - In Try the Neo rests at most 48° to the side, but while the mouse holds it, it turns all the way around (`Tilt.drag`). So every side has to be finished. Its shadow is a flat plane that fades out when seen from the side, or it would be a dark line. `tests/new.py` looks whether anything shines through the back.
+- Never time the graphics chip with a few frames: when idle it runs slowly, and frames sent together overlap, so each one seems to take as long as all of them. The same picture took 2.5 or 9.9 ms on the same Mac. `Render.time` draws without a break and counts how long the chip was busy (`Render.busy`).
 - The shader is compiled when the app starts (`makeLibrary(source:)`): Apple's command line tools have no Metal compiler. A mistake in it shows up in the log as "3D:", not while building.
 - The window and the Neo draw glass through the same `Layout.scene()`. Never draw it separately for one of them.
 - `NSGlassEffectView` only renders fully in an active window. `GlassLayer` doesn't have that problem.

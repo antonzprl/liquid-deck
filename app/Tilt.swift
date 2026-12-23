@@ -57,7 +57,7 @@ struct TiltView: NSViewRepresentable {
         private var t = Spring(), yaw = Spring(Tilt.goal.yaw), pitch = Spring(Tilt.goal.pitch), deep: [Double] = []
         private let box = Solid(Board.now).size
         private var last = 0.0, link: CADisplayLink?, now: TiltView?, fresh = false          // fresh: something other than the pose is new
-        private var took: [Double] = [], late = false                                       // late: something else keeps the graphics chip busy, so this time it is drawn simply
+        private var took: [Double] = [], slow = 0, late = false                             // late: something else keeps the graphics chip busy, so this time it is drawn simply
         private var textures: [Int: (CGImage, MTLTexture)] = [:]
         var done: () -> Void = {}
         /// moves to its goal and only just overshoots
@@ -90,7 +90,7 @@ struct TiltView: NSViewRepresentable {
         private func wake() {
             guard window != nil, now != nil else { return }
             Tilt.shown = true
-            if !settled || fresh { if link == nil { draw(); last = CACurrentMediaTime(); link = displayLink(target: self, selector: #selector(step)); if Power.low { link?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60) }; link?.add(to: .main, forMode: .common) } }
+            if !settled || fresh { if link == nil { took = []; slow = 0; draw(); last = CACurrentMediaTime(); link = displayLink(target: self, selector: #selector(step)); if Power.low { link?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60) }; link?.add(to: .main, forMode: .common) } }
         }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -127,7 +127,8 @@ struct TiltView: NSViewRepresentable {
         }
         private func took(_ ms: Double) {
             took.append(ms); guard took.count >= 12 else { return }
-            if took.sorted()[6] > Power.most * 1.4, !late { late = true; fresh = true; log("3D: drawn simply for now, the graphics chip is busy") }
+            slow = took.sorted()[6] > Power.most * 1.4 ? slow + 1 : 0        // twice in a row: at the start of a movement the chip still runs slowly
+            if slow > 1, !late { late = true; fresh = true; log("3D: drawn simply for now, the graphics chip is busy") }
             took = []
         }
     }

@@ -479,7 +479,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "try": studio.trying = w[1] == "on"
                     case "tilt": print("TILT \(String(format: "%.2f", Tilt.seen)) yaw=\(Int(Tilt.pose.yaw.rounded())) pitch=\(Int(Tilt.pose.pitch.rounded()))")
                     case "at": let i = Int(w[1])!, b = Board.now, k = studio.neo.width / b.face.width, r = i < b.keys ? Studio.rect(i) : CGRect(x: b.pad.x + (i == b.keys ? 51 : 429), y: b.pad.y + 291, width: 0, height: 0), p = Tilt.shown(CGPoint(x: r.midX, y: r.midY), b.face); mouse([studio.neo.minX + p.x * k, studio.neo.minY + p.y * k])       // click a key where it is in space
-                    case "gpu": let z = Double(w[1])!; for l in [false, true] { Render.shared?.time(CGSize(width: 1078 * z, height: 786 * z), light: l) { print("GPU \(l ? "light" : "full") \(String(format: "%.2f", $0)) ms") } }
+                    case "gpu": let z = Double(w[1])!, q = CGSize(width: 1078 * z, height: 786 * z); Render.shared?.time(q, light: false) { a in Render.shared?.time(q, light: true) { print(String(format: "GPU full %.2f light %.2f ms", a, $0)) } }
                     case "sleep": sleep()
                     case "wake": wake()
                     case "window": showWindow()

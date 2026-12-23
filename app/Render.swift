@@ -154,19 +154,32 @@ final class Render {
         guard let g = CGContext(data: nil, width: width, height: h, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
         t.getBytes(g.data!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, h), mipmapLevel: 0); return g.makeImage()
     }
-    /// how long the graphics chip works on one frame of Try, in ms: the best of a few, so what other programs do right now counts less. Doesn't wait for it
+    /// how long the graphics chip works on one frame of Try, in ms, when it runs at full speed. Doesn't wait for it
     func time(_ size: CGSize, light: Bool, done: @escaping (Double) -> Void) {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Render.format, width: max(1, Int(size.width)), height: max(1, Int(size.height)), mipmapped: false); d.usage = .renderTarget; d.storageMode = .private
         let g = Glass.context(192, 192), b = Board.neo; g.drawLinearGradient(Scenery.gradient([CGColor(gray: 0.1, alpha: 1), CGColor(gray: 0.8, alpha: 1)]), start: .zero, end: CGPoint(x: 192, y: 192), options: [])
         guard let to = device.makeTexture(descriptor: d), let im = g.makeImage(), let show = texture(im) else { return done(0) }
         var s = State(); s.pose.box = Solid(b).size; s.light = light; s.span = Tilt.span(b); s.lamps = [[SIMD4(1, 1, 1, 1)], [SIMD4(1, 1, 1, 1)]]; s.glow = 0.7
-        var all: [Double] = []; let n = 5
-        for _ in 0..<n {
-            guard let c = queue.makeCommandBuffer() else { return done(0) }
-            draw(b, s, Dictionary(uniqueKeysWithValues: b.slots.map { ($0, show) }), to: to, c)
-            c.addCompletedHandler { x in let ms = (x.gpuEndTime - x.gpuStartTime) * 1000; DispatchQueue.main.async { all.append(ms); if all.count == n { done(all.min()!) } } }
+        // An idle chip runs slowly and needs a moment to speed up: draw without a break for a quarter of a second and count only the second half.
+        // Three pictures are on their way at once and overlap, so what counts is how long the chip was busy, not how long each one took.
+        var all: [(from: Double, to: Double)] = [], out = 0; let began = CACurrentMediaTime(), faces = Dictionary(uniqueKeysWithValues: b.slots.map { ($0, show) })
+        func next() {
+            guard let c = queue.makeCommandBuffer() else { if out == 0 { done(0) }; return }
+            out += 1; draw(b, s, faces, to: to, c)
+            c.addCompletedHandler { x in let t = (x.gpuStartTime, x.gpuEndTime); DispatchQueue.main.async {
+                out -= 1; all.append(t)
+                if all.count < 8 || CACurrentMediaTime() - began < 0.25 { next() } else if out == 0 { done(Render.busy(all) * 1000) }
+            } }
             c.commit()
         }
+        for _ in 0..<3 { next() }
+    }
+    /// seconds the chip was busy per picture, in the second half of them
+    static func busy(_ all: [(from: Double, to: Double)]) -> Double {
+        let a = all.sorted { $0.to < $1.to }, h = a.count / 2; guard h > 0 else { return 0 }
+        var last = a[h - 1].to, sum = 0.0
+        for x in a[h...] { sum += max(0, x.to - max(x.from, last)); last = max(last, x.to) }
+        return sum / Double(a.count - h)
     }
     /// the case for Edit, straight from the front: lies on top of the live glass
     static func front(_ b: Board, _ f: Finish = .black) -> CGImage? {
