@@ -8,7 +8,7 @@ Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream De
 
 - **Real Liquid Glass on the keys.** Every button bends the wallpaper behind it, swells when you press it, and can be adjusted: frost, depth, edges, light, color.
 - **Try before you plug in.** Add any supported model, set it up and press its buttons right in the window, even without owning it.
-- **Dials and touch strip.** On the + models every dial has its own piece of glass on the strip. Turn it and the glass grows into a big slider: volume, Spotify, focus timer, pages, brightness.
+- **Dials and touch strip.** On the + models every dial has its own piece of glass on the strip. Turn it and the glass grows into a big slider: volume, Spotify, focus timer, pages, brightness, and the channels of Elgato Wave Link.
 - **Drag and drop.** Pull buttons and Infobars from the library onto the Neo. Everything saves by itself and can be undone.
 - **Your own buttons.** Open apps and websites, run Apple Shortcuts, press hotkeys, type text, or do several things in a row. Each with its own icon, color and name, and different actions for press, hold and double press.
 - **Wallpapers.** Use the built-in ones or your own photos. A set of four can follow the sun through dawn, day, dusk and night.
@@ -86,6 +86,8 @@ The Claude desktop app doesn't run status lines. For it, you can switch on **Als
 **Claude Code messages.** The Infobar tells you when Claude Code finished or needs you, through [hooks](https://code.claude.com/docs/en/hooks).
 
 Both Claude switches add an entry to `~/.claude/settings.json` and remove it again when switched off. The file as it was before is kept next to it.
+
+**Wave Link.** Dials for the volume of [Elgato Wave Link](https://www.elgato.com/us/en/s/wave-link-app) 3 channels on the + models, and buttons that mute a channel on every model. A muted channel stays muted when you turn its dial. Elgato offers this connection only to its own Stream Deck app, so an update of Wave Link can break it. Everything stays on your Mac.
 
 **Light.** Make a Shortcut that switches your light in Apple's Shortcuts app, and choose it in the Light button's settings. A second Shortcut that returns On or Off is optional.
 

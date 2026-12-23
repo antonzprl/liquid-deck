@@ -27,6 +27,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `engine/src/engine.js` | Logic of all buttons and the Infobar |
 | `engine/src/look.js` | What lies on the glass, as layers for the helper |
 | `engine/src/spotify.js`, `volume.js` | The Spotify app on this Mac (works without a login), the Mac's volume |
+| `engine/src/wavelink.js` | Elgato Wave Link: volume and mute of its channels, over its local WebSocket |
 | `engine/miclevel.swift` | Small app of its own that measures the microphone level for the waveform |
 | `engine/src/claude.js` | Status line and hooks for Claude Code |
 
@@ -97,6 +98,8 @@ One deck at a time. `Board.now` is the model in use, only `App.use` changes it. 
 - Only one program can own the Neo, and only one can listen on port 47811. Two copies of the app get in each other's way.
 - Claude Code only runs a status line in the terminal, not in the Claude desktop app. That is why the optional usage check exists.
 - The Neo's touch lights are LED strips. A key picture (96 × 96) sent to index 8 or 9 lights them with a gradient, read from the top of the picture after the usual turn. A thin 96 × 16 picture is accepted but switches them off. Fill with Color (`0x06`) gives one color again.
+- Wave Link 3 (tested with 3.5 on a Mac) listens on 127.0.0.1:1884 and up, refuses everyone whose Origin is not `streamdeck://`, and wants `params` to be an object, never null. It is not an official interface. A mute is only shown once Wave Link confirms it: a button must never say muted while the microphone is live. Tests use `tests/wavelink.js`, `tests/safe.js` keeps them away from the real one.
+- A dial for Wave Link is saved as `wave:` and the channel's id, with the name beside it. `Knob.of` knows the prefix, `Knob.standard` is what a page without own dials gets.
 - Spotify renews its login with a new token each time, so two programs can't share one.
 - Plugins from Elgato's Marketplace are encrypted (the manifest starts with `ELGATO`). Never try to open them: we only say so. Open plugins work.
 - A plugin key's face is a normal custom key for the engine: the plugin's picture goes through `Pictures` (folder `plugin-images/`, tidied) and lands in `look`. Plugins never talk to the engine.

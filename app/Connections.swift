@@ -5,7 +5,8 @@ import IOKit.hid
 import SwiftUI
 
 final class Connections: ObservableObject {
-    private struct File: Codable { var spotifyId = "", focusMusic = false, usage = false, check: Bool? }
+    private struct File: Codable { var spotifyId = "", focusMusic = false, usage = false, check: Bool?, wave: Bool? }
+    struct Channel: Equatable { let id, name: String }
     static let redirect = "http://127.0.0.1:47812/callback"
     private static func template(_ t: String) -> String { DateFormatter.dateFormat(fromTemplate: t, options: 0, locale: .current) ?? "" }
     static let h12 = template("j").contains("a"), monthFirst = template("dMMMM").hasPrefix("M")
@@ -17,6 +18,8 @@ final class Connections: ObservableObject {
     @Published private(set) var error = ""
     @Published private(set) var usageAt: Date?
     @Published private(set) var checkNote = ""
+    @Published private(set) var wave = "off"             // Wave Link: off, closed, on
+    @Published private(set) var channels: [Channel] = []
     var send: (String, [String: Any]) -> Void = { _, _ in }
     var onChange: () -> Void = {}
     private let path: String
@@ -34,7 +37,8 @@ final class Connections: ObservableObject {
     var spotifyId: String { get { file.spotifyId } set { change { $0.spotifyId = newValue.trimmingCharacters(in: .whitespacesAndNewlines) }; tellEngine() } }
     var focusMusic: Bool { get { file.focusMusic } set { change { $0.focusMusic = newValue }; tellEngine() } }
     var check: Bool { get { file.check == true } set { change { $0.check = newValue }; tellEngine() } }
-    func tellEngine() { send("neoConfig", ["h12": Connections.h12, "monthFirst": Connections.monthFirst, "spotifyId": file.spotifyId, "focusMusic": file.focusMusic, "check": check]) }
+    var useWave: Bool { get { file.wave == true } set { change { $0.wave = newValue }; tellEngine(); onChange() } }
+    func tellEngine() { send("neoConfig", ["h12": Connections.h12, "monthFirst": Connections.monthFirst, "spotifyId": file.spotifyId, "focusMusic": file.focusMusic, "check": check, "wave": useWave]) }
     func login(_ on: Bool) { send("neoSpotify", ["do": on ? "login" : "logout"]) }
     func claude(_ what: String, _ on: Bool) { send("neoClaude", [what: on]) }
 
@@ -43,6 +47,9 @@ final class Connections: ObservableObject {
         let c = p["claude"] as? [String: Any] ?? [:]
         found = c["found"] as? Bool ?? false; messages = c["messages"] as? Bool ?? false; error = c["error"] as? String ?? ""; checkNote = p["checkNote"] as? String ?? ""
         let at = (p["usageAt"] as? NSNumber)?.doubleValue ?? 0; usageAt = at > 0 ? Date(timeIntervalSince1970: at / 1000) : nil
+        let w = p["wave"] as? [String: Any] ?? [:]
+        wave = w["state"] as? String ?? "off"
+        channels = (w["channels"] as? [[String: Any]] ?? []).compactMap { c in (c["id"] as? String).map { Channel(id: $0, name: c["name"] as? String ?? $0) } }
         let u = c["usage"] as? Bool ?? false
         if u != file.usage { change { $0.usage = u }; onChange() }
     }
@@ -99,6 +106,12 @@ struct ConnectionsPanel: View {
                 text("Switching these on adds an entry to Claude Code’s settings.json, switching them off removes it. A copy of the file is kept next to it.")
             } else { text("Install Claude Code and use it once to see your usage limits and messages here.") }
             if !c.error.isEmpty { state(c.error, "#ff453a") }
+        }
+        card("Wave Link", "slider.vertical.3") {
+            text("Dials for the volume of Elgato Wave Link’s channels, and buttons that mute them.")
+            toggle("Control Wave Link", c.useWave) { c.useWave = $0 }
+            if c.useWave { if c.wave == "on" { state("Connected", "#30d158") } else { state("Open Wave Link on this Mac.", "#ff9f0a") } }
+            text("Elgato offers this connection only to its own app. It stays on this Mac, and an update of Wave Link can break it.")
         }
         card("Permissions", "hand.raised.fill") {
             permission("Input Monitoring", "Reads the Stream Deck’s keys", IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted, "ListenEvent")

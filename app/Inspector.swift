@@ -11,7 +11,7 @@ struct Inspector: View {
                 case .key(let i): if let k = s.page.own(i) { KeyPanel(s: s, i: i, key: k).id("\(s.page.id)-\(i)") }
                 case .bar: BarPanel(s: s)
                 case .touch: TouchPanel(s: s)
-                case .dial(let i): if i < Board.now.dials { DialPanel(s: s, i: i) }
+                case .dial(let i): if i < Board.now.dials { DialPanel(s: s, c: s.deck.connections, i: i) }
                 case .connections: ConnectionsPanel(s: s, c: s.deck.connections)
                 case .decks: DecksPanel(s: s)
                 case .page: PagePanel(s: s).id(s.page.id)
@@ -126,7 +126,7 @@ struct KeyPanel: View {
                 VStack(spacing: 9) { Text("Name on the Key").title(); Field(hint: "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(24)) } })) }
                 if key.label?.isEmpty == false {
                     VStack(spacing: 0) {
-                        Row(name: "Place") { Menu1(options: [("", "Below the Icon"), ("top", "Above the Icon"), ("middle", "Only the Name")], value: Binding(get: { key.labelAt ?? "" }, set: { v in s.editKey(i) { $0.labelAt = v.isEmpty ? nil : v } })) }
+                        Row(name: "Place") { Menu1(options: [("", "Below the Icon"), ("top", "Above the Icon")] + (kind.id == "wave" ? [] : [("middle", "Only the Name")]), value: Binding(get: { key.labelAt ?? "" }, set: { v in s.editKey(i) { $0.labelAt = v.isEmpty ? nil : v } })) }
                         Row(name: "Size") { Menu1(options: [(0.0, "Standard"), (13, "Small"), (22, "Large"), (30, "Very Large")], value: Binding(get: { key.labelSize ?? 0 }, set: { v in s.editKey(i) { $0.labelSize = v == 0 ? nil : v } })) }
                     }
                     VStack(spacing: 9) { Text("Name Color").title(); Swatches(first: "White", clear: false, value: key.labelColor) { c in s.editKey(i, "labelColor") { $0.labelColor = c } } }
@@ -159,6 +159,7 @@ struct KeyPanel: View {
                     Row(name: "Shows If It’s On") { ShortcutMenu(s: s, value: opt("status"), none: true) }
                     Text("Make a Shortcut in Apple’s Shortcuts app that switches your light. The second one is optional: it should return On or Off.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
                 }
+                if kind.id == "wave" { WaveSection(s: s, c: s.deck.connections, i: i, key: key) }
                 if kind.id == "dictate" {
                     Row(name: "Claude’s Hotkey") { Recorder(name: key.opts?["hotkeyName"] ?? "") { e in s.editKey(i) { $0.opts = ($0.opts ?? [:]).merging(["hotkey": "\(e.keyCode),\(e.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue)", "hotkeyName": Actions.hotkeyName(e)]) { $1 } } } }
                     Text("The keyboard shortcut for dictation from the Claude app’s settings. This button presses it, waits until you are done and sends the text.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
@@ -177,6 +178,27 @@ struct KeyPanel: View {
     /// choosing an app also gives the button the app's icon, unless you picked one yourself
     func icon(_ path: String) { if key.icon == nil || key.icon!.hasPrefix("/"), Kind.of(key).engine == "custom", let p = Walls.icon(ofApp: path) { s.editKey(i, "press") { $0.icon = p } } }
     func opt(_ n: String) -> Binding<String> { Binding(get: { key.opts?[n] ?? "" }, set: { v in s.editKey(i) { var o = $0.opts ?? [:]; o[n] = v.isEmpty ? nil : v; $0.opts = o.isEmpty ? nil : o } }) }
+}
+/// the channel of Wave Link a button mutes
+struct WaveSection: View {
+    let s: Studio
+    @ObservedObject var c: Connections
+    let i: Int, key: Key
+    var body: some View {
+        if c.useWave {
+            Row(name: "Channel") { ChannelMenu(c: c, id: key.opts?["channel"] ?? "", name: key.opts?["channelName"]) { n in s.editKey(i) { $0.opts = ["channel": n.id, "channelName": n.name] } } }
+        } else { Button("Connect Wave Link…") { s.pick = .connections }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).padding(.bottom, 10) }
+    }
+}
+struct ChannelMenu: View {
+    @ObservedObject var c: Connections
+    let id: String, name: String?, set: (Connections.Channel) -> Void
+    var body: some View {
+        // one that isn't there right now stays chosen
+        let l = c.channels.contains { $0.id == id } || id.isEmpty ? c.channels : [.init(id: id, name: name ?? "Channel")] + c.channels
+        if l.isEmpty { Text("Open Wave Link").foregroundStyle(.white.opacity(0.6)) }
+        else { Picker("", selection: Binding(get: { id }, set: { v in if let n = l.first(where: { $0.id == v }) { set(n) } })) { if id.isEmpty { Text("Choose…").tag("") }; ForEach(l, id: \.id) { Text($0.name).tag($0.id) } }.labelsHidden().frame(maxWidth: 170) }
+    }
 }
 struct FocusRow: View {
     let s: Studio
@@ -402,13 +424,14 @@ struct TouchPanel: View {
 }
 struct DialPanel: View {
     @ObservedObject var s: Studio
+    @ObservedObject var c: Connections
     let i: Int
     var body: some View {
-        let now = s.page.knob(i)
+        let now = s.page.knob(i), job = Knob.of(now).id
         Head(title: "Dial \(i + 1)", detail: "What turning and pressing it does on this page") { EmptyView() }
         VStack(spacing: 7) {
             ForEach(Knob.all) { k in
-                Button { s.setDial(i, k.id) } label: {
+                Button { if k.id == "wave" { s.setWaveDial(i) } else { s.setDial(i, k.id) } } label: {
                     HStack(spacing: 11) {
                         Image(systemName: k.icon).font(.system(size: 16, weight: .semibold)).frame(width: 28)
                         VStack(alignment: .leading, spacing: 2) {
@@ -416,10 +439,14 @@ struct DialPanel: View {
                             if !k.press.isEmpty { Text("Turn: \(k.turn)\nPress: \(k.press)").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true) }
                         }
                         Spacer(minLength: 0)
-                        if now == k.id { Image(systemName: "checkmark").fontWeight(.semibold) }
-                    }.padding(9).frame(maxWidth: .infinity, alignment: .leading).background(.white.opacity(now == k.id ? 0.16 : 0.06), in: .rect(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
+                        if job == k.id { Image(systemName: "checkmark").fontWeight(.semibold) }
+                    }.padding(9).frame(maxWidth: .infinity, alignment: .leading).background(.white.opacity(job == k.id ? 0.16 : 0.06), in: .rect(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }
+        }
+        if job == "wave" {
+            if c.useWave { Row(name: "Channel") { ChannelMenu(c: c, id: String(now.dropFirst(Knob.wave.count)), name: s.page.dials.flatMap { $0.indices.contains(i) ? $0[i].name : nil }) { s.setDial(i, Knob.wave + $0.id, name: $0.name) } } }
+            else { Button("Connect Wave Link…") { s.pick = .connections }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")) }
         }
         Text("A tap on its field presses it too. Swiping over the strip changes the page.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
     }
