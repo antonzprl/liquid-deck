@@ -8,6 +8,7 @@ struct U { float4x4 clip, turn; float4 eye, shell, shape, bar, count, glow, pivo
 struct V { float4 at [[position]]; float3 p; float3 n [[centroid_perspective]]; float3 view [[centroid_perspective]]; uint i [[flat]]; };
 struct K { float4 at [[position]]; float3 p [[sample_perspective]]; float3 n [[sample_perspective]]; float3 view [[sample_perspective]]; uint i [[flat]]; };      // every sample on its own: fine lines in the clear keys
 constant float FACE = -2.2, CAP = 8.6, IOR = 1.49;
+constant float BACK = -24.9, SOLE = -28.55; constant float4 STAND = float4(0, -0.5, 45, 29), SLOT = float4(0, 20, 3.5, 17);          // the back, as in Solid.swift: middle and half the size of the folded stand and of the slot for the cable
 constexpr sampler smooth(filter::linear, mip_filter::linear, address::clamp_to_edge, max_anisotropy(8));
 
 static float box(float2 p, float2 h, float r) { float2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
@@ -40,6 +41,12 @@ static float3 lit(float3 n, float shadow) {
     return c;
 }
 static float fresnel(float c, float f0) { return f0 + (1 - f0) * pow(1 - saturate(c), 5.0); }
+
+/// follows a ray to the wall of a rounded box
+static float wall(float2 p, float2 d, float2 h, float r) { 
+    float t = dot(d, away(p, h, r)) < 0 ? 0.08 : 0;             // from the wall inwards: get off it first
+    for (int i = 0; i < 12; i++) { float s = -box(p + d * t, h, r); if (s < 0.004) break; t += s; } return t;
+}
 
 // ---------- case ----------
 vertex V shellV(uint id [[vertex_id]], const device Corner* c [[buffer(0)]], constant U& u [[buffer(1)]]) {
@@ -89,7 +96,21 @@ fragment float4 shellF(V in [[stage_in]], constant U& u [[buffer(1)]], constant 
         float z = in.p.z, w = fwidth(z) + 1e-4;                    // the seam around the side
         dark *= 1 - 0.85 * smoothstep(0.14 + w, 0.14 - w * 0.2, abs(z + 4.62));
         n = normalize(n + float3(0, 0, 1) * 0.5 * (smoothstep(0.42, 0.14, abs(z + 4.62)) * sign(z + 4.62)));
-        dark *= mix(1.0, 0.55, smoothstep(-6.0, -22.0, z));
+        dark *= mix(1.0, 0.55, smoothstep(-6.0, -22.0, z) * (1 - smoothstep(0.3, 0.9, -in.n.z)));
+        if (z < SOLE) {                                            // the rubber sole of the folded stand, a little uneven like all rubber, or it would be one flat color
+            float2 q = (p - STAND.xy) / STAND.zw; paint = u.shell.r > 0.2 ? float3(0.20) : float3(0.0105); rough = 0.85;
+            n = normalize(n + float3(q * 0.30, 0)); dark *= 1 + (fract(sin(dot(floor(p * 5), float2(39.346, 11.135))) * 43758.5453) - 0.5) * 0.16 * saturate(1.4 - px * 7);
+        }
+        else if (z > BACK - 0.02 && z < -14.5) {
+            dark *= 1 - 0.75 * exp(-max(box(p - STAND.xy, STAND.zw, 9), 0.0) / 1.3);
+            float2 q = p - SLOT.xy; float d = box(q, SLOT.zw, 3.5), in_ = 1 - smoothstep(-px, px, d), rim = 1 - smoothstep(0.0, 0.5, d);
+            if (d > -0.1 && rim > 0) n = normalize(n - float3(away(q, SLOT.zw, 3.5), 0) * rim * 0.75);
+            if (in_ > 0) {                                         // look into the slot: its walls or its floor
+                float3 v = -(e * R), m = float3(0, 0, -1); float l = length(v.xy), t = v.z > 0.02 ? (-14.5 - z) / v.z : 1e5, side = l > 1e-4 ? wall(q, v.xy / l, SLOT.zw, 3.5) / l : 1e5;
+                if (side < t) { t = side; m = float3(-away(q + v.xy * t, SLOT.zw, 3.5), 0); }
+                through = paint * lit(normalize(R * m), 1) * exp(-max(0.0, v.z * t) / 5) * 0.8 * in_; hole = in_;
+            }
+        }
     }
     float3 N = normalize(R * n), r = reflect(-e, N); float f = fresnel(dot(N, e), 0.04);
     float3 c = (paint * lit(N, shadow) + mirror(r, rough) * mix(f, mix(0.022, 0.0105, smoothstep(0.0, 0.8, u.eye.z)), rough) * mix(0.45, 1.0, shadow)) * dark;
@@ -102,11 +123,6 @@ fragment float4 shellF(V in [[stage_in]], constant U& u [[buffer(1)]], constant 
 // ---------- clear keys ----------
 vertex K blockV(uint id [[vertex_id]], uint i [[instance_id]], const device Corner* c [[buffer(0)]], constant U& u [[buffer(1)]], constant float4* keys [[buffer(2)]]) {
     K o; o.p = c[id].at; o.n = c[id].normal; float3 w = o.p + float3(keys[i].xy, keys[i].z); o.view = (u.turn * float4(w - u.pivot.xyz, 0)).xyz; o.i = i; o.at = u.clip * float4(o.view, 1); return o;
-}
-/// follows a ray to the wall of a rounded box
-static float wall(float2 p, float2 d, float h, float r) { 
-    float t = dot(d, away(p, h, r)) < 0 ? 0.08 : 0;             // from the wall inwards: get off it first
-    for (int i = 0; i < 12; i++) { float s = -box(p + d * t, h, r); if (s < 0.004) break; t += s; } return t;
 }
 /// what a ray inside the clear block gets to see: rgb of the display, a = how much of it came straight through
 static float4 inside(float3 p, float3 d, float down, float half_, float round_, texture2d<float> show, float blur) {
@@ -152,6 +168,7 @@ vertex S shadeV(uint id [[vertex_id]], constant U& u [[buffer(1)]]) {
 fragment float4 shadeF(S in [[stage_in]], constant U& u [[buffer(1)]]) {
     float t = u.eye.z, s = mix(8.0, 26.0, t), d = box(in.q, u.shape.xy - 1, u.shape.z); float a = 1 - smoothstep(-s, s, d);
     float n = fract(sin(dot(in.at.xy, float2(12.9898, 78.233))) * 43758.5453);          // without steps in the dark
+    a *= smoothstep(0.02, 0.34, abs(u.turn[2].z));               // seen from the side it would be a dark line
     return float4(0, 0, 0, a * a * mix(0.62, 0.66, t) + (n - 0.5) / 90 * a);
 }
 """
