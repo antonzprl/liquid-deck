@@ -27,6 +27,8 @@ function dictateMorph(p, lv) {
 const lamp = (on) => on
   ? [{ t: "tilelit" }, { t: "sym", n: "lightbulb.fill", s: 48, w: "semibold", c: YEL, m: "pal", pal: [YEL, "#d1d1d6"], x: 72, y: 72 }]
   : [{ t: "sym", n: "lightbulb", s: 48, w: "semibold", c: W, x: 72, y: 72 }];     // off: white outline, like the other icons
+// a channel of Wave Link: its symbol, red and crossed out while muted, faint while Wave Link isn't open
+const wave = (c) => [{ t: "sym", n: !c ? "speaker.slash" : c.mic ? (c.muted ? "mic.slash.fill" : "mic.fill") : c.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", s: 46, w: "semibold", c: !c ? DIM : c.muted ? RED : W, x: 72, y: 72, ...(c && !c.muted ? { own: 1 } : {}) }];      // own: your icon may take its place
 const newChat = () => [{ t: "sym", n: "square.and.pencil", s: 46, w: "semibold", c: W, x: 74, y: 70 }];
 const claude = (badge) => {
   // the Claude mark in white like the SF Symbols, its lines thickened to their semibold weight
@@ -219,4 +221,4 @@ function infobar({ time, five, week, listening, err, levels, timer, song, limits
 
 // fixed points the engine needs for transitions, scrolling titles and the camera / microphone dot
 const BAR = { w: 232, h: 50, cx: 116, cy: 25, titleW: 128, titleZ: 13, dotX: 213, dotY: 12 };
-module.exports = { deviceSym, dictateIdle, dictateMorph, lamp, newChat, claude, focus, usageKey, spotify, infobar, BAR };
+module.exports = { deviceSym, dictateIdle, dictateMorph, lamp, wave, newChat, claude, focus, usageKey, spotify, infobar, BAR };

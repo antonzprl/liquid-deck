@@ -28,7 +28,7 @@ extension Page {
         return slots.enumerated().compactMap { i, k in k.map { Item(id: "\(id)/\(name($0, &n))", slot: i, key: $0) } }
     }
     private func name(_ k: Key, _ n: inout [String: Int]) -> String {
-        var s = k.kind; if Kind.of(k).many { s += "\(k.icon ?? "")\(k.label ?? "")\(k.press?.value ?? "")\(k.press?.name ?? "")" }
+        var s = k.kind; if Kind.of(k).many { s += "\(k.icon ?? "")\(k.label ?? "")\(k.press?.value ?? "")\(k.press?.name ?? "")\(k.kind == "wave" ? k.opts?["channel"] ?? "" : "")" }
         n[s, default: 0] += 1; return "\(s)#\(n[s]!)"
     }
 }
@@ -100,11 +100,17 @@ final class Studio: ObservableObject {
         return (0..<b.dials).first { let c = middle(of: $0); return hypot(p.x - c.x, p.y - c.y) < 48 * k }
     }
     /// one that another dial of the page already has changes places
-    func setDial(_ i: Int, _ kind: String) {
-        var l = page.knobs; guard l.indices.contains(i) else { return }
-        if kind != "none", let o = l.firstIndex(of: kind) { l[o] = l[i] }
-        l[i] = kind
-        edit { $0.dials = l.map { Knob(kind: $0) } }
+    func setDial(_ i: Int, _ kind: String, name: String? = nil) {
+        let p = page, had = p.dials ?? []
+        var l = p.knobs.enumerated().map { n, k in Knob(kind: k, name: had.indices.contains(n) ? had[n].name : nil) }; guard l.indices.contains(i) else { return }
+        if kind != "none", let o = l.firstIndex(where: { $0.kind == kind }) { l[o] = l[i] }
+        l[i] = Knob(kind: kind, name: name)
+        edit { $0.dials = l }
+    }
+    /// a dial for Wave Link starts with a channel no other dial has
+    func setWaveDial(_ i: Int) {
+        let l = deck.connections.channels, c = l.first { !page.knobs.contains(Knob.wave + $0.id) } ?? l.first
+        setDial(i, Knob.wave + (c?.id ?? ""), name: c?.name)
     }
     private var bag: [Any] = []
 
@@ -134,7 +140,7 @@ final class Studio: ObservableObject {
     /// opens the place where this button can be set up
     func setUp(_ i: Int) {
         guard let k = page.slots[page.top(i)] else { return }
-        if k.kind == "u5" || k.kind == "u7" { pick = .connections } else { pick = .key(page.top(i)); tab = 1 }
+        if k.kind == "u5" || k.kind == "u7" || k.kind == "wave" && !deck.connections.useWave { pick = .connections } else { pick = .key(page.top(i)); tab = 1 }
     }
     func refresh() {
         trusted = AXIsProcessTrusted()

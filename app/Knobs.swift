@@ -4,7 +4,9 @@ import AppKit
 
 /// what a dial does. Saved in the layout
 struct Knob: Codable, Equatable {
-    var kind: String
+    var kind: String                            // for a channel of Wave Link "wave:" and its id
+    var name: String?                           // of that channel, to show it while Wave Link isn't open
+    static let wave = "wave:", standard = ["vol", "spotify", "focus", "pages", "light", "none"]
     struct Sort: Identifiable { let id, name, icon, turn, press: String }
     static let all = [
         Sort(id: "vol", name: "Volume", icon: "speaker.wave.2.fill", turn: "Louder or quieter", press: "Mute"),
@@ -12,23 +14,24 @@ struct Knob: Codable, Equatable {
         Sort(id: "focus", name: "Focus Timer", icon: "timer", turn: "Change the length", press: "Start or pause"),
         Sort(id: "pages", name: "Pages", icon: "square.on.square", turn: "Change the page", press: "Back to the first page"),
         Sort(id: "light", name: "Brightness", icon: "sun.max.fill", turn: "Brightness of the Stream Deck", press: "Full brightness and back"),
+        Sort(id: "wave", name: "Wave Link", icon: "slider.vertical.3", turn: "Volume of one of its channels", press: "Mute that channel"),
         Sort(id: "none", name: "Nothing", icon: "circle.dashed", turn: "Does nothing", press: "")]
-    static func of(_ id: String) -> Sort { all.first { $0.id == id } ?? all.last! }
+    static func of(_ id: String) -> Sort { all.first { $0.id == (id.hasPrefix(wave) ? "wave" : id) } ?? all.last! }
 }
 extension Page {
     /// safe to ask for a dial only the previous model had
     func knob(_ i: Int) -> String { let k = knobs; return k.indices.contains(i) ? k[i] : "none" }
     /// one for every dial; a page that never chose any has the standard ones
     var knobs: [String] {
-        let l = dials?.map(\.kind) ?? Knob.all.map(\.id)
-        return (0..<Board.now.dials).map { $0 < l.count ? Knob.of(l[$0]).id : "none" }
+        let l = dials?.map(\.kind) ?? Knob.standard
+        return (0..<Board.now.dials).map { $0 < l.count ? (l[$0].hasPrefix(Knob.wave) ? l[$0] : Knob.of(l[$0]).id) : "none" }
     }
 }
 
 /// what the strip shows for one dial right now
 struct KnobFace: Equatable {
     var kind = "none", icon = "", tint = "#ffffff", text = "", title = "", sub = "", art = ""
-    var level = 0.0, grow = 0.0, lit = false
+    var level = 0.0, grow = 0.0, lit = false, dim = false
 }
 
 /// the state of all dials. Main thread only
@@ -67,7 +70,9 @@ final class Knobs: ObservableObject {
 
     private func num(_ k: String, _ n: String) -> Double { (info[k]?[n] as? NSNumber)?.doubleValue ?? 0 }
     private func yes(_ k: String, _ n: String) -> Bool { (info[k]?[n] as? NSNumber)?.boolValue ?? false }
+    private func channel(_ kind: String) -> [String: Any]? { (info["wave"]?["channels"] as? [String: Any])?[String(kind.dropFirst(Knob.wave.count))] as? [String: Any] }
     private func target(_ kind: String) -> Double {
+        if kind.hasPrefix(Knob.wave) { return (channel(kind)?["level"] as? NSNumber)?.doubleValue ?? 0 }
         switch kind {
         case "vol": return yes("vol", "muted") ? 0 : num("vol", "level")
         case "focus": return max(0, min(1, num("focus", "level")))
@@ -105,6 +110,14 @@ final class Knobs: ObservableObject {
             var f = KnobFace(kind: k[i], icon: Knob.of(k[i]).icon)
             if kinds == k { f.level = level[i]; f.grow = grow[i]; f.lit = down[i] } else { f.level = target(k[i]) }
             switch k[i] {
+            case let w where w.hasPrefix(Knob.wave):
+                let c = channel(w), name = c?["name"] as? String ?? page.dials.flatMap { $0.indices.contains(i) ? $0[i].name : nil } ?? "", state = info["wave"]?["state"] as? String ?? "off"
+                f.dim = (c?["muted"] as? NSNumber)?.boolValue ?? true
+                f.title = name.isEmpty ? "Wave Link" : name
+                f.icon = c == nil ? "slider.vertical.3" : c?["mic"] as? Bool == true ? (f.dim ? "mic.slash.fill" : "mic.fill") : f.dim ? "speaker.slash.fill" : "speaker.wave.2.fill"
+                f.art = f.dim ? "" : Knobs.icon(c?["app"] as? String ?? "")
+                f.text = c != nil ? (f.dim ? "Muted" : "\(Int((target(w) * 100).rounded()))%") : state == "off" || w == Knob.wave ? "Set Up" : state == "on" ? "Gone" : "Not Open"
+                if c == nil { f.sub = f.text }                   // says why there is no volume
             case "vol":
                 let muted = yes("vol", "muted"), out = info["vol"]?["out"] as? String ?? ""
                 f.icon = !out.isEmpty ? out : muted || num("vol", "level") == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill"
@@ -127,6 +140,17 @@ final class Knobs: ObservableObject {
             }
             return f
         }
+    }
+}
+
+extension Knobs {
+    private static var icons: [String: String] = [:]
+    /// picture of the app a channel belongs to, "" for several apps or none
+    static func icon(_ bundle: String) -> String {
+        if bundle.isEmpty { return "" }
+        if let i = icons[bundle] { return i }
+        let i = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle).flatMap { Walls.icon(ofApp: $0.path) } ?? ""
+        icons[bundle] = i; return i
     }
 }
 
@@ -223,7 +247,7 @@ final class StripLayer: CALayer {
             g.addPath(edge); g.clip()
             if k.lit { g.setFillColor(CGColor(gray: 1, alpha: 0.18)); g.fill(r) }
             let t = soft(CGFloat(k.grow)), c = (1 - soft((r.width - 116) / 22)) * (1 - t)       // t: big, c: too narrow for everything
-            if k.kind == "spotify" || k.kind == "pages" { media(g, k, r, t, c, scale) } else { slider(g, k, r, t, c, radius, scale) }
+            if k.kind == "spotify" || k.kind == "pages" || !k.sub.isEmpty { media(g, k, r, t, c, scale) } else { slider(g, k, r, t, c, radius, scale) }
             g.restoreGState()
         }
         return g.makeImage()
@@ -234,22 +258,31 @@ final class StripLayer: CALayer {
         let tint = NSColor(cgColor: hex(k.tint))!, orange = k.kind == "focus"
         let track = CGRect(x: mix(r.minX + 16, r.minX, t), y: mix(r.minY + 43, r.minY, t), width: mix(r.width - 32, r.width, t), height: mix(7, r.height, t)), rad = min(track.width / 2, track.height / 2, mix(3.5, radius, min(1, t * 1.6)))
         var fill = track; fill.size.width *= max(0, min(1, k.level))
+        let art = cover(k.art), named = !k.title.isEmpty, full: CGFloat = k.dim ? 0.4 : 0.97       // muted: the level stays, but faint
         let show = 1 - soft(c * 2)
         if show > 0.01 {
             let p = CGPath(roundedRect: track, cornerWidth: rad, cornerHeight: rad, transform: nil)
             g.saveGState(); g.setAlpha(show); g.addPath(p); g.setFillColor(CGColor(gray: 1, alpha: 0.22 * (1 - t))); g.fillPath()
-            g.addPath(p); g.clip(); g.setFillColor(orange ? hex(k.tint) : CGColor(gray: 1, alpha: 0.97)); g.fill(fill); g.restoreGState()
+            g.addPath(p); g.clip(); g.setFillColor(orange ? hex(k.tint) : CGColor(gray: 1, alpha: full)); g.fill(fill); g.restoreGState()
         }
         let text = words(k.text, at(17, 14, 24), .white).size()
         func draw(_ icon: NSColor, _ ink: NSColor) {
-            symbol(k.icon, at(17, 17, 24), icon, level: k.level, at: CGPoint(x: at(r.minX + 27, r.midX, r.minX + 38), y: at(r.minY + 23, r.minY + 22, r.midY)))
+            let mid = CGPoint(x: at(r.minX + (named ? 26 : 27), r.midX, r.minX + 38), y: at(r.minY + 23, r.minY + 22, r.midY))
+            if let art { let d = at(24, 24, 42); art.draw(in: CGRect(x: mid.x - d / 2, y: mid.y - d / 2, width: d, height: d), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue]) }
+            else { symbol(k.icon, at(named ? 15 : 17, 17, 24), icon, level: k.level, at: mid) }
+            if named {                      // which channel; its value only while there is room for it
+                let n = words(k.title, at(14, 14, 20), ink), h = n.size().height, x = mid.x + at(16, 16, 28)
+                g.saveGState(); g.setAlpha(1 - soft(c * 2))
+                n.draw(with: CGRect(x: x, y: mid.y - h / 2, width: max(1, r.maxX - mix(12, 34 + text.width, t) - x), height: h), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine]); g.restoreGState()
+            }
+            g.saveGState(); defer { g.restoreGState() }; if named { g.setAlpha(max(soft(t * 2 - 1), soft(c * 2 - 1))) }
             let s = words(k.text, at(17, 14, 24), ink)
             s.draw(at: CGPoint(x: at(r.maxX - 16 - text.width / 2, r.midX, r.maxX - 24 - text.width / 2) - text.width / 2, y: at(r.minY + 23, r.minY + 44, r.midY) - text.height / 2))
         }
         // what lies on the filled part is dark, the rest light
         g.saveGState(); g.addRect(r); if t > 0 { g.addRect(fill) }; g.clip(using: .evenOdd)
         g.setShadow(offset: CGSize(width: 0, height: -1 * scale), blur: 2.5 * scale, color: CGColor(gray: 0, alpha: 0.35))
-        draw(k.kind == "vol" ? .white : tint, orange && t < 0.5 ? tint : .white); g.restoreGState()
+        draw(k.kind == "vol" || named ? .white : tint, orange && t < 0.5 ? tint : .white); g.restoreGState()
         if t > 0 { g.saveGState(); g.clip(to: fill); draw(NSColor(white: 0, alpha: 0.55), NSColor(white: 0, alpha: 0.7)); g.restoreGState() }
     }
     /// a cover or symbol with two lines

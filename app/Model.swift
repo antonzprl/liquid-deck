@@ -117,6 +117,7 @@ struct Kind: Identifiable {
         ("Media", [
             Kind(id: "vol", name: "Volume", icon: "speaker.wave.2.fill", detail: "One slider across two keys", engine: "vol", tall: true),
             Kind(id: "spotify", name: "Spotify", icon: "music.note", detail: "Album cover and playback", engine: "spotify", press: "Play or Pause", hold: "Next Track"),
+            Kind(id: "wave", name: "Wave Link", icon: "speaker.wave.2.fill", detail: "Mutes a channel and shows if it's muted", engine: "wave", press: "Mute or Unmute", many: true),
             Kind(id: "play", name: "Play/Pause", icon: "playpause.fill", detail: "Works with any player", first: Act(kind: "media", value: "play"), many: true),
             Kind(id: "skip", name: "Next Track", icon: "forward.fill", detail: "Works with any player", first: Act(kind: "media", value: "next"), many: true)]),
         ("Home and Focus", [

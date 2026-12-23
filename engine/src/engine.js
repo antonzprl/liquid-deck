@@ -142,7 +142,7 @@ function dress(ctx, layers) {
   if (!k) return layers;
   // a red mic on red glass would vanish: whatever is too close to the tint turns white
   if (k.tint) layers = layers.map((l) => (tooClose(l.c, k.tint) ? { ...l, c: "#ffffff" + l.c.slice(7) } : l));
-  const i = layers.findIndex((l) => l.t === "claude" || (l.t === "sym" && l.s >= 40 && IDLE_ICONS.has(l.n)));
+  const i = layers.findIndex((l) => l.t === "claude" || (l.t === "sym" && l.s >= 40 && (l.own || IDLE_ICONS.has(l.n))));
   if (i >= 0 && (k.icon || k.color)) {
     const l = layers[i], white = /^#ffffff/i.test(l.c || ""), c = k.color && white ? k.color + (l.c || "").slice(7) : l.c;
     layers = layers.slice();
@@ -662,6 +662,13 @@ async function lampPress(ctx) {
     showError(ctx);
   }
 }
+
+// ---------- Wave Link: mute buttons, and dials further below ----------
+const ACTION_WAVE = "wave";
+const waveCtx = new Map();       // context -> id of its channel
+const wave = require("./wavelink")({ log, changed: () => { waveCtx.forEach((_id, c) => waveDraw(c)); tellStrip(); }, told: () => tellApp() });
+const waveDraw = (ctx) => face(ctx, LOOK.wave(wave.channel(waveCtx.get(ctx))));
+function wavePress(ctx) { if (!wave.mute(waveCtx.get(ctx))) showError(ctx); }
 
 // ---------- Dictate key animation while recording ----------
 let recTimer = null, recLast = 0, recFrames = 0;
@@ -1315,9 +1322,9 @@ ccSock.on("message", (m) => {
 ccSock.bind(claude.PORT, "127.0.0.1");
 // what the app's Connections page shows
 function tellApp() {
-  send({ event: "neoState", payload: { spotify: spotTok ? "on" : spotNote || "off", claude: claudeState, usageAt: usage ? usage.at : 0, checkNote } });
+  send({ event: "neoState", payload: { spotify: spotTok ? "on" : spotNote || "off", claude: claudeState, usageAt: usage ? usage.at : 0, checkNote, wave: { state: wave.state(), channels: wave.list() } } });
 }
-function configure(p) { Object.assign(conf, p); lastSpImage = null; drawAllUsage(); focusDraw(); checkSetup(); tellApp(); }
+function configure(p) { Object.assign(conf, p); wave.use(!!p.wave); lastSpImage = null; drawAllUsage(); focusDraw(); checkSetup(); tellApp(); }
 function claudeSwitch(p) {
   let error = "";
   try { if ("usage" in p) claude.setUsage(!!p.usage); if ("messages" in p) claude.setMessages(!!p.messages); } catch (e) { error = e.message; log("claude: " + error); }
@@ -1423,6 +1430,8 @@ function tellStrip() {
     const f = focusInfo(), idle = !fRunning && !fDone && fPausedMs === 0;
     o.focus = { left: f.left, level: +(fDone ? 1 : idle ? FOCUS_MIN / 120 : f.frac).toFixed(3), running: fRunning, done: fDone, idle, min: FOCUS_MIN };
   }
+  const ids = [...stripCtx.values()].flat().filter((k) => k.startsWith("wave:")).map((k) => k.slice(5));
+  if (ids.length) o.wave = { state: wave.state(), channels: Object.fromEntries(ids.map((id) => [id, wave.channel(id)]).filter(([, c]) => c)) };
   const s = JSON.stringify(o);
   if (s !== stripSent) { stripSent = s; send({ event: "neoStrip", payload: o }); }
 }
@@ -1466,6 +1475,7 @@ function dial(ctx, p) {
   if (p.kind === "vol") { if (n) volChange(n * DIAL_STEP, DIAL_STEP); else dialMute(); }
   else if (p.kind === "spotify") { if (n) dialSkip(ctx, n); else spTap(ctx); }
   else if (p.kind === "focus") { if (n) dialFocus(n); else focusShort(); }
+  else if (p.kind.startsWith("wave:")) { if (n) wave.step(p.kind.slice(5), n * DIAL_STEP / 100); else wave.mute(p.kind.slice(5)); }
   tellStrip();
 }
 
@@ -1475,6 +1485,7 @@ function redrawAll() {
     contexts.forEach(sync);
     staticCtx.forEach((kind, c) => face(c, staticLayers(kind)));
     lampCtx.forEach((_l, c) => lampDraw(c));
+    waveCtx.forEach((_id, c) => waveDraw(c));
     focusDraw();
     blankCtx.forEach(blankFace); customCtx.forEach((_k, c) => face(c, customFace(c))); usageCtx.forEach((_k, c) => drawUsage(c));
     lastSpImage = null; spotifyTick();
@@ -1519,6 +1530,7 @@ function defaultAction(ctx, what) {
   else if (focusCtx.has(ctx)) focusShort();
   else if (usageCtx.has(ctx)) readUsage();
   else if (lampCtx.has(ctx)) lampPress(ctx);
+  else if (waveCtx.has(ctx)) wavePress(ctx);
   else if (contexts.has(ctx)) dictatePress(ctx);
 }
 
@@ -1559,6 +1571,7 @@ ws.on("message", (raw) => {
         lampStatus(m.context);
         break;
       }
+      if (m.action === ACTION_WAVE) { waveCtx.set(m.context, m.payload.settings.channel || ""); waveDraw(m.context); break; }
       if (m.action === ACTION_BAR) {
         barCtx.add(m.context);
         drawBar(m.context);
@@ -1579,7 +1592,7 @@ ws.on("message", (raw) => {
       volCtx.delete(m.context); ctxTheme.delete(m.context);
       spCtx.delete(m.context);
       focusCtx.delete(m.context);
-      lampCtx.delete(m.context);
+      lampCtx.delete(m.context); waveCtx.delete(m.context);
       barCtx.delete(m.context);
       usageCtx.delete(m.context); hotkeys.delete(m.context);
       contexts.delete(m.context);
@@ -1630,6 +1643,7 @@ ws.on("message", (raw) => {
       }
       if (usageCtx.has(m.context)) { readUsage(); break; }
       if (lampCtx.has(m.context)) { lampPress(m.context); break; }
+      if (waveCtx.has(m.context)) { wavePress(m.context); break; }
       dictatePress(m.context);
       break;
     case "didReceiveSettings":
@@ -1639,6 +1653,7 @@ ws.on("message", (raw) => {
       if (barCtx.has(m.context)) { drawBar(m.context); break; }
       if (volCtx.has(m.context)) { drawVol(); break; }
       if (customCtx.has(m.context)) { customCtx.set(m.context, m.payload.settings.icon || "sparkles"); face(m.context, customFace(m.context)); break; }
+      if (waveCtx.has(m.context)) { waveCtx.set(m.context, m.payload.settings.channel || ""); waveDraw(m.context); break; }
       if (baseLayers.has(m.context)) face(m.context, baseLayers.get(m.context));
       if (lampCtx.has(m.context)) {
         const st = (m.payload && m.payload.settings) || {};
@@ -1666,7 +1681,7 @@ ws.on("message", (raw) => {
         } else focusShort();
         break;
       }
-      if (usageCtx.has(m.context) || lampCtx.has(m.context) || customCtx.has(m.context) || blankCtx.has(m.context)) break;
+      if (usageCtx.has(m.context) || lampCtx.has(m.context) || waveCtx.has(m.context) || customCtx.has(m.context) || blankCtx.has(m.context)) break;
       sync(m.context); // keep the icon tied to the real mic state
       break;
   }

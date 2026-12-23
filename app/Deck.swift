@@ -64,11 +64,12 @@ final class Deck {
             if let i = f.image { icon = i }
             if let t = f.title { label = t.replacingOccurrences(of: "\n", with: " ") }
         }
+        if k.kind == "wave", (label ?? "").isEmpty { label = k.opts?["channelName"] }
         look["icon"] = icon; look["color"] = k.color; look["tint"] = k.tint
         if let i = icon, Pictures.isOwn(i) {          // glass version unless you want it as it is
             if k.original == true { look["full"] = "1" } else if let g = Pictures.glass(i) { look["icon"] = g; look["glyph"] = "1" }
         }
-        if let l = label, !l.isEmpty { look["label"] = l; look["labelAt"] = k.labelAt; look["labelColor"] = k.labelColor; look["labelSize"] = k.labelSize.map { String($0) } }
+        if let l = label, !l.isEmpty { look["label"] = l; look["labelAt"] = k.kind == "wave" && k.labelAt == "middle" ? nil : k.labelAt; look["labelColor"] = k.labelColor; look["labelSize"] = k.labelSize.map { String($0) } }
         if !look.isEmpty { s["look"] = look }
         if kind.engine == "custom" { s["icon"] = kind.icon }
         if needsSetup(k) {        // a plain key that says so; a press opens the window there
@@ -76,6 +77,7 @@ final class Deck {
             return Live(ctx: ctx, action: "custom", settings: s, place: p.wall + "?")
         }
         if k.kind == "lamp" { s["shortcut"] = k.opts?["shortcut"]; s["status"] = k.opts?["status"] }
+        if k.kind == "wave" { s["channel"] = k.opts?["channel"] }
         if k.kind == "dictate" { s["hotkey"] = k.opts?["hotkey"] }
         if kind.tall { s["volStep"] = k.opts?["step"] == "fine" ? 3.125 : 6.25; if k.opts?["out"] == "mac" { s["volTarget"] = "mac" } }
         return Live(ctx: ctx, action: kind.tall ? (p.top(slot) == slot ? "volup" : "voldown") : kind.engine, settings: s, place: p.wall)
@@ -86,6 +88,7 @@ final class Deck {
         case "lamp": return (k.opts?["shortcut"] ?? "").isEmpty && k.press == nil
         case "dictate": return (k.opts?["hotkey"] ?? "").isEmpty
         case "u5", "u7": return !connections.usage
+        case "wave": return !connections.useWave || (k.opts?["channel"] ?? "").isEmpty
         case "plugin": return plugins?.action(k) == nil       // until its plugin is installed
         default: return false
         }
