@@ -99,7 +99,7 @@ Add a photo in the page settings, or select "Follows the Sun", click "Use My Own
 
 ## Coming from Elgato's app
 
-**Your buttons.** Choose **Import Elgato Profile…** in the menu bar or below the page settings, then pick an exported `.streamDeckProfile`, a Stream Deck backup, or a profile in `~/Library/Application Support/com.elgato.StreamDeck/ProfilesV3`. Its pages are added to yours. Elgato's own actions become Liquid Deck's: Website, Open, Hotkey, Text, Multimedia, Multi Action, press/double/hold logic, folders (as pages with a way back) and page switching. Titles keep their place and colour, and pictures come along. Buttons that don't fit on your model, and Elgato features Liquid Deck doesn't have, are listed after the import.
+**Your buttons.** Choose **Import Elgato Profile…** in the menu bar or below the page settings, then pick an exported `.streamDeckProfile`, a Stream Deck backup, or a profile in `~/Library/Application Support/com.elgato.StreamDeck/ProfilesV3`. Its pages are added to yours. Elgato's own actions become Liquid Deck's: Website, Open, Hotkey, Text, Multimedia, Multi Action, press/double/hold logic, folders (as pages with a way back) and page switching. Titles keep their place and colour, and pictures come along. What the dials of a Stream Deck + did can't be imported yet. It is listed after the import, like buttons that don't fit on your model and Elgato features Liquid Deck doesn't have.
 
 **Pictures on glass.** A picture with a plain background, which most Elgato icons have, loses the background so its symbol sits on the glass. Choose **Fill the Key** under Picture to show it as it is. Your own pictures work the same way: **Picture…** next to Icon.
 

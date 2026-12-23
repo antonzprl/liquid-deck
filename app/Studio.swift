@@ -309,8 +309,12 @@ final class Studio: ObservableObject {
                 deck.go(to: at); pick = .page
                 var lines = r.notes
                 if !r.plugins.isEmpty { lines.insert("Buttons of these plugins work once you install them: " + r.plugins.values.sorted().joined(separator: ", "), at: 0) }
+                if !r.dials.isEmpty {                      // first, so the limit below never hides it
+                    let more = r.dials.count - 8
+                    lines.insert("Dials can’t be imported yet. Left out:\n" + r.dials.prefix(8).joined(separator: "\n") + (more > 0 ? "\nand on \(more) more page\(more == 1 ? "" : "s")" : ""), at: 0)
+                }
                 log("import: \(r.pages.count) pages from \(u.lastPathComponent); " + lines.joined(separator: "; "))
-                if FAKE != nil { print("IMPORT pages=\(r.pages.count) plugins=\(r.plugins.keys.sorted().joined(separator: ",")) notes=\(r.notes.count)"); return }
+                if FAKE != nil { print("IMPORT pages=\(r.pages.count) plugins=\(r.plugins.keys.sorted().joined(separator: ",")) notes=\(r.notes.count) dials=\(r.dials.joined(separator: "; "))"); return }
                 say("Imported \(r.pages.count) page\(r.pages.count == 1 ? "" : "s")", lines.isEmpty ? "Everything came across." : lines.prefix(8).joined(separator: "\n\n"))
             }
         }

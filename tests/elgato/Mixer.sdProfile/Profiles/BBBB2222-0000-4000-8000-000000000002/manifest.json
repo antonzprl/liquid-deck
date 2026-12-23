@@ -1,0 +1,40 @@
+{
+ "Controllers": [
+  {
+   "Type": "Encoder",
+   "Actions": {
+    "3,0": {
+     "ActionID": "x",
+     "Name": "",
+     "UUID": "com.example.nameless",
+     "Settings": {},
+     "State": 0,
+     "States": [
+      {}
+     ]
+    }
+   }
+  },
+  {
+   "Type": "Keypad",
+   "Actions": {
+    "0,0": {
+     "ActionID": "x",
+     "Name": "Website",
+     "UUID": "com.elgato.streamdeck.system.website",
+     "Settings": {
+      "path": "https://example.com"
+     },
+     "State": 0,
+     "States": [
+      {
+       "Title": "Two"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "Icon": "",
+ "Name": ""
+}

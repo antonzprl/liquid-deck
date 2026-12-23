@@ -50,3 +50,5 @@ click 130 82
 type count
 wait 1
 shot library
+import tests/elgato/Mixer.sdProfile
+wait 1

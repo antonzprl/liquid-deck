@@ -1,0 +1,75 @@
+{
+ "Controllers": [
+  {
+   "Type": "Encoder",
+   "Actions": {
+    "2,0": {
+     "ActionID": "x",
+     "Name": "Example Light",
+     "UUID": "com.example.light",
+     "Plugin": {
+      "Name": "Example Light",
+      "UUID": "com.example.light",
+      "Version": "1.0"
+     },
+     "Settings": {},
+     "State": 0,
+     "States": [
+      {}
+     ]
+    },
+    "0,0": {
+     "ActionID": "x",
+     "Name": "Channel Volume",
+     "UUID": "com.example.mixer.dial",
+     "Plugin": {
+      "Name": "Example Mixer",
+      "UUID": "com.example.mixer",
+      "Version": "1.0"
+     },
+     "Settings": {},
+     "State": 0,
+     "States": [
+      {}
+     ]
+    },
+    "1,0": {
+     "ActionID": "x",
+     "Name": "Mix Volume",
+     "UUID": "com.example.mixer.dial",
+     "Plugin": {
+      "Name": "Example Mixer",
+      "UUID": "com.example.mixer",
+      "Version": "1.0"
+     },
+     "Settings": {},
+     "State": 0,
+     "States": [
+      {}
+     ]
+    }
+   }
+  },
+  {
+   "Type": "Keypad",
+   "Actions": {
+    "0,0": {
+     "ActionID": "x",
+     "Name": "Website",
+     "UUID": "com.elgato.streamdeck.system.website",
+     "Settings": {
+      "path": "https://example.com"
+     },
+     "State": 0,
+     "States": [
+      {
+       "Title": "One"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "Icon": "",
+ "Name": ""
+}

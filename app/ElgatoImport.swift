@@ -3,7 +3,8 @@
 import AppKit
 
 enum ElgatoImport {
-    struct Result { var pages: [Page] = [], notes: [String] = [], plugins: [String: String] = [:] }      // plugins: UUID -> name
+    /// plugins: UUID -> name; dials: what was left out, a line per page
+    struct Result { var pages: [Page] = [], notes: [String] = [], plugins: [String: String] = [:], dials: [String] = [] }
     static var elgatoFolder: String { NSHomeDirectory() + "/Library/Application Support/com.elgato.StreamDeck" }
 
     /// new pages get ids from `firstId` on; nil if there was no profile in it
@@ -37,7 +38,7 @@ enum ElgatoImport {
     }
 
     // ---------- one profile ----------
-    private struct Raw { let uuid: String, dir: URL, actions: [String: [String: Any]] }
+    private struct Raw { let uuid: String, dir: URL, actions: [String: [String: Any]], dials: [String] }
     private static func profile(_ u: URL, _ r: inout Result, _ id: inout Int) {
         let top = json(u.appendingPathComponent("manifest.json")) ?? [:]
         let name = (top["Name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? u.deletingPathExtension().lastPathComponent
@@ -45,9 +46,9 @@ enum ElgatoImport {
         let sub = u.appendingPathComponent("Profiles")
         for d in ((try? FileManager.default.contentsOfDirectory(at: sub, includingPropertiesForKeys: nil)) ?? []).sorted(by: { $0.path < $1.path }) where isFolder(d.path) {
             let base = d.lastPathComponent.replacingOccurrences(of: ".sdProfile", with: "", options: .caseInsensitive).lowercased()
-            if let m = json(d.appendingPathComponent("manifest.json")) { raws.append(Raw(uuid: base, dir: d, actions: keypad(m))) }
+            if let m = json(d.appendingPathComponent("manifest.json")) { raws.append(Raw(uuid: base, dir: d, actions: actions(m), dials: dials(m))) }
         }
-        if raws.isEmpty, top["Actions"] != nil { raws = [Raw(uuid: "", dir: u, actions: keypad(top))] }      // the oldest format: one page
+        if raws.isEmpty, top["Actions"] != nil { raws = [Raw(uuid: "", dir: u, actions: actions(top), dials: dials(top))] }      // the oldest format: one page
         let listed = ((top["Pages"] as? [String: Any])?["Pages"] as? [String] ?? []).map { $0.lowercased() }
         // listed pages in their order, then folders
         raws.sort { a, b in
@@ -81,17 +82,28 @@ enum ElgatoImport {
                 p.slots[free] = Key(kind: "folder", icon: "chevron.backward", label: "Back", press: Act(kind: "page", value: String(parent[w.uuid]!)))
             }
             if lost > 0 { r.notes.append("\(p.name): \(lost) button\(lost == 1 ? "" : "s") did not fit on the \(Board.now.name)") }
+            if !w.dials.isEmpty { r.dials.append("\(p.name): " + w.dials.joined(separator: ", ")) }
             r.pages.append(p)
         }
         id += raws.count
         if r.pages.count == pagesBefore { r.notes.append("\(name): no pages found") }
     }
-    private static func keypad(_ m: [String: Any]) -> [String: [String: Any]] {
+    /// the keys of a page, or its dials ("Encoder")
+    private static func actions(_ m: [String: Any], of type: String = "Keypad") -> [String: [String: Any]] {
         if let cs = m["Controllers"] as? [[String: Any]] {
-            for c in cs where (c["Type"] as? String ?? "Keypad") == "Keypad" { if let a = c["Actions"] as? [String: [String: Any]] { return a } }
+            for c in cs where (c["Type"] as? String ?? "Keypad") == type { if let a = c["Actions"] as? [String: [String: Any]] { return a } }
             return [:]
         }
-        return m["Actions"] as? [String: [String: Any]] ?? [:]
+        return type == "Keypad" ? m["Actions"] as? [String: [String: Any]] ?? [:] : [:]
+    }
+    /// the names of what a page's dials did, from left to right, with the plugin it came from
+    private static func dials(_ m: [String: Any]) -> [String] {
+        func at(_ pos: String) -> Int { pos.split(separator: ",").first.flatMap { Int($0) } ?? 0 }
+        return actions(m, of: "Encoder").sorted { at($0.key) < at($1.key) }.map { _, a in
+            let name = (a["Name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? a["UUID"] as? String ?? "Unknown"
+            let plugin = (a["Plugin"] as? [String: Any])?["Name"] as? String ?? ""
+            return plugin.isEmpty || plugin == name ? name : "\(name) (\(plugin))"
+        }
     }
 
     // ---------- one button ----------
