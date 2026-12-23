@@ -19,7 +19,7 @@ struct PluginSection: View {
                     .foregroundStyle(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 16) {
                     Button("Install Plugin…") { s.choosePlugin() }
-                    Button("Find It on GitHub") { if let u = URL(string: "https://github.com/search?type=repositories&q=" + ((name + " stream deck plugin").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) { NSWorkspace.shared.open(u) } }
+                    Button("Find It on GitHub") { if let u = URL(string: "https://github.com/search?type=repositories&q=" + ((name + " stream deck plugin").addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) { Outside.open(u) } }
                         .help("Plugins from Elgato’s Marketplace are locked to Elgato’s app; open ones work here")
                 }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium)
             }
@@ -41,7 +41,7 @@ struct SettingsPage: NSViewRepresentable {
         func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { if let h = m.body as? Double { grow?(CGFloat(h)) } }
         /// only its own files and the web; links open in the browser
         func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler d: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-            if a.navigationType == .linkActivated, let u = a.request.url, ["http", "https"].contains(u.scheme ?? "") { NSWorkspace.shared.open(u); d(.cancel) } else { d(.allow) }
+            if a.navigationType == .linkActivated, let u = a.request.url, ["http", "https"].contains(u.scheme ?? "") { Outside.open(u); d(.cancel) } else { d(.allow) }
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }

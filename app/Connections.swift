@@ -81,7 +81,7 @@ struct ConnectionsPanel: View {
             } else {
                 text("1. Create a free app on Spotify’s developer page and tick Web API.\n2. Add this as its Redirect URI.\n3. Paste the app’s Client ID here.")
                 HStack(spacing: 14) {
-                    Button("Open Page") { NSWorkspace.shared.open(URL(string: "https://developer.spotify.com/dashboard")!) }
+                    Button("Open Page") { Outside.open(URL(string: "https://developer.spotify.com/dashboard")!) }
                     Button("Copy Redirect URI") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(Connections.redirect, forType: .string) }.help(Connections.redirect)
                 }.foregroundStyle(blue)
                 Field(hint: "Client ID", text: $id).onAppear { id = c.spotifyId }.onChange(of: id) { _, v in if v.trimmingCharacters(in: .whitespacesAndNewlines) != c.spotifyId { c.spotifyId = v } }
@@ -124,7 +124,7 @@ struct ConnectionsPanel: View {
             VStack(alignment: .leading, spacing: 1) { Text(n); Text(why).font(.system(size: 11)).foregroundStyle(soft) }
             Spacer(minLength: 6)
             if ok { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(hex: "#30d158")).accessibilityLabel("Allowed") }
-            else { Button("Allow…") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(pane)")!) }.foregroundStyle(blue) }
+            else { Button("Allow…") { Outside.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(pane)")!) }.foregroundStyle(blue) }
         }
     }
 }

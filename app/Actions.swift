@@ -1,6 +1,16 @@
 // What your own buttons can do.
 import AppKit
 
+/// the only way to open something outside Liquid Deck. A simulated deck never does: it would take the screen from whoever is working
+enum Outside {
+    @discardableResult static func open(_ u: URL) -> Bool { stopped(u) || NSWorkspace.shared.open(u) }
+    static func app(_ path: String, failed: @escaping (String) -> Void) {
+        let u = URL(fileURLWithPath: path)
+        if !stopped(u) { NSWorkspace.shared.openApplication(at: u, configuration: .init()) { _, e in if let e { DispatchQueue.main.async { failed(e.localizedDescription) } } } }
+    }
+    private static func stopped(_ u: URL) -> Bool { if FAKE != nil { print("WOULD open \(u.isFileURL ? u.lastPathComponent : u.host ?? u.scheme ?? "")") }; return FAKE != nil }
+}
+
 enum Actions {
     static let names: [(String, String)] = [("app", "Open an App"), ("shortcut", "Run a Shortcut"), ("web", "Open a Website"), ("hotkey", "Press a Hotkey"), ("text", "Type Text"),
                                             ("page", "Go to a Page"), ("media", "Control Media"), ("open", "Open a File or Folder"), ("sound", "Play a Sound"),
@@ -11,17 +21,16 @@ enum Actions {
         switch a.kind {
         case "app":
             guard !a.value.isEmpty, FileManager.default.fileExists(atPath: a.value) else { return failed("no app chosen, or it was moved") }
-            NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: a.value), configuration: .init()) { _, e in if let e { DispatchQueue.main.async { failed(e.localizedDescription) } } }
+            Outside.app(a.value, failed: failed)
         case "shortcut": a.value.isEmpty ? failed("no shortcut chosen") : shortcut(a.value)
         case "web":
             guard let u = url(a.value) else { return failed("no valid address") }
-            if !NSWorkspace.shared.open(u) { failed("nothing can open this address") }
+            if !Outside.open(u) { failed("nothing can open this address") }
         case "hotkey": a.name.isEmpty ? failed("no hotkey recorded") : allowed(failed) { press(a.code, a.mods) }
         case "text": a.value.isEmpty ? failed("no text") : allowed(failed) { type(a.value); if a.code == 36 { press(36, 0) } }       // code 36: Return afterwards
         case "open":
             guard !a.value.isEmpty, FileManager.default.fileExists(atPath: a.value) else { return failed("no file chosen, or it was moved") }
-            if FAKE != nil { print("WOULD open \((a.value as NSString).lastPathComponent)"); return }
-            NSWorkspace.shared.open(URL(fileURLWithPath: a.value))
+            Outside.open(URL(fileURLWithPath: a.value))
         case "sound":
             if let p = playing, p.isPlaying { p.stop(); playing = nil; return }          // a second press stops it, like a soundboard
             guard !a.value.isEmpty, let s = NSSound(contentsOfFile: a.value, byReference: true) else { return failed("no sound chosen, or it was moved") }
