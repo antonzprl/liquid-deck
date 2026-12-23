@@ -249,14 +249,5 @@ enum Walls {
         return FileManager.default.createFile(atPath: dir + "/tile/done", contents: Data("ok".utf8))
     }
     /// an app's icon as a picture the engine can draw
-    static func icon(ofApp path: String) -> String? {
-        let out = BASE + "/icons/" + (path as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "").replacingOccurrences(of: "/", with: "-") + ".png"
-        let g = Glass.context(282, 282)
-        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(cgContext: g, flipped: false)
-        NSWorkspace.shared.icon(forFile: path).draw(in: NSRect(x: 0, y: 0, width: 282, height: 282))
-        NSGraphicsContext.restoreGraphicsState()
-        guard let im = g.makeImage() else { return nil }
-        Glass.save(im, out)
-        return out
-    }
+    static func icon(ofApp path: String) -> String? { Apps.shared.file(path) }
 }

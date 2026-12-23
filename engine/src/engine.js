@@ -140,6 +140,11 @@ const tooClose = (c, tint) => typeof c === "string" && /^#[0-9a-f]{6}/i.test(c) 
 function dress(ctx, layers) {
   const k = looks.get(ctx);
   if (!k) return layers;
+  if (k.app) {      // the icon of an app is the key: only its name and Claude's badge are left to draw, the badge on the icon's corner
+    layers = layers.filter((l) => l.t === "circ" || (l.t === "text" && l.x === 104)).map((l) => ({ ...l, x: l.x + (k.label ? 4 : 18), y: l.y + (!k.label ? -20 : k.labelAt === "top" ? 10 : -20) }));
+    if (k.label) layers.push({ t: "text", s: k.label, z: Math.max(9, Math.min(24, Number(k.labelSize) || 17)), w: "semibold", c: /^#[0-9a-f]{6}$/i.test(k.labelColor || "") ? k.labelColor : "#ffffff", x: 72, y: k.labelAt === "top" ? 25 : 115, mw: 138 });
+    return layers;
+  }
   // a red mic on red glass would vanish: whatever is too close to the tint turns white
   if (k.tint) layers = layers.map((l) => (tooClose(l.c, k.tint) ? { ...l, c: "#ffffff" + l.c.slice(7) } : l));
   const i = layers.findIndex((l) => l.t === "claude" || (l.t === "sym" && l.s >= 40 && (l.own || IDLE_ICONS.has(l.n))));
@@ -159,7 +164,7 @@ function dress(ctx, layers) {
   }
   return layers;
 }
-const customFace = (ctx) => { const k = looks.get(ctx) || {}; return [iconLayer(k.icon || customCtx.get(ctx) || "sparkles", k.color || "#ffffff", k)]; };
+const customFace = (ctx) => { const k = looks.get(ctx) || {}; return k.app ? [] : [iconLayer(k.icon || customCtx.get(ctx) || "sparkles", k.color || "#ffffff", k)]; };
 // an empty slot: just the wallpaper
 function blankFace(ctx) {
   if (GLASS) return;
@@ -327,9 +332,13 @@ function face(ctx, layers) {
   if (ik !== 1 && !(GLASS && st)) layers = scaleLayers(layers, ik);
   if (st) {
     const s = 144 * (GLASS ? B_REST / ik * (st ? 1 + (B_ON / B_REST - 1) * 0.6 * st.p * grow : 1) : size), e = 72 - s / 2;      // the album glow stays inside the glass
-    layers = layers.map((l) => l.t === "artglow" ? { ...l, cx: e, cy: e, cw: s, ch: s, cr: s * 60 / 256 } : l);
+    layers = layers.map((l) => l.t === "artglow" ? { ...l, cx: e, cy: e, cw: s, ch: s, cr: s * 0.26 } : l);
     const tn = (looks.get(ctx) || {}).tint;
-    layers = [{ ...bubTile(p, th, size, st, tileLit), ...(tn ? { tn } : {}), ...(GLASS ? { k: +ik.toFixed(4), p1: +st.p.toFixed(3) } : {}) }].concat(layers);
+    const own = looks.get(ctx) || {};
+    if (own.app && !GLASS) {      // without live glass the icon is drawn here: as big as the glass, 824 of its 1024 pixels are the icon
+      const w = 144 * size * (own.label ? 0.74 : 1) * 1024 / 824, y = 72 + (!own.label ? 0 : own.labelAt === "top" ? 13.5 : -18) * size / B_REST;
+      layers = [{ t: "bg", p: path.join(th.bg, `c${p.c}r${p.r}.png`) }, { t: "img", p: own.app, x: +(72 - w / 2).toFixed(2), y: +(y - w / 2).toFixed(2), w: +w.toFixed(2), h: +w.toFixed(2), dim: 0 }].concat(layers);
+    } else layers = [{ ...bubTile(p, th, size, st, tileLit), ...(tn ? { tn } : {}), ...(GLASS ? { k: +ik.toFixed(4), p1: +st.p.toFixed(3) } : {}) }].concat(layers);
   }
   layers = layers.map((l) => (l.t === "sym" || l.t === "text" || l.t === "claude") && l.sd === undefined ? { ...l, sd: true } : l);
   const spec = JSON.stringify(layers);

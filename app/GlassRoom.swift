@@ -12,10 +12,13 @@ struct SceneInput: Equatable {
     var ripple = -1.0, voice = 0.0, turn = 0.0, glass = true
     var strip: [KnobFace] = []              // the fields of the touch strip
     var below = ""                          // wallpaper under the glass
+    var icon: CGImage?, named = 0           // an app's icon instead of glass; its name: 1 below it, -1 above it
+    var dot = false, badge = ""             // the app is open; another device hands it over: which kind
     static func == (a: SceneInput, b: SceneInput) -> Bool {
         guard a.strip == b.strip else { return false }
         return a.form == b.form && a.look == b.look && a.pane == b.pane && a.image === b.image && a.fill == b.fill && a.near == b.near && a.hidden == b.hidden
             && a.ripple == b.ripple && a.voice == b.voice && a.turn == b.turn && a.glass == b.glass && a.below == b.below
+            && a.icon === b.icon && a.named == b.named && a.dot == b.dot && a.badge == b.badge
     }
 }
 
@@ -23,6 +26,7 @@ final class SceneLayer: CALayer {
     fileprivate let top = CALayer()
     private var glass = GlassLayer()
     private let shade = CALayer(), hole = CAShapeLayer(), clip = CALayer(), fill = CALayer(), glow = CAGradientLayer(), ring = CAGradientLayer(), edge = CAGradientLayer()
+    fileprivate let art = CALayer(), frame2 = CALayer(), dot = CALayer(), badge = CALayer()        // an app's icon, cut by frame2 when the glass is rounder
     private var last: (SceneInput, CGFloat)?, strip: StripLayer?
     override init() {
         super.init()
@@ -30,9 +34,12 @@ final class SceneLayer: CALayer {
         clip.masksToBounds = true; clip.cornerCurve = .continuous
         for g in [glow, ring, edge] { g.type = .radial; g.startPoint = CGPoint(x: 0.5, y: 0.5); g.endPoint = CGPoint(x: 1, y: 1) }
         top.contentsGravity = .resize; top.minificationFilter = .trilinear; top.magnificationFilter = .linear
-        for l in [shade, glass, clip, top] { addSublayer(l) }
+        art.contentsGravity = .resize; art.minificationFilter = .trilinear; badge.contentsGravity = .resize; badge.minificationFilter = .trilinear; frame2.cornerCurve = .continuous
+        dot.backgroundColor = CGColor(gray: 1, alpha: 0.92); dot.shadowColor = .black; dot.shadowOpacity = 0.35; dot.shadowOffset = .zero
+        frame2.addSublayer(art)
+        for l in [shade, dot, glass, frame2, clip, top, badge] { addSublayer(l) }
         for l in [fill, edge, glow, ring] { clip.addSublayer(l) }
-        for l in [shade, hole, clip, fill, glow, ring, edge, top, glass] { l.delegate = Still.shared }
+        for l in [shade, hole, clip, fill, glow, ring, edge, top, glass, art, frame2, dot, badge] { l.delegate = Still.shared }
     }
     override init(layer: Any) { super.init(layer: layer) }
     required init?(coder: NSCoder) { fatalError() }
@@ -48,7 +55,14 @@ final class SceneLayer: CALayer {
         case .tile: let s = min(96, p.s * 96 / 144 * i.look.size); return CGRect(x: 48 - s / 2, y: 48 - s / 2, width: s, height: s)
         }
     }
-    static func radius(_ i: SceneInput, _ r: CGRect) -> CGFloat { min(r.width, r.height) / 2 * (i.form == .tile ? max(0.02, min(1, i.look.round)) : max(0.02, min(1, i.look.round * (i.form == .tall ? 1.9 : 1.6)))) }
+    /// where the icon of an app is: exactly where the glass would be, smaller and moved when a name stands next to it
+    static func body(_ i: SceneInput) -> CGRect {
+        let r = rect(i)
+        guard i.icon != nil, i.named != 0 else { return r }
+        let s = r.width * 0.74, y = 48 + (i.named > 0 ? -12 : 9) * r.width / 78.7
+        return CGRect(x: 48 - s / 2, y: y - s / 2, width: s, height: s)
+    }
+    static func radius(_ i: SceneInput, _ r: CGRect) -> CGFloat { min(r.width, r.height) / 2 * (i.form == .tile ? max(0.02, min(1, i.look.round)) : max(0.02, min(1, i.look.round * (i.form == .tall ? 1.98 : 1.66)))) }
 
     func show(_ i: SceneInput, unit u: CGFloat) {
         if i.form == .strip {
@@ -60,7 +74,7 @@ final class SceneLayer: CALayer {
         last = (i, u)
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
         if stale { let n = GlassLayer(); n.delegate = Still.shared; replaceSublayer(glass, with: n); glass = n }      // macOS sometimes keeps bending the old wallpaper
-        let r0 = SceneLayer.rect(i), rad = SceneLayer.radius(i, r0) * u
+        let r0 = SceneLayer.body(i), rad = SceneLayer.radius(i, r0) * u
         func px(_ r: CGRect) -> CGRect { CGRect(x: r.minX * u, y: r.minY * u, width: r.width * u, height: r.height * u) }
         let r = px(r0)
         // glass, with room around it for neighbours
@@ -77,19 +91,28 @@ final class SceneLayer: CALayer {
             glass.show(look, unit: u, shapes, melt: i.near.isEmpty ? 0 : max(0, min(1.2, i.pane.lift)) * 100 * u, turn: i.turn)
         }
         // shadow only around the glass, never below it
-        let path = CGPath(roundedRect: r, cornerWidth: min(rad, r.width / 2, r.height / 2), cornerHeight: min(rad, r.width / 2, r.height / 2), transform: nil)
+        let path = outline(r, rad)
         let around = CGMutablePath(); around.addRect(px(whole)); around.addPath(path)
         hole.path = around
-        shade.isHidden = i.hidden || look.shadow <= 0 || !i.glass
+        shade.isHidden = i.hidden || look.shadow <= 0 || !(i.glass || i.icon != nil)
         shade.shadowPath = path; shade.shadowOpacity = Float(min(1, look.shadow * (1 + 0.6 * i.pane.lift))); shade.shadowRadius = (4 + 5 * look.shadow) * u; shade.shadowOffset = CGSize(width: 0, height: (1.5 + 3 * look.shadow) * u)
+        // an app: its icon has the outline of Apple's icons, like the glass. A rounder glass rounds it too
+        frame2.isHidden = i.icon == nil; art.contents = i.icon
+        if i.icon != nil {
+            let round = i.look.round > GlassLook().round + 0.01, w = r.width / Apps.body, o = round ? CGPoint(x: r.width / 2, y: r.height / 2) : CGPoint(x: r.midX, y: r.midY)
+            frame2.frame = round ? r : bounds; frame2.masksToBounds = round; frame2.cornerRadius = round ? min(rad, r.width / 2) : 0
+            art.frame = CGRect(x: o.x - w / 2, y: o.y - w / 2, width: w, height: w)
+        }
+        dot.isHidden = !i.dot; dot.frame = px(CGRect(x: 46, y: 89.8, width: 4, height: 4)); dot.cornerRadius = 2 * u; dot.shadowRadius = u
+        badge.isHidden = i.badge.isEmpty; if !i.badge.isEmpty { badge.contents = Apps.shared.badge(drawn: i.badge); let s = r0.width * 0.29; badge.frame = px(CGRect(x: r0.maxX - s * 0.93, y: r0.maxY - s * 0.93, width: s, height: s)) }
         // light and level inside the glass
         clip.frame = r; clip.cornerRadius = min(rad, r.width / 2, r.height / 2)
         fill.isHidden = i.form != .tall
         if i.form == .tall { let h = r.height * max(0, min(1, i.pane.level)); fill.frame = CGRect(x: 0, y: r.height - h, width: r.width, height: h); fill.backgroundColor = glass.hexColor(i.fill, 1) }
         let lit = max(0, min(1, i.pane.lit))
         glow.isHidden = lit <= 0; glow.frame = clip.bounds
-        glow.colors = [CGColor(gray: 1, alpha: 0.24 * lit), CGColor(gray: 1, alpha: 0.05 * lit)]
-        edge.isHidden = look.glow <= 0 || i.hidden; edge.frame = clip.bounds.insetBy(dx: -r.width * 0.12, dy: -r.height * 0.12)
+        glow.colors = i.icon != nil ? [CGColor(gray: 0, alpha: 0.24 * lit), CGColor(gray: 0, alpha: 0.24 * lit)] : [CGColor(gray: 1, alpha: 0.24 * lit), CGColor(gray: 1, alpha: 0.05 * lit)]      // a pressed icon gets darker, as on the home screen
+        edge.isHidden = look.glow <= 0 || i.hidden || !i.glass; edge.frame = clip.bounds.insetBy(dx: -r.width * 0.12, dy: -r.height * 0.12)
         edge.colors = [0, 0, 0.3 * look.glow, 0.75 * look.glow].map { CGColor(gray: 1, alpha: $0) }; edge.locations = [0, 0.4, 0.75, 1]
         ring.isHidden = i.ripple < 0 || i.ripple >= 1
         if !ring.isHidden {
@@ -153,15 +176,23 @@ extension Layout {
         i.form = slot == b.bar ? .bar : tall ? .tall : .tile; i.below = Walls.slices(p.wall)
         i.look = look(p, slot); i.pane = f?.glass ?? Pane(); i.image = f?.image
         if tall { i.fill = k?.tint ?? "#f8f8f8" } else if let t = k?.tint { i.look.tint = t; i.look.tintAmount = 0.8 }
+        if let k, let app = Apps.path(k) {
+            i.icon = Apps.shared.image(app); i.glass = false
+            i.named = (k.label ?? "").isEmpty ? 0 : k.labelAt == "top" ? -1 : 1
+        }
+        if let k, let app = Apps.opens(k) {
+            i.dot = k.opts?["dot"] != "off" && Apps.shared.isOpen(app)
+            if k.press != nil { i.badge = Apps.shared.badge(app) ?? "" }
+        }
         if i.look.album, i.look.tint == nil, let c = a.album { i.look.tint = c; i.look.tintAmount = 0.2 }
         if i.look.voice, slot == b.bar || k?.kind == "dictate" || k?.glass != nil { i.voice = (a.voice * 40).rounded() / 40 }
         if i.look.sun { i.turn = Alive.sun() }
         if i.look.ripple > 0 { i.ripple = a.ripple("\(p.id)-\(slot)") }
-        guard i.look.merge, slot < b.keys, !tall else { return i }
+        guard i.look.merge, slot < b.keys, !tall, i.glass else { return i }
         // merging drops: a pressed key reaches for its neighbours; those let it draw their glass
         func lift(_ s: Int) -> Double { faces.now["\(p.id)-\(s)"]?.glass?.lift ?? 0 }
-        func around(_ s: Int) -> [Int] { (0..<b.keys).filter { n in b.besides(n, s) && p.slots[n].map { !Kind.of($0).tall && $0.tint == k?.tint && ($0.glass == k?.glass) } == true } }
-        let owner = (0..<b.keys).first { p.slots[$0].map { !Kind.of($0).tall } == true && lift($0) > 0.03 && look(p, $0).merge }
+        func around(_ s: Int) -> [Int] { (0..<b.keys).filter { n in b.besides(n, s) && p.slots[n].map { !Kind.of($0).tall && Apps.path($0) == nil && $0.tint == k?.tint && ($0.glass == k?.glass) } == true } }
+        let owner = (0..<b.keys).first { p.slots[$0].map { !Kind.of($0).tall && Apps.path($0) == nil } == true && lift($0) > 0.03 && look(p, $0).merge }
         if owner == slot { i.near = around(slot).map { n -> CGPoint in let x = b.dx * CGFloat(b.col(n) - b.col(slot)), y = CGFloat(126 * (b.row(n) - b.row(slot))); return CGPoint(x: x, y: y) } }
         else if let o = owner, lift(slot) <= 0.03, around(o).contains(slot) { i.hidden = true }
         return i
@@ -304,12 +335,13 @@ final class GlassRoom {
             if let b = GlassRoom.backdrop(dir, i) { let m: CGFloat = i == board.bar ? 0 : 15; g.draw(b, in: CGRect(x: -m * u, y: -m * u, width: (r.width + 2 * m) * u, height: (r.height + 2 * m) * u)) }
             if !empty || under {
                 g.translateBy(x: 0, y: CGFloat(g.height)); g.scaleBy(x: u, y: -u); if under { g.translateBy(x: 0, y: -126) }
-                let q = SceneLayer.rect(s), c = min(SceneLayer.radius(s, q), q.width / 2, q.height / 2), path = CGPath(roundedRect: q, cornerWidth: c, cornerHeight: c, transform: nil)
-                g.addPath(path); g.setFillColor(CGColor(gray: 1, alpha: 0.16)); g.fillPath()
-                g.saveGState(); g.scaleBy(x: 1 / u, y: 1 / u); let l = SceneLayer(); var w = s; w.near = []; w.hidden = false; w.image = nil; l.show(w, unit: u); l.render(in: g)
-                if let im = s.image { let f = l.top.frame; g.translateBy(x: f.minX, y: f.maxY); g.scaleBy(x: 1, y: -1); g.draw(im, in: CGRect(origin: .zero, size: f.size)) }
+                let q = SceneLayer.rect(s), c = min(SceneLayer.radius(s, q), q.width / 2, q.height / 2), path = outline(q, c)
+                if s.glass { g.addPath(path); g.setFillColor(CGColor(gray: 1, alpha: 0.16)); g.fillPath() }
+                g.saveGState(); g.scaleBy(x: 1 / u, y: 1 / u); let l = SceneLayer(); var w = s; w.near = []; w.hidden = false; w.image = nil; l.show(w, unit: u); l.art.contents = nil; l.badge.contents = nil; l.render(in: g)
+                func put(_ im: CGImage?, _ f: CGRect) { if let im { g.saveGState(); g.translateBy(x: f.minX, y: f.maxY); g.scaleBy(x: 1, y: -1); g.draw(im, in: CGRect(origin: .zero, size: f.size)); g.restoreGState() } }
+                put(s.icon, l.convert(l.art.frame, from: l.frame2)); put(s.image, l.top.frame); if !s.badge.isEmpty { put(Apps.shared.badge(drawn: s.badge), l.badge.frame) }
                 g.restoreGState()
-                g.addPath(path); g.setStrokeColor(CGColor(gray: 1, alpha: 0.45)); g.setLineWidth(0.8); g.strokePath()
+                if s.glass { g.addPath(path); g.setStrokeColor(CGColor(gray: 1, alpha: 0.45)); g.setLineWidth(0.8); g.strokePath() }
             }
             if let im = g.makeImage() { out(p.id, i, im) }
         }

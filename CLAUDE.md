@@ -12,6 +12,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Deck.swift` | Pages and presses: tells the engine what is on the page |
 | `app/EngineHost.swift` | Starts the engine and passes messages between it and the app |
 | `app/Model.swift` | The layout, its file, undo, the list of buttons (`Kind.list`) |
+| `app/Apps.swift` | Buttons that open an app: its real icon as the key, the dot while it is open, Handoff through the Dock, and `outline`, the shape of every key |
 | `app/Pictures.swift` | Your own pictures and Elgato's: a copy in the data folder and a glass version without the background |
 | `app/ElgatoImport.swift` | Reads Elgato profiles and turns Elgato's actions into ours |
 | `app/Plugins.swift`, `PluginPanel.swift` | Runs Elgato plugins over Elgato's WebSocket protocol, and shows their settings pages |
@@ -104,6 +105,12 @@ A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`,
 - Never time the graphics chip with a few frames: when idle it runs slowly, and frames sent together overlap, so each one seems to take as long as all of them. The same picture took 2.5 or 9.9 ms on the same Mac. `Render.time` draws without a break and counts how long the chip was busy (`Render.busy`).
 - The shader is compiled when the app starts (`makeLibrary(source:)`): Apple's command line tools have no Metal compiler. A mistake in it shows up in the log as "3D:", not while building.
 - The window and the Neo draw glass through the same `Layout.scene()`. Never draw it separately for one of them.
+- Apple's app icons fill 824 of 1024 pixels and have continuous corners of 0.26 of their side (measured, 146 of 637658 pixels differ). `GlassLook.round` 0.52 is the same outline, so an icon and a glass key match exactly. 0.54, the standard before 2.17, is read as 0.52. Draw the shape of a key only with `outline` (app) or `appleRect` (helper).
+- The icon of `/Applications/Safari.app` has an arrow, because Safari is a link there. `Apps` follows the link first.
+- `Key.original` means something else for a button that opens an app: `false` = no app icon as the key, only small on the glass.
+- Without live glass the engine draws the app icons (`look.app`), without the dot and the Handoff badge.
+- Only the Dock may ask macOS for Handoff (a private entitlement). It shows it as an item with the subrole `AXHandoffDockItem`, which `Apps.ask` reads and presses with the Accessibility permission. Not tried with a real second device yet.
+- A simulated deck knows only the open apps and the Handoff a test names (`open ID on`, `handed ID iphone`), or its pictures would depend on the Mac.
 - `NSGlassEffectView` only renders fully in an active window. `GlassLayer` doesn't have that problem.
 - Photographing our own window needs no Screen Recording permission, but stops while the display sleeps. `GlassRoom.simple()` covers that.
 - macOS sometimes keeps bending the old wallpaper after it changed. `SceneInput.below` rebuilds the glass then.

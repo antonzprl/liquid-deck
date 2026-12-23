@@ -15,7 +15,7 @@ struct Key: Codable, Equatable {
     var glass: GlassLook?                                     // own glass; nil = like the page
     var labelAt, labelColor: String?                          // name: "top", "middle" (only the name) or nil = bottom; its colour
     var labelSize: Double?                                    // points on a 144 px key; nil = 17
-    var original: Bool?                                       // your own picture as it is, filling the key; nil = on glass
+    var original: Bool?                                       // your own picture as it is, filling the key; nil = on glass. A button that opens an app: false = no app icon as the key
 }
 struct Bar: Codable, Equatable { var show = "auto", dictation = true, volume = true, text: String? }
 struct Touch: Codable, Equatable { var left: Act?, right: Act?, color = "red", rec = true
@@ -44,13 +44,13 @@ struct Layout: Codable, Equatable {
     static let lights = 0.7
     /// works on every Mac without setting anything up
     static var standard: Layout {
-        func app(_ n: String, _ path: String, _ icon: String) -> Key { Key(kind: "app", icon: icon, press: Act(kind: "app", value: path, name: n)) }
+        func app(_ n: String, _ path: String) -> Key { Key(kind: "app", press: Act(kind: "app", value: path, name: n)) }
         let vol = Key(kind: "vol"), light = Touch(color: "match")
         let shot = Key(kind: "keys", icon: "camera.viewfinder", press: Act(kind: "hotkey", name: "⇧⌘5", code: 23, mods: NSEvent.ModifierFlags([.shift, .command]).rawValue))
         if Board.now.dials > 0 {        // volume, music, timer and pages are on the dials
             func page(_ id: Int, _ name: String, _ wall: String, _ keys: [Key]) -> Page { var p = Page(id: id, name: name, wall: wall); for (i, k) in keys.enumerated() { p.slots[i] = k }; return p }
-            let safari = app("Safari", "/Applications/Safari.app", "safari"), calendar = app("Calendar", "/System/Applications/Calendar.app", "calendar"), mail = app("Mail", "/System/Applications/Mail.app", "envelope.fill")
-            let notes = app("Notes", "/System/Applications/Notes.app", "note.text"), todo = app("Reminders", "/System/Applications/Reminders.app", "checklist"), chat = app("Messages", "/System/Applications/Messages.app", "message.fill")
+            let safari = app("Safari", "/Applications/Safari.app"), calendar = app("Calendar", "/System/Applications/Calendar.app"), mail = app("Mail", "/System/Applications/Mail.app")
+            let notes = app("Notes", "/System/Applications/Notes.app"), todo = app("Reminders", "/System/Applications/Reminders.app"), chat = app("Messages", "/System/Applications/Messages.app")
             return Layout(pages: [page(0, "Home", "sun-std", [safari, mail, calendar, notes, todo, chat, shot, Kind.all["folder"]!.make()]), page(1, "Work", "std-violet", [calendar, notes, todo, mail])])
         }
         if Board.now !== Board.neo {
@@ -61,16 +61,16 @@ struct Layout: Codable, Equatable {
                 p.slots[p.slots.count - 1] = Kind.all["folder"]!.make()        // no touch points: this is the way to the other page
                 return p
             }
-            let safari = app("Safari", "/Applications/Safari.app", "safari"), calendar = app("Calendar", "/System/Applications/Calendar.app", "calendar")
-            let mail = app("Mail", "/System/Applications/Mail.app", "envelope.fill"), notes = app("Notes", "/System/Applications/Notes.app", "note.text")
+            let safari = app("Safari", "/Applications/Safari.app"), calendar = app("Calendar", "/System/Applications/Calendar.app")
+            let mail = app("Mail", "/System/Applications/Mail.app"), notes = app("Notes", "/System/Applications/Notes.app")
             return Layout(pages: [
                 page(0, "Home", "sun-std", [vol, Kind.all["play"]!.make(), Kind.all["skip"]!.make(), Key(kind: "spotify"), Key(kind: "focus"), safari, mail, calendar,
-                                           notes, app("Reminders", "/System/Applications/Reminders.app", "checklist"), app("Messages", "/System/Applications/Messages.app", "message.fill"), shot]),
+                                           notes, app("Reminders", "/System/Applications/Reminders.app"), app("Messages", "/System/Applications/Messages.app"), shot]),
                 page(1, "Work", "std-violet", [vol, safari, mail, calendar, notes])])
         }
         return Layout(pages: [
-            Page(id: 0, name: "Home", wall: "sun-std", slots: [vol, Kind.all["play"]!.make(), Kind.all["skip"]!.make(), Key(kind: "focus"), nil, app("Safari", "/Applications/Safari.app", "safari"), shot, Kind.all["folder"]!.make()], touch: light),
-            Page(id: 1, name: "Work", wall: "std-violet", slots: [vol, app("Calendar", "/System/Applications/Calendar.app", "calendar"), app("Notes", "/System/Applications/Notes.app", "note.text"), app("Reminders", "/System/Applications/Reminders.app", "checklist"), nil, nil, nil, Kind.all["folder"]!.make()], touch: light)])
+            Page(id: 0, name: "Home", wall: "sun-std", slots: [vol, Kind.all["play"]!.make(), Kind.all["skip"]!.make(), Key(kind: "focus"), nil, app("Safari", "/Applications/Safari.app"), shot, Kind.all["folder"]!.make()], touch: light),
+            Page(id: 1, name: "Work", wall: "std-violet", slots: [vol, app("Calendar", "/System/Applications/Calendar.app"), app("Notes", "/System/Applications/Notes.app"), app("Reminders", "/System/Applications/Reminders.app"), nil, nil, nil, Kind.all["folder"]!.make()], touch: light)])
     }
     /// without wallpapers that don't exist for this model
     func fitted() -> Layout {

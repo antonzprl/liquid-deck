@@ -1,0 +1,39 @@
+wait 1
+key 1 {"kind":"app","press":{"kind":"app","value":"/Applications/Safari.app","name":"Safari","code":0,"mods":0}}
+key 2 {"kind":"app","label":"Calendar","press":{"kind":"app","value":"/System/Applications/Calendar.app","name":"Calendar","code":0,"mods":0}}
+key 3 {"kind":"app","icon":"envelope.fill","press":{"kind":"app","value":"/System/Applications/Mail.app","name":"Mail","code":0,"mods":0}}
+key 5 {"kind":"app","original":false,"press":{"kind":"app","value":"/System/Applications/Notes.app","name":"Notes","code":0,"mods":0}}
+key 6 {"kind":"app","press":{"kind":"app","value":"/Applications/Not There.app","name":"Not There","code":0,"mods":0}}
+key 7 {"kind":"app","press":{"kind":"app","value":"/System/Applications/Music.app","name":"Music","code":0,"mods":0}}
+open com.apple.Safari on
+open com.apple.mail on
+handed com.apple.Music iphone
+wait 1
+scene 1
+scene 2
+scene 3
+scene 5
+scene 6
+scene 7
+snap rest
+down 1
+wait .4
+snap press
+up 1
+wait .3
+down 7
+up 7
+wait .3
+handed none
+open com.apple.Safari off
+down 7
+up 7
+wait .5
+scene 1
+scene 7
+glass {"round": 0.54}
+state
+window
+pick 1
+wait 1
+shot window

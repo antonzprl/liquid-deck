@@ -10,7 +10,7 @@ Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream De
 - **Try before you plug in.** Add any supported model, set it up and press its buttons right in the window, even without owning it.
 - **Dials and touch strip.** On the + models every dial has its own piece of glass on the strip. Turn it and the glass grows into a big slider: volume, Spotify, focus timer, pages, brightness, and the channels of Elgato Wave Link.
 - **Drag and drop.** Pull buttons and Infobars from the library onto the Neo. Everything saves by itself and can be undone.
-- **Your own buttons.** Open apps and websites, run Apple Shortcuts, press hotkeys, type text, or do several things in a row. Each with its own icon, color and name, and different actions for press, hold and double press.
+- **Your own buttons.** Open apps and websites, run Apple Shortcuts, press hotkeys, type text, or do several things in a row. Each with its own icon, color and name, and different actions for press, hold and double press. A button that opens an app is the app's real icon, with a dot below it while the app is open, or a symbol on glass if you prefer.
 - **Wallpapers.** Use the built-in ones or your own photos. A set of four can follow the sun through dawn, day, dusk and night.
 - **Volume, music, timer.** A volume slider across two keys, Spotify with album covers, a focus timer.
 - **Claude, if you use it.** Dictation, new chat, your usage limits, and a note when Claude Code is done.
