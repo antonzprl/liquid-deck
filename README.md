@@ -2,6 +2,10 @@
 
 Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream Deck +, + XL, Classic, XL and Mini. A Mac app that talks to the Stream Deck directly, so Elgato's app is not needed.
 
+![A black Stream Deck Neo on a desk, next to a keyboard and a cup of coffee](docs/neo-desk.jpg)
+
+<sub>Desk scene made with AI, displays are real Liquid Deck output.</sub>
+
 ![A black Stream Deck Neo running Liquid Deck](docs/neo-black.jpg)
 
 <sub>Rendered image. The glass on the keys is drawn by Liquid Deck, at a higher resolution than the real display.</sub>
