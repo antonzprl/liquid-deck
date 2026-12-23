@@ -1,6 +1,7 @@
 # Builds a Stream Deck Neo in Blender and renders it with a real picture of Liquid Deck's glass on its display.
 #   NEO_WALL=WALLPAPER.png blender -b -P docs/render/neo.py -- SCREEN.png OUT.png [look] [width] [samples] [black|white] [save.blend]
-# SCREEN.png is what the test command `room` writes (NEO_UNIT=4), 480 x 320 key units. Looks: see LOOKS at the end. Only the desk needs NEO_WALL, and NEO_KIT: a folder with
+# SCREEN.png is what the test command `room` writes (NEO_UNIT=4 or 8, NEO_CLOCK=9:41), 480 x 320 key units. Looks: see LOOKS at the end.
+# README: `hero` and `close` (2560 128), `app` and `window` (2560 80), which need a picture of the window as NEO_WALL, taken with NEO_ZOOM=2. The looks on a desk need a picture for the monitor as NEO_WALL, and NEO_KIT: a folder with
 # free scans from polyhaven.com (CC0), which are not part of this project: room/lythwood_room_8k.hdr, oak/oak_veneer_01_{diff,rough,nor_gl}_4k.jpg,
 # potted_plant_04/ and binder_notebook/ (Blender files in 2k with their textures).
 # Body: x right, y up, z out of the face, in millimetres, 0,0 = middle of the face. 107 x 78 x 26 mm is Elgato's number,
@@ -204,6 +205,7 @@ def build(screen_light, lights):
     cable = bpy.data.objects.new("cable", cu); sc.collection.objects.link(cable); cu.materials.append(braid())
     return M
 
+STUDIO, RATIO, HALO, VIEW = False, 9 / 16, 1.0, "Khronos PBR Neutral"          # height of the picture, how much bright things glow
 CABLE, KIT, PHOTO, ISO = "away", "", False, 1.0          # ISO: how much the sensor has to amplify the light
 def diffuser(col):
     """the touch lights are milky plastic with an LED behind the middle, so they catch the light of the room too"""
@@ -260,6 +262,55 @@ def side():
     global CABLE; CABLE = "loop"; build(1.0, [(0.9, 0.9, 0.9)] * 2); bright(); camera((-46, 1.5, 4), (0, 1.5, 3.2), 95)
 def back():
     global CABLE; CABLE = "loop"; build(1.0, [(0.9, 0.9, 0.9)] * 2); bright(); area((0, 30, 20), 14, 3000); camera((2, 42, 9), (0, 0, 3.2), 95)
+def painted(name, w, h, f):
+    """a picture from a formula: f gets x and y from -1 to 1 (y up) and gives linear red, green, blue"""
+    import numpy as np
+    y, x = np.mgrid[-1:1:h * 1j, -1:1:w * 1j]; q = np.ones((h, w, 4), np.float32); q[..., :3] = f(np, x, y).clip(0, None)
+    i = bpy.data.images.new(name, w, h, float_buffer=True); i.colorspace_settings.name = "Non-Color"; i.pixels.foreach_set(q.ravel()); i.pack(); return i
+def sky(np, x, y):
+    """the light of the wallpaper Dusk: orange low in the middle, then pink, violet and night"""
+    d = np.hypot(x * 1.05, (y + 0.55) * 1.0)[..., None]; stops = [0, 0.14, 0.32, 0.58, 0.95]; cols = np.array([(1.00, 0.36, 0.12), (0.80, 0.16, 0.20), (0.30, 0.05, 0.27), (0.055, 0.016, 0.115), (0.0, 0.0, 0.0)])
+    return np.stack([np.interp(d[..., 0], stops, cols[:, c]) for c in range(3)], -1)
+def studio(back, strength, turn=0, z=40, rough=0.30):
+    """a dark, slightly shiny table in front of a dusk sky far out of focus. turn: where the camera looks, so the horizon stays level"""
+    global STUDIO; STUDIO = True; R = Matrix.Rotation(math.radians(-turn), 4, "Z")
+    f = principled("floor", (0.010, 0.009, 0.013), rough, Specular_IOR_Level=0.45); mesh("floor", [(-3000, -1500, 0), (3000, -1500, 0), (3000, back * 10, 0), (-3000, back * 10, 0)], [(0, 1, 2, 3)], f, 0).matrix_world = R
+    w = plane("sky", 0, 0, 0, 2600, 1100, glow("sky", strength, image=painted("sky", 512, 256, sky))); w.data.uv_layers.new()
+    for l, uv in zip(w.data.uv_layers.active.data, [(0, 0), (1, 0), (1, 1), (0, 1)]): l.uv = uv
+    w.matrix_world = R @ Matrix.Translation((0, back, z)) @ Matrix.Rotation(math.radians(90), 4, "X"); world((0.10, 0.07, 0.20), 0.05)
+
+def dusk(on=None):
+    """the light of the studio pictures. Its edge is drawn by the light behind it, the keys shine by themselves"""
+    area((-2, 24, 26), 40, 24000, (1.0, 0.80, 0.72), at=(0, 2, 6), sy=8, on="shell")          # behind and above: runs along the upper edge
+    area((9, -13, 36), 26, 2900, (0.93, 0.90, 1.0), at=(1, 0, 5), sy=9, on="shell")          # above the face: a soft shine in its hollow, not in the clear keys
+    area((26, 4, 9), 5, 7000, (1.0, 0.45, 0.24), at=(3, 0, 4), sy=22, on=on); area((-27, 3, 9), 5, 5200, (0.50, 0.34, 1.0), at=(-3, 0, 4), sy=22, on=on)          # dusk on the right, night on the left
+    area((-15, 9, 22), 16, 6500, (1.0, 0.95, 0.96), at=(0, 0, 5), sy=2.5, on=on); area((3, -26, 2.2), 26, 900, (0.9, 0.88, 1.0), at=(0, 0, 4), sy=1.2, on=on)          # thin lines of light in the rims of the keys, above and below
+def hero():
+    """the main picture: the black Neo at dusk"""
+    build(1.25, PINK); studio(80, 0.62, 18, 27); dusk()
+    camera((-10.5, -33.5, 8.8), (0.75, 1.0, 4.35), 62, 0.18, (-0.5, -1.2, 4.6))
+def close():
+    """so near that you see how thick the clear keys are, and the glass Liquid Deck draws inside them"""
+    M = build(1.25, PINK); studio(80, 0.62, 18, 27); dusk(); on = lambda x, y, z: M @ (Vector((x, y, z)) * S)
+    area(on(80, 150, 120), 12, 420, (0.93, 0.84, 0.95), at=on(0, 5, 0), sy=12, on="shell")          # what the case mirrors from here
+    camera(on(-27, -47, 42), on(-1.0, 5.2, FACE), 49, 0.45, on(-7, 4, TOP))
+
+def app(neo=True):
+    """the window of the app (NEO_WALL, a picture of it with NEO_ZOOM=2) on the same table, with the Neo in front of it"""
+    global RATIO, HALO, VIEW; RATIO, HALO, VIEW = 11 / 16, 0.3, "Standard"          # exactly the colors of the app
+    x0 = -12.7 if neo else 0.0
+    if neo:
+        build(1.15, PINK); turn = Matrix.Rotation(math.radians(-20), 4, "Z"); bpy.context.view_layer.update()
+        for o in list(sc.objects): o.matrix_world = turn @ o.matrix_world
+        dusk("neo")
+    studio(80, 0.75, 0, 20, 0.07); sky_ = bpy.data.objects["sky"]; sky_.location.x = x0; sky_.scale = (1.7, 1.45, 1)
+    im = bpy.data.images.load(os.environ["NEO_WALL"]); w, h = 400, 400 * im.size[1] / im.size[0]; line = ring(w, h, 26 / 1240 * w, n=24, e=2.3); up = Matrix.Translation((x0, 12, 2.95 + h * S / 2)) @ Matrix.Rotation(math.radians(90), 4, "X")
+    face = mesh("window", [(x, y, 0) for x, y in line], [tuple(range(len(line)))], glow("window", 1.0, image=im), 0); uv = face.data.uv_layers.new()
+    for l in face.data.loops: v = line[l.vertex_index]; uv.data[l.index].uv = (v[0] / w + 0.5, v[1] / h + 0.5)
+    rim = slab("rim", 0, 0, w + 0.7, h + 0.7, 26 / 1240 * w + 0.35, [(0, -0.05), (0, -1.5)], glow("rim", 0.30, (0.80, 0.70, 0.95)), e=2.3, n=2400)
+    for o in (face, rim): o.matrix_world = up; o.visible_shadow = False
+    camera((x0, -85, 13.45), (x0, 12, 13.45), 75, 0.6, (x0, 4, 13.45))
+
 # ---------- a desk ----------
 def nodes(m): t = m.node_tree; return t, t.nodes.new, t.links.new
 
@@ -442,7 +493,7 @@ def backlit():
     set_up(1.15, PINK, 520); table(); keyboard((-22.5, -2.5, 0), 3); mug((17.5, 14.5, 0), -30); succulent((-15, 36, 0), 0.62); scanned("binder_notebook", ("binder_notebook_closed",), (20.5, -5.5, 0), -14); crumbs(700)
     room(6, 5, 0.22); window((-62, 128, 86), (0, 0, 2), 75, 100, 300000, (0.95, 0.98, 1.0)); area((60, -90, 90), 90, 26000, (1, 0.93, 0.85), at=(0, 0, 3), seen=False)
     camera((-6.6, -30.5, 15.5), (0.9, 2.0, 6.5), 38, 0.080, (0, -0.4, 4.2)); sc.camera.rotation_euler.rotate_axis("Z", math.radians(0.9))
-LOOKS = dict(check=check, front=front, side=side, back=back, desk=desk, evening=evening, backlit=backlit)
+LOOKS = dict(hero=hero, close=close, app=app, window=lambda: app(False), check=check, front=front, side=side, back=back, desk=desk, evening=evening, backlit=backlit)
 LOOKS[LOOK]()
 
 if os.environ.get("NEO_OUTLINE"):          # where the displays are in the picture, for photo.py. Does not render
@@ -461,8 +512,8 @@ try: p.compute_device_type = "METAL"; p.get_devices(); [setattr(d, "use", d.type
 except Exception as e: print("no GPU:", e)
 cy.samples = SAMPLES; cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0.01; cy.use_denoising = True
 cy.max_bounces = 16; cy.transmission_bounces = 12; cy.glossy_bounces = 8; cy.caustics_refractive = False; cy.caustics_reflective = False; cy.sample_clamp_indirect = 6
-r = sc.render; r.resolution_x = WIDTH; r.resolution_y = WIDTH * 9 // 16; r.filepath = OUT; r.image_settings.file_format = "PNG"
-sc.view_settings.view_transform = "Khronos PBR Neutral"       # keeps the colors of the display as they are
+r = sc.render; r.resolution_x = WIDTH; r.resolution_y = round(WIDTH * RATIO / 2) * 2; r.filepath = OUT; r.image_settings.file_format = "PNG"
+sc.view_settings.view_transform = VIEW       # keeps the colors of the display as they are
 if PHOTO:                     # raw light for develop(), more samples and less smoothing: a denoiser wipes away what makes a surface real
     sc.camera.data.dof.aperture_blades = 0; cy.caustics_refractive = True; cy.sample_clamp_indirect = 6; cy.adaptive_threshold = 0.004; cy.denoising_prefilter = "ACCURATE"
     sc.view_settings.view_transform = "Raw"; r.image_settings.file_format = "OPEN_EXR"; r.image_settings.color_depth = "16"; r.filepath = OUT + ".exr"
@@ -495,3 +546,16 @@ def develop(raw, out, ev=0.0):
     g = luma(T); T += np.clip(0.50 * (g - blur(g, 1.3 * k)) + 0.18 * (g - blur(g, 5 * k)), -0.09, 0.09)[..., None]          # sharpening
     q[:] = 1; q.reshape(h, w, 4)[..., :3] = np.clip(T, 0, 1); o = bpy.data.images.new("photo", w, h); o.pixels.foreach_set(q); o.filepath_raw = out; o.file_format = "PNG"; o.save()
 if PHOTO: develop(OUT + ".exr", OUT, float(os.environ.get("NEO_EV", 0)))
+
+def finish(out):
+    """for the pictures in the studio: what is bright glows a little, and fine grain keeps the dark sky free of steps"""
+    import numpy as np
+    im = bpy.data.images.load(out); w, h = im.size; q = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(q); I = q.reshape(h, w, 4)[..., :3].astype(np.float64); k = w / 2400
+    fy, fx = np.fft.fftfreq(2 * h)[:, None], np.fft.rfftfreq(2 * w)[None]
+    def blur(a, s): p = np.pad(a, ((h // 2, h - h // 2), (w // 2, w - w // 2)), mode="symmetric"); return np.fft.irfft2(np.fft.rfft2(p) * np.exp(-2 * (math.pi * s) ** 2 * (fx ** 2 + fy ** 2)), s=p.shape)[h // 2: h // 2 + h, w // 2: w // 2 + w]
+    hot = I * np.clip((I.max(-1, keepdims=True) - 0.35) / 0.65, 0, 1)
+    halo = sum(a * np.stack([blur(hot[..., c], r * k) for c in range(3)], -1) for a, r in ((0.16, 7), (0.14, 28), (0.12, 110))).clip(0, 1) * HALO; I = 1 - (1 - I) * (1 - halo)
+    y, x = np.mgrid[-1:1:h * 1j, -1:1:w * 1j]; I *= (1 - 0.16 * (x * x + y * y) ** 1.2 / 2.3)[..., None]
+    n = np.random.default_rng(5).normal(0, 1, (h, w)); I += (blur(n, 0.5) * (0.0055 if HALO == 1 else 0.0025))[..., None]
+    q.reshape(h, w, 4)[..., :3] = np.clip(I, 0, 1); o = bpy.data.images.new("done", w, h); o.pixels.foreach_set(q); o.filepath_raw = out; o.file_format = "PNG"; o.save()
+if STUDIO: finish(OUT)

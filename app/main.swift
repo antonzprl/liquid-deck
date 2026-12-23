@@ -41,6 +41,19 @@ final class AwakeWindow: NSWindow {
     @objc(_hasActiveAppearance) func active1() -> Bool { true }
     @objc(_hasKeyAppearance) func active2() -> Bool { true }
     @objc(_hasMainAppearance) func active3() -> Bool { true }
+    /// NEO_ZOOM=2: everything twice as big and twice as fine, for a sharp picture of the window from a Mac whose displays are not Retina
+    static let zoom = CGFloat(Double(ENV["NEO_ZOOM"] ?? "") ?? 1)
+    override var backingScaleFactor: CGFloat { max(super.backingScaleFactor, Self.zoom) }
+    func enlarge<A: View, B: View>(_ v: FirstClick<A>, _ corner: FirstClick<B>) {
+        let size = frame.size, big = NSSize(width: size.width * Self.zoom, height: size.height * Self.zoom), box = NSView(frame: NSRect(origin: .zero, size: big))
+        setContentSize(big); contentView = box; box.setBoundsSize(size)
+        v.frame = NSRect(origin: .zero, size: size); v.additionalSafeAreaInsets = NSEdgeInsets(top: 52 - 52 / Self.zoom, left: 0, bottom: 0, right: 0); box.addSubview(v)
+        corner.frame = NSRect(x: size.width - 620, y: size.height - 59, width: 620, height: 52); corner.safeAreaRegions = []; box.addSubview(corner)
+        for (i, t) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {          // the real three can't be enlarged
+            standardWindowButton(t)?.isHidden = true; let b = NSView(frame: NSRect(x: 19 + 23 * CGFloat(i), y: size.height - 33, width: 14, height: 14)); b.wantsLayer = true
+            b.layer!.cornerRadius = 7; b.layer!.backgroundColor = [NSColor.systemRed, .systemYellow, .systemGreen][i].cgColor; box.addSubview(b)
+        }
+    }
 }
 /// the first click on the inactive window already counts
 final class FirstClick<V: View>: NSHostingView<V> { override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true } }
@@ -231,10 +244,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             w.title = "Liquid Deck"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
             w.appearance = NSAppearance(named: .darkAqua); w.backgroundColor = .black; w.delegate = self; w.tabbingMode = .disallowed
             w.toolbar = NSToolbar(); w.toolbarStyle = .unified           // puts the three buttons at the height of the top row
-            w.contentView = FirstClick(rootView: RootView(s: studio))
             let bar = NSTitlebarAccessoryViewController(); bar.layoutAttribute = .trailing
             bar.view = FirstClick(rootView: TopRight(s: studio)); bar.view.frame.size = NSSize(width: 620, height: 52)
-            w.addTitlebarAccessoryViewController(bar)
+            if AwakeWindow.zoom > 1, let a = w as? AwakeWindow { a.enlarge(FirstClick(rootView: RootView(s: studio)), FirstClick(rootView: TopRight(s: studio))) } else { w.contentView = FirstClick(rootView: RootView(s: studio)); w.addTitlebarAccessoryViewController(bar) }
             w.contentMinSize = NSSize(width: 1020, height: 640)
             w.center(); if FAKE == nil { w.setFrameAutosaveName("main") }
             window = w
