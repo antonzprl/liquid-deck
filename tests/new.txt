@@ -89,7 +89,13 @@ state
 at 7
 wait .6
 state
-try off
+click 594 676
+wait .5
+state
+click 489 676
+wait .5
+state
+click 569 101
 tilt
 tilt
 wait 1

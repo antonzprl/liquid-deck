@@ -623,6 +623,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "size": window?.setContentSize(NSSize(width: Double(w[1])!, height: Double(w[2])!))
                     case "hold": let q = w.dropFirst().map { Double($0)! }; mouse(q, lift: false)
                     case "optdrag": Dial.test = .option; mouse(w.dropFirst().map { Double($0)! }); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Dial.test = [] }
+                    case "over": let c = window!.contentView!; var v = c.superview!.hitTest(NSPoint(x: Double(w[1])!, y: c.superview!.bounds.height - Double(w[2])!)), l: [String] = []; while let x = v { l.append("\(type(of: x)) \(x.convert(x.bounds, to: nil))"); v = x.superview }; print("OVER " + l.joined(separator: " < "))
                     case "click", "drag": mouse(w.dropFirst().map { Double($0)! })
                     case "front": front(w[1])
                     case "state": print("STATE page=\(deck.page) pick=\(studio.pick) slots=\(studio.page.slots.map { $0?.kind ?? "-" }.joined(separator: ",")) undo=\(layout.past.count) glass=\(layout.layout.glass.map { "bend \($0.bend) round \($0.round) frost \($0.frost) size \($0.size)" } ?? "standard") brightness=\(studio.brightness) wall=\(studio.page.wall) suns=\(layout.layout.suns?.count ?? 0) board=\(Board.now.id) linked=\(link != nil) mine=\(studio.boards.map(\.id).joined(separator: "+"))")

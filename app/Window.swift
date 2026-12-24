@@ -264,7 +264,7 @@ struct NeoView: View {
             }
             .frame(width: f.width * k, height: f.height * k).opacity(tilted ? 0 : 1)
             if tilted { TryNeo(s: s, lamps: s.deck.lamps, pressed: s.deck.touched, k: k) { if !(s.trying && Tilt.works) { tilted = false } } }
-            if s.trying { PressPad(s: s) }
+            if s.trying { PressPad(s: s).frame(width: f.width * k, height: f.height * k) }         // its own size: else it grows with the drawing of Try and covers the switch and the pages
             }
             .frame(width: f.width * k, height: f.height * k)
             .onChange(of: s.trying && Tilt.works, initial: true) { _, on in if on { tilted = true } }
