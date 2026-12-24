@@ -65,15 +65,19 @@ updates() {    # an update that works, one that doesn't start, four that must no
 
 case $1 in
 build)         # a running copy keeps working until it is restarted
-  need; C="$APP/Contents"; mkdir -p "$C/MacOS" "$C/Resources"
+  need; C="$APP/Contents"; [[ ! -d "$C/Helpers" ]] || rm -rf "$C"      # it updated itself: start from scratch, or parts of the download stay
+  mkdir -p "$C/MacOS" "$C/Resources"
   engine "$C/Resources/engine" & a=$!; compile "$C/MacOS/LiquidDeck" app/*.swift & b=$!
   wait $a; wait $b
   cp app/Info.plist "$C/"; cp app/LiquidDeck.icns "$C/Resources/"; node -p 'process.execPath' > "$C/Resources/node.txt"
   [[ -x /opt/homebrew/bin/node && $(node -p 'process.execPath') == /opt/homebrew/Cellar/* ]] && echo /opt/homebrew/bin/node > "$C/Resources/node.txt"      # survives an update of Node
   walls "$C/MacOS/LiquidDeck" "$C/Resources/walls"
-  # the same certificate every time keeps the macOS permissions after a rebuild
-  CERT=$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')
-  for x in "$C/Resources/engine/helper" "$C/Resources/engine/Liquid Deck Mic Level.app" "$APP"; do codesign --force --sign "${CERT:--}" "$x" 2>/dev/null; done
+  # the same certificate every time keeps the macOS permissions after a rebuild. With the project's own one, this copy and the download are the same app for macOS
+  P=("$C/Resources/engine/helper" "$C/Resources/engine/Liquid Deck Mic Level.app" "$APP") CERT=project
+  if [[ ! -f $HOME/Library/Keychains/liquid-deck-release.keychain-db ]]; then
+    CERT=$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')
+    for x in $P; do codesign --force --sign "${CERT:--}" "$x" 2>/dev/null; done
+  else node tools/keys.js sign $P; fi      # stops here if that fails: another certificate would cost the permissions
   codesign --verify --deep "$APP"
   [[ -n $CERT ]] || echo "Note: without an Apple Development certificate, macOS asks for the permissions again after every build (see README)."
   echo "Built: $APP";;
@@ -85,7 +89,9 @@ release)       # the download for others: Node inside, signed with the project's
     echo "$SHA  $N.tar.gz" | shasum -a 256 -c - >/dev/null || { echo "The downloaded Node.js is not the expected one"; exit 1; }
     tar -xzf $N.tar.gz -C $N --strip-components 1 node-$NODE-darwin-arm64/bin/node node-$NODE-darwin-arm64/LICENSE; fi
   [[ $(head -1 docs/news.txt) == "$V" ]] || { echo "docs/news.txt has to start with $V: the app shows these lines before it updates"; exit 1; }
-  KEY=$(node tools/keys.js make | awk '/public/ {print $NF}'); grep -qF "\"$KEY\"" app/Updates.swift || { echo "The update key in your keychain is not the one in app/Updates.swift: nobody could install this update"; exit 1; }
+  KEYS=$(node tools/keys.js make); KEY=$(awk '/public/ {print $NF}' <<< $KEYS)
+  grep -qiF "\"$(awk '/certificate/ {print $NF}' <<< $KEYS)\"" app/Updates.swift || { echo "The certificate in your keychain is not the one in app/Updates.swift: no copy could update itself"; exit 1; }
+  grep -qF "\"$KEY\"" app/Updates.swift || { echo "The update key in your keychain is not the one in app/Updates.swift: nobody could install this update"; exit 1; }
   rm -rf "$APP" $R/*.zip $R/update.json; mkdir -p "$C/MacOS" "$C/Helpers" "$C/Resources/licenses"
   engine "$C/Resources/engine" & a=$!; compile "$C/MacOS/LiquidDeck" app/*.swift & b=$!
   wait $a; wait $b
@@ -99,7 +105,7 @@ release)       # the download for others: Node inside, signed with the project's
   sed 1d docs/news.txt > $R/news; node tools/keys.js update $R/Liquid-Deck-$V.zip $V $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' app/Info.plist) $R/news $R/update.json; rm $R/news
   cp $R/Liquid-Deck-$V.zip $R/Liquid-Deck.zip      # the same once more: the README links to this one, the updater takes the other, so GitHub counts them apart
   echo "All three belong into the release on GitHub: Liquid-Deck.zip, Liquid-Deck-$V.zip and update.json. Marked as a beta, only those hear of it who chose Also Betas";
-  forget "$APP"; rm -rf "$APP";;      # only the ZIP stays: a second app here gets started by mistake, and it has other permissions than your own build
+  forget "$APP"; rm -rf "$APP";;      # only the ZIP stays: a second app here gets started by mistake
 run) [[ -d $APP ]] || ./neo build
   osascript -e "if application id \"$ID\" is running then quit application id \"$ID\"" 2>/dev/null || true
   for i in {1..20}; do pgrep -f "Liquid Deck.app/Contents/MacOS/LiquidDeck" >/dev/null || break; sleep 0.5; done
