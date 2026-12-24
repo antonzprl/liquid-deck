@@ -42,7 +42,7 @@ def dots(path):       # the colors of a PNG, every 4th pixel
     return rows
 def apart(a,b): return sum(abs(p-q) for r,s in zip(a,b) for x,y in zip(r,s) for p,q in zip(x,y))/(len(a)*len(a[0])*3)
 v=[dict([('kind',l.split()[0])]+[x.split('=') for x in l.split()[1:]]) for l in re.findall(r'^SAVER (.*)',t,re.M)]
-want=['-','clock','-','clock','-','-','drops','silk','-','clock','clock','-','PICTURE','PICTURE','VIDEO','-']
+want=['-','clock','-','clock','-','-','drops','silk','-','clock','clock','-','drops','PICTURE','PICTURE','VIDEO','-']
 videos=set(re.findall(r'^ADDED (\S+) video=true',t,re.M))
 need([x['kind'] if x['kind'][:4]!='own:' else 'VIDEO' if x['kind'] in videos else 'PICTURE' for x in v]==want,'when it runs: %s'%[x['kind'] for x in v])
 if len(v)==len(want):
@@ -50,7 +50,7 @@ if len(v)==len(want):
     need(f[1]>=15,'the clock hardly moved: %d'%f[1]); need(f[6]>=12 and f[7]>=12,'drops and silk hardly moved: %s'%f[6:8])
     # low power: one picture, one more for the window, one more if the minute changes
     need(1<=f[9]<=3 and f[10]-f[9]<=1,'in low power it must hold still: %s'%f[9:11]); need([x['dark'] for x in v[4:6]]==['true','false'],'after it the deck goes dark, a press brings it back')
-    need(f[12]==f[13],'your own picture must hold still once it is there: %s'%f[12:14]); need(f[14]>=20,'your own video hardly moved: %d'%f[14])
+    need(f[13]==f[14],'your own picture must hold still once it is there: %s'%f[13:15]); need(f[15]>=20,'your own video hardly moved: %d'%f[15])
     need(v[6]['mirrors']=='1' and v[6]['face']=='true','the window does not show it')
 st=re.findall(r'^STATE page=(\d)',t,re.M); need(st==['0','0','0'],'the first press must only end it: pages %s'%st)
 s={n:({int(x.split(':')[0]) for x in p.split()},e) for n,p,e in re.findall(r'^SNAP \S+/(\w+)\.png pictures=(.*?) ?lights.*packetErrors=(\d+)',t,re.M)}
@@ -71,7 +71,14 @@ u=o['turned']; need(like(u[12][12],(200,0,0)) and like(u[12][-12],(200,0,0)) and
 three=((255,0,0),(0,255,0),(0,0,255))
 for k in ('color','film'):
     c=[v[12][12] for n,v in sorted(o.items()) if n.startswith(k)]; need(all(like(x,*three) for x in c) and len({x.index(max(x)) for x in c})>1,'your own %s does not play: %s'%(k,c))
-for n in ('drops','settings'): need('SHOT %s 0'%n in t,'no picture: '+n)
-c=json.load(open(D+'/settings.json')); need(c.get('saver')=='clock' and c.get('saverAfter')==5,'settings.json: %s'%c)
+# adjusted while it runs: green drops on black, silk in one color of your own, the clock without its date
+g={n:dots(D+'/'+n+'.png') for n in ('plain','tinted','crimson','dated','undated')}
+def whole(p): return [x for r in p for x in r if max(x)>24]
+green=lambda c: sum(x[1]>x[0]+15 and x[1]>x[2]+10 for x in c)/max(1,len(c))         # not how far apart: that depends on the wallpaper, and so on the time of day
+need(green(whole(g['plain']))<0.1 and green(whole(g['tinted']))>0.9,'the tint does not reach the drops: %.2f %.2f'%(green(whole(g['plain'])),green(whole(g['tinted'])))); need(sum(max(x)<10 for r in g['tinted'][:60] for x in r)>200,'the wallpaper does not get darker')
+c=whole(g['crimson']); need(len(c)>200 and sum(x[0]>x[1]+15 and x[0]>x[2] for x in c)>0.9*len(c),'silk does not take a color of your own')
+bar=lambda p: sum(min(x)>200 for r in p[-14:-2] for x in r[len(r)//4:3*len(r)//4]); need(bar(g['dated'])>20 and bar(g['undated'])==0,'the date cannot be switched off: %d %d'%(bar(g['dated']),bar(g['undated'])))
+for n in ('drops','settings','adjust','adjusted','folds','digits'): need('SHOT %s 0'%n in t,'no picture: '+n)
+c=json.load(open(D+'/settings.json')); need(c.get('saver')=='clock' and c.get('saverAfter')==5 and c.get('saverLooks')=={'silk':{'colors':'#ff0000'},'clock':{'date':False,'thick':0.6}},'settings.json: %s'%c)
 print('saver:','FAILED '+'; '.join(bad) if bad else 'ok')
 sys.exit(bool(bad))

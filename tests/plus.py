@@ -16,6 +16,7 @@ need(len(a)==8 and len(b)==1,'strip states missing: %s %s'%(len(a),len(b)))
 if len(a)==8 and len(b)==1:
     rest,vol,after,timer,run,pages,mute,mouse=a
     need([d[0] for d in rest]==['vol','spotify','focus','pages'] and all(d[4]=='0.00' for d in rest),'standard dials: %s'%rest)
+    need(b[0][0][1]=='56%','an old answer from macOS took the volume back: %s'%b[0][0])          # it takes 1.1 s there, so one is always on its way
     need(vol[0][1]=='56%' and float(vol[0][4])>.9,'turning did not change the volume: %s'%vol[0]); need(float(after[0][4])==0,'the field did not shrink back')
     need(timer[2][1]=='30 min' and float(timer[2][4])>.9,'turning did not change the timer: %s'%timer[2]); need(re.match(r'29:5\d|30:00',run[2][1]),'pressing did not start the timer: %s'%run[2])
     need(pages[3][3]=='2 of 2','turning did not change the page: %s'%pages[3]); need(mute[0][1]=='Muted','a click did not mute: %s'%mute[0])

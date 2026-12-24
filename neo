@@ -91,13 +91,13 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
   ( sim apps < tests/apps.txt > $T/apps.txt; python3 -I tests/apps.py $T/apps.txt ) & jobs+=$!
   ( sim icons < tests/icons.txt > $T/icons.txt; python3 -I tests/icons.py $T/icons.txt $T/icons ) & jobs+=$!
   ( sim power < tests/power.txt > $T/power.txt; python3 -I tests/power.py $T/power.txt $T/power ) & jobs+=$!
-  ( NEO_BOARD=plusxl sim plusxl < tests/plusxl.txt > $T/plusxl.txt & NEO_BOARD=plus sim plus < tests/plus.txt > $T/plus.txt; wait; python3 -I tests/plus.py $T/plus.txt $T/plusxl.txt ) & jobs+=$!
+  ( NEO_VOLUME_MS=1100 NEO_BOARD=plusxl sim plusxl < tests/plusxl.txt > $T/plusxl.txt & NEO_BOARD=plus sim plus < tests/plus.txt > $T/plus.txt; wait; python3 -I tests/plus.py $T/plus.txt $T/plusxl.txt ) & jobs+=$!
   ( mkdir -p $T/decks; cp tests/decks.json $T/decks/layout.json; cp tests/decks.json $T/decks/layout-classic.json      # a sun set of photos that exist only for the Neo
     sim decks < tests/decks.txt > $T/decks.txt; python3 -I tests/decks.py $T/decks.txt $T/decks ) & jobs+=$!
   ( sim restart < tests/restart.txt > /dev/null; cp $T/restart/layout.json $T/layout-1.json
-    printf 'touch red\nundo\nwait 1\n' | sim restart > /dev/null; cp $T/restart/layout.json $T/layout-2.json      # restarted, loaded, saved again
+    printf 'touch red\nundo\nsaver set big 1.2\nwait 1\n' | sim restart > /dev/null; cp $T/restart/layout.json $T/layout-2.json      # restarted, loaded, saved again
     echo broken > $T/restart/layout.json; printf 'touch red\nundo\nwait 1\n' | sim restart > /dev/null; cp $T/restart/layout.json $T/layout-3.json
-    r=0; python3 -I tests/restart.py $T || r=1
+    cp $T/restart/settings.json $T/settings-3.json; r=0; python3 -I tests/restart.py $T || r=1
     node tests/wavelink.js 28312 play < /dev/null > $T/wave-asked.txt & w=$!      # a simulated Wave Link
     NEO_WAVE_PORT=28312 NEO_BOARD=plus sim wave < tests/wave.txt > $T/wave.txt; kill $w; python3 -I tests/wave.py $T/wave.txt $T/wave-asked.txt $T/wave || r=1; exit $r ) & jobs+=$!
   bad=0; for j in $jobs; do wait $j || bad=1; done

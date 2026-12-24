@@ -17,5 +17,7 @@ fields=set(re.findall(r'\b(\w+) = n\(\.',open('app/LiquidGlass.swift').read())+r
 if fields!=set(want['glass']): bad.append('restart.txt does not cover: %s'%(fields^set(want['glass'])))
 if a!=b: bad.append('changed by a restart')
 if a!=c: bad.append('backup not used for a damaged file')
+s=json.load(open(sys.argv[1]+'/settings-3.json'))         # adjusted before the restart, one more slider after it
+if (s.get('saver'),s.get('saverLooks'))!=('drops',{'silk':{'colors':'ocean'},'drops':{'frost':0.5,'tint':'#0a84ff','big':1.2}}): bad.append('screensaver settings: %s'%s)
 print('restart:','FAILED '+'; '.join(bad) if bad else 'ok, every setting survived')
 sys.exit(bool(bad))

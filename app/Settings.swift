@@ -5,7 +5,7 @@ import SwiftUI
 final class Prefs: ObservableObject {
     static let shared = Prefs(BASE + "/settings.json")
     /// all optional, so files of older and newer versions can be read
-    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int? }
+    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int?, saverLooks: [String: SaverLook]? }
     @Published private var file: File
     private let path: String
     private init(_ p: String) { path = p; file = FileManager.default.contents(atPath: p).flatMap { try? JSONDecoder().decode(File.self, from: $0) } ?? File() }
@@ -21,6 +21,11 @@ final class Prefs: ObservableObject {
     var rest: Int { get { file.rest ?? 0 } set { change { $0.rest = newValue > 0 ? newValue : nil } } }     // minutes until the deck goes dark, 0: never
     var saver: String? { get { file.saver.flatMap { s in Saver.all.contains { $0.0 == s } || OwnSavers.exists(s) ? s : nil } } set { change { $0.saver = newValue } } }       // nil: none
     var saverAfter: Int { get { max(1, file.saverAfter ?? 5) } set { change { $0.saverAfter = newValue } } }          // minutes
+    func look(_ kind: String) -> SaverLook { file.saverLooks?[kind] ?? SaverLook() }                         // how a built-in one is adjusted
+    func wear(_ kind: String, _ l: SaverLook) {
+        change { f in var a = f.saverLooks ?? [:]; a[kind] = l == SaverLook() ? nil : l; f.saverLooks = a.isEmpty ? nil : a }
+        Saver.shared?.wear(kind, l)
+    }
     var ask: Bool { get { file.ask ?? true } set { change { $0.ask = newValue ? nil : false } } }            // offer a report after a crash
     var crash: Date? { get { file.crash.map(Date.init(timeIntervalSince1970:)) } set { change { $0.crash = newValue?.timeIntervalSince1970 } } }      // the last crash you were asked about
 }
@@ -100,6 +105,7 @@ struct SaverCard: View {
                     .disabled(s.busySaver).help("A picture or a video. It fills the whole Stream Deck, a video plays without sound")
             }
             if s.badSaver { Note("This Mac can’t read that file. Pictures, animated GIFs and videos that play in QuickTime work.") }
+            if let k = Saver.all.first(where: { $0.0 == p.saver }) { SaverOptions(s: s, kind: k.0, name: k.1, picture: thumbs[k.0]) }
             if p.saver != nil {
                 HStack { Text("Start After"); Spacer(minLength: 6); Menu1(options: [(1, "1 min"), (2, "2 min"), (5, "5 min"), (10, "10 min"), (20, "20 min"), (30, "30 min"), (60, "1 hour")], value: Binding(get: { p.saverAfter }, set: { p.saverAfter = $0 })) }
                 Button(s.saving ? "Stop" : "Start Now") { s.preview(!s.saving) }.foregroundStyle(Color(hex: "#64b5ff"))
@@ -107,6 +113,10 @@ struct SaverCard: View {
                 else { Note("Starts when nobody has used the Mac or the Stream Deck for \(SettingsPanel.span(p.saverAfter)). The first press only brings your buttons back." + (Power.low ? " In Low Power it holds still." : "")) }
             }
         }.task(id: "\(s.page.wall) \(Board.now.id) \(s.savers.map(\.0))") { let w = Saver.Scene(s.page.wall); for k in Saver.all.map(\.0) + s.savers.map(\.0) { Saver.shared?.thumb(k, w) { thumbs[k] = $0 } } }
+        .task(id: p.saver.map(p.look)) {          // while a slider moves, only its newest place is drawn
+            try? await Task.sleep(for: .milliseconds(30)); guard !Task.isCancelled, let k = p.saver else { return }
+            Saver.shared?.thumb(k, Saver.Scene(s.page.wall)) { thumbs[k] = $0 }
+        }
     }
     private func tile(_ id: String?, _ name: String, _ icon: String) -> some View {
         let on = p.saver == id

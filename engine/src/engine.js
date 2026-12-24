@@ -905,9 +905,10 @@ function volStopRepeat() { clearTimeout(repeatDelay); clearInterval(repeatTimer)
 async function volPoll() {
   if ((volCtx.size === 0 && !stripHas("vol")) || vAnim || repeatTimer || Date.now() - lastUserChange < 1500) return;
   if (remoteVol()) return;            // showing the other device's volume
+  const asked = Date.now();
   try {
     const r = await readVolume();
-    if (r.vol === null) return;
+    if (r.vol === null || lastUserChange >= asked) return;            // macOS takes 0.2 s: if someone turned it meanwhile, the answer is an old one
     if (!volKnown) { volKnown = true; vol = disp = r.vol; volMuted = r.muted; drawVol(); return; }
     // macOS rounds the volume (56.25 -> 56): small differences are ours, adopt silently
     if (Math.abs(r.vol - vol) < 2 && r.muted === volMuted) { vol = disp = r.vol; return; }

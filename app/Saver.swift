@@ -13,7 +13,10 @@ final class Saver {
 
     /// a sign as a height map: how far each point is from its outline, inside positive. So glass can have any shape, and one can melt into another
     private struct Shape { let w: Int, h: Int, texture: MTLTexture }
-    private struct Look { var size = SIMD2<Float>(0, 0), kind: Float = 0, t: Float = 0, melt: Float = 1, wide: Float = 0, rise: Float = 1, fit = SIMD2<Float>(1, 1) }
+    private struct Look { var size = SIMD2<Float>(0, 0), kind: Float = 0, t: Float = 0, melt: Float = 1, wide: Float = 0, rise: Float = 1, fit = SIMD2<Float>(1, 1)
+        var bend: Float = 1, frost: Float = 0, light: Float = 1, prism: Float = 1, edge: Float = 1, dim: Float = 0, count: Float = 9, big: Float = 1, folds: Float = 7, thick: Float = 1
+        var bright: Float = 1, tint = SIMD4<Float>.zero
+    }
     private let device: MTLDevice, queue: MTLCommandQueue, pipe: MTLRenderPipelineState
     /// your own picture or video, and the last frame of it for as long as the graphics chip needs it
     private var own: (kind: String, still: MTLTexture?, film: Film?)?, shown: CVMetalTexture?, cache: CVMetalTextureCache?
@@ -50,8 +53,8 @@ final class Saver {
         if wall?.key != key || scene.moves && now.timeIntervalSince(wall!.at) > 60 { if let im = Saver.whole(scene, b, now), let x = texture(im, mips: true) { wall = (key, now, x) } }
         let time = Saver.time(now), sign = "\(b.id) \(time)"
         if kind == "clock", signs?.key != sign { if let s = shape(Saver.digits(time, b), b) { signs = (sign, signs?.key.hasPrefix(b.id + " ") == true ? signs!.new : s, s, t) } }
-        let text = "\(b.id) \(kind) \(Saver.date(now))"
-        if ink?.key != text, let im = Saver.words(kind == "clock" ? Saver.date(now) : "", b, w, h), let x = texture(im) { ink = (text, x) }
+        let date = kind == "clock" && looks[kind]?.date != false ? Saver.date(now) : "", text = "\(b.id) \(date)"
+        if ink?.key != text, let im = Saver.words(date, b, w, h), let x = texture(im) { ink = (text, x) }
         var mine: MTLTexture?
         if OwnSavers.folder(kind) != nil { mine = media(kind, at: t, still: still); if mine == nil { return nil } }
         guard let to = target, let wall, let ink, let c = queue.makeCommandBuffer() else { return nil }
@@ -61,7 +64,13 @@ final class Saver {
         l.melt = melts ? Float(min(1, max(0, (t - (signs?.since ?? 0)) / 1.6))) : 1; l.wide = Float(b.cols); l.rise = Float(rise)
         e.setRenderPipelineState(pipe)
         if let m = mine { let a = Float(m.width) / Float(m.height), b = Float(W) / Float(H); l.fit = a > b ? SIMD2(b / a, 1) : SIMD2(1, a / b) }       // fills the deck, what is too much is cut off
+        let s = looks[kind] ?? SaverLook(); func v(_ id: String) -> Float { s.value(id, kind, b) }
+        l.light = v("light")
+        if kind == "silk" { l.folds = v("folds").rounded(); l.bright = v("bright") }
+        else if mine == nil { l.bend = v("bend"); l.frost = v("frost"); l.prism = v("prism"); l.edge = v("edge"); l.dim = v("dim"); l.tint = s.dyed }
+        if kind == "drops" { l.count = v("count").rounded(); l.big = v("big") } else if kind == "clock" { l.thick = v("thick") }
         e.setFragmentBytes(&l, length: MemoryLayout<Look>.stride, index: 0)
+        let dye = s.dyes.map { SIMD4<Float>($0, 1) }; e.setFragmentBytes(dye, length: dye.count * 16, index: 1)
         e.setFragmentTexture(wall.texture, index: 0); e.setFragmentTexture(mine ?? (signs?.old ?? nil)?.texture ?? wall.texture, index: 1); e.setFragmentTexture((signs?.new ?? nil)?.texture ?? wall.texture, index: 2); e.setFragmentTexture(ink.texture, index: 3)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3); e.endEncoding()
         if to.storageMode == .managed, let s = c.makeBlitCommandEncoder() { s.synchronize(resource: to); s.endEncoding() }
@@ -207,6 +216,9 @@ final class Saver {
     private(set) var face: CGImage?
     let views = NSHashTable<NSView>.weakObjects()
     var mirrors: Int { views.allObjects.filter { $0.window?.isVisible == true }.count }
+    private var looks: [String: SaverLook] = [:]                // on q: how each one is adjusted
+    /// at once, also while it runs
+    func wear(_ kind: String, _ l: SaverLook) { q.async { self.looks[kind] = l; self.drawn = "" } }
     private var watched = false, drawn = ""                     // on q: whether anyone sees the window, and what the still picture shows
     /// the window came or went. In low power the next picture may be a minute away, so there is one right now
     func look() { let w = mirrors > 0; q.async { if w, !self.watched { self.drawn = "" }; self.watched = w } }
@@ -216,12 +228,12 @@ final class Saver {
     /// glow: the colors of the lights, for the window.
     /// scene: asked once a minute on the main thread, the sun may have moved on
     func start(_ kind: String, _ painter: Painter, lamps: (power: Double, flat: Bool)?, glow: @escaping ([[[Double]]]) -> Void = { _ in }, scene: @escaping () -> Scene) {
-        stop(); running = kind; frames = 0; times = []; sent = 0; painter.cover(true)
+        stop(); running = kind; frames = 0; times = []; sent = 0; painter.cover(true); wear(kind, Prefs.shared.look(kind))
         look()
         // without this macOS lets a program without a window draw only now and then. The Mac may still go to sleep
         busy = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "screensaver")
         let b = Board.now, began = Date(), t0 = FAKE == nil ? Double.random(in: 0...900) : 10
-        var now = scene(), asked = Date(), last: [Int: [[UInt8]]] = [:], n = 0, turn = 0
+        var now = scene(), asked = Date(), last: [Int: [[UInt8]]] = [:], n = 0, turn = 0, flow = t0, before = 0.0       // flow: the time in it, which can run faster or slower
         let photo = OwnSavers.folder(kind) != nil && OwnSavers.video(kind) == nil
         let x = DispatchSource.makeTimerSource(queue: q); timer = x
         x.setEventHandler { [weak self, weak x, weak painter] in
@@ -229,13 +241,13 @@ final class Saver {
             // low power: a still picture, new when the clock or the sun moves on. Your own picture is still anyway, once it is there
             let low = Power.low, t = Date().timeIntervalSince(began), still = low || photo, mark = still ? photo ? "own" : Saver.time(Date()) + now.dir : ""
             if still, mark == self.drawn, n > 0, low || t > 2 { return }
-            turn += 1
+            turn += 1; flow += (t - before) * Double(self.looks[kind]?.value("speed", kind, b) ?? 1); before = t
             if kind == "clock", !low, t > 2, turn % 4 != 0, t0 + t - (self.signs?.since ?? 0) > 1.8 { return }       // only the light on its glass moves, slowly
             self.drawn = mark; n += 1
             if Date().timeIntervalSince(asked) > 60 { asked = Date(); DispatchQueue.main.async { let s = scene(); self.q.async { now = s } } }
             autoreleasepool {
                 let c = Date(), e = low ? 1 : min(1, t / 1.8)
-                guard let im = self.frame(kind, b, now, at: low ? t0 : t0 + t, rise: e * e * (3 - 2 * e), melts: !low, still: still) else { return }
+                guard let im = self.frame(kind, b, now, at: low ? t0 : flow, rise: e * e * (3 - 2 * e), melts: !low, still: still) else { return }
                 var parts: [String: CGImage] = [:]; for (name, r) in Walls.pieces(b, Saver.k) { parts[name] = name == "infobar" ? Saver.bar(im, r) : im.cropping(to: r) }
                 let slots = Array(b.slots); var new = [[[UInt8]]](repeating: [], count: slots.count)
                 new.withUnsafeMutableBufferPointer { p in let p = UncheckedBox(p); DispatchQueue.concurrentPerform(iterations: slots.count) { i in
@@ -267,12 +279,12 @@ final class Saver {
     /// a small picture for the settings
     func thumb(_ kind: String, _ scene: Scene, _ done: @escaping (CGImage) -> Void) {
         if OwnSavers.folder(kind) != nil { DispatchQueue.global(qos: .userInitiated).async { if let im = OwnSavers.thumb(kind) { DispatchQueue.main.async { done(im) } } }; return }
-        let b = Board.now
+        let b = Board.now; wear(kind, Prefs.shared.look(kind))
         q.async { [self] in
             guard let im = frame(kind, b, scene, at: 12) else { return }
             let w = CGFloat(im.width), h = min(CGFloat(im.height), w / 1.6), v = min(w, h * 1.6)
             guard let c = im.cropping(to: CGRect(x: (w - v) / 2, y: 0, width: v, height: h)) else { return }
-            let g = Glass.context(256, 160); g.interpolationQuality = .high; g.draw(c, in: CGRect(x: 0, y: 0, width: 256, height: 160)); let r = g.makeImage()!
+            let g = Glass.context(480, 300); g.interpolationQuality = .high; g.draw(c, in: CGRect(x: 0, y: 0, width: 480, height: 300)); let r = g.makeImage()!
             DispatchQueue.main.async { done(r) }
         }
     }
@@ -308,9 +320,10 @@ final class Saver {
         return g.makeImage()!
     }
 
-    static func drafts(_ dir: String, _ b: Board, _ wall: String) -> Int32 {
+    static func drafts(_ dir: String, _ b: Board, _ wall: String, _ look: String?) -> Int32 {
         Board.now = b
         guard let s = Saver() else { print("no graphics chip"); return 1 }
+        if let look { guard let l = try? JSONDecoder().decode(SaverLook.self, from: Data(look.utf8)) else { print("not a look: \(look)"); return 1 }; for k in all { s.looks[k.0] = l } }
         for (id, _, _) in all { for (n, t) in [("1", 12.0), ("2", 60.0)] {
             let t0 = Date(); guard let im = s.frame(id, b, Scene(wall), at: t) else { print("no picture of \(id)"); return 1 }
             print(String(format: "%@ %.1f ms", id, -t0.timeIntervalSinceNow * 1000)); Glass.save(deck(im, b), "\(dir)/\(b.id)-\(id)\(n).png")
@@ -322,7 +335,7 @@ final class Saver {
     static let shader = """
     #include <metal_stdlib>
     using namespace metal;
-    struct Look { float2 size; float kind, t, melt, wide, rise; float2 fit; };
+    struct Look { float2 size; float kind, t, melt, wide, rise; float2 fit; float bend, frost, light, prism, edge, dim, count, big, folds, thick, bright; float4 tint; };
     struct Point { float4 at [[position]]; float2 uv; };
     vertex Point corner(uint i [[vertex_id]]) { float2 p = float2((i << 1) & 2, i & 2); return { float4(p * float2(2, -2) + float2(-1, 1), 0, 1), p }; }
     constexpr sampler soft(filter::linear, mip_filter::linear, address::mirrored_repeat);
@@ -334,10 +347,10 @@ final class Saver {
         if (u.kind < 0.5) {
             float x = (a.sample(soft, p / u.size).r - 0.5) * 128, y = (b.sample(soft, p / u.size).r - 0.5) * 128;
             float m = smoothstep(0.0, 1.0, u.melt);
-            return mix(x, y, m) + 5 * sin(m * M_PI_F) - 26 * (1 - u.rise);        // while it melts it swells a little; at first it pours out of its middle
+            return mix(x, y, m) + 5 * sin(m * M_PI_F) - 26 * (1 - u.rise) + 12 * (u.thick - 1);        // while it melts it swells a little; at first it pours out of its middle
         }
-        float d = -1e4, n = u.wide < 6 ? 9 : 14, r0 = u.size.y < 300 ? 40 : 46;
-        for (int i = 0; i < int(n); i++) {
+        float d = -1e4, r0 = (u.size.y < 300 ? 40 : 46) * u.big;
+        for (int i = 0; i < int(u.count); i++) {
             float f = float(i), r = r0 * (0.55 + 0.75 * fract(f * 0.618 + 0.2)), s = 0.045 + 0.05 * fract(f * 0.377), e = f * 2.4;
             float2 c = u.size * float2(0.5 + 0.5 * sin(u.t * s + e) * (0.9 + 0.12 * sin(u.t * 0.031 + e)), 0.5 + 0.54 * sin(u.t * s * 1.31 + e * 1.7 + 0.6 * sin(u.t * 0.05 + f)));
             float2 q = p - c; q *= 1 + 0.05 * float2(sin(u.t * 0.7 + e), -sin(u.t * 0.7 + e));                  // they wobble
@@ -348,48 +361,55 @@ final class Saver {
     float3 picture(texture2d<float> w, float2 p, constant Look& u, float blur) {
         return w.sample(soft, p / u.size, level(blur)).rgb;                 // it stays where it is behind the buttons: only they go, and glass comes
     }
+    /// the same through frosted glass: from many places around the point
+    float3 frosted(texture2d<float> w, float2 p, constant Look& u, float blur) {
+        if (u.frost < 0.005) return picture(w, p, u, blur);
+        float3 c = 0; float r = 26 * u.frost, near = blur + 2.6 * u.frost;
+        for (int i = 0; i < 12; i++) { float a = 2.39996 * i, z = r * sqrt((i + 0.5) / 12); c += picture(w, p + z * float2(cos(a), sin(a)), u, near); }
+        return c / 12;
+    }
     float3 glass(float2 p, constant Look& u, texture2d<float> w, texture2d<float> a, texture2d<float> b) {
         bool drops = u.kind > 0.5;
-        float d = depth(p, u, a, b), e = 0.75, rim = drops ? 34 : 13;
+        float d = depth(p, u, a, b), e = 0.75, rim = (drops ? 34 : 13) * u.edge;
         float3 back = picture(w, p, u, 0);
-        back *= mix(1.0, drops ? 0.92 : 0.62, u.rise);                                       // the digits need a calm picture behind them
+        back *= mix(1.0, 1 - u.dim, u.rise);                                       // the digits need a calm picture behind them
         float shade = smoothstep(-26.0, 6.0, depth(p - float2(0, 9), u, a, b));
         back *= 1 - 0.42 * shade;
         e = drops ? 2.0 : 1.5; float2 g = float2(depth(p + float2(e, 0), u, a, b) - depth(p - float2(e, 0), u, a, b), depth(p + float2(0, e), u, a, b) - depth(p - float2(0, e), u, a, b)) / (2 * e);
         float x = clamp(d / rim, 0.0, 1.0), slope = (1 - x) / sqrt(max(0.04, 1 - (1 - x) * (1 - x)));                         // a round edge, flat inside
-        float bend = min(slope, 3.2) * (drops ? 26 : 17);
+        float bend = min(slope, 3.2) * (drops ? 26 : 17) * u.bend;
         float3 c;
-        for (int i = 0; i < 3; i++) c[i] = picture(w, p + g * bend * (1 + 0.16 * (i - 1)), u, drops ? 0.6 : 1.6)[i];           // the colors split at the edge
+        for (int i = 0; i < 3; i++) c[i] = frosted(w, p + g * bend * (1 + 0.16 * u.prism * (i - 1)), u, drops ? 0.6 : 1.6)[i];           // the colors split at the edge
         float2 n = g * min(slope, 3.0), l = normalize(float2(-0.6 + 0.35 * sin(u.t * 0.21), -1));
         float up = dot(normalize(g + 1e-5), -l), edge = exp(-max(d, 0.0) / (drops ? 2.4 : 1.7));
-        c = mix(c * 1.18, float3(1), drops ? 0.06 : 0.27);
-        c += edge * (0.85 * pow(max(up, 0.0), 2.0) + 0.42 * pow(max(-up, 0.0), 3.0) + 0.10);
-        c += (drops ? 0.26 : 0.10) * pow(max(0.0, dot(normalize(float3(-n, 1.3)), normalize(float3(l * float2(1, 1), 1.1)))), drops ? 26.0 : 14.0);
+        c = mix(c * 1.18, float3(1), (drops ? 0.06 : 0.27) + 0.24 * u.frost);
+        c = mix(c, u.tint.rgb * (0.28 + 0.95 * dot(c, float3(0.30, 0.59, 0.11))), u.tint.a);
+        c += u.light * edge * (0.85 * pow(max(up, 0.0), 2.0) + 0.42 * pow(max(-up, 0.0), 3.0) + 0.10);
+        c += u.light * (drops ? 0.26 : 0.10) * pow(max(0.0, dot(normalize(float3(-n, 1.3)), normalize(float3(l * float2(1, 1), 1.1)))), drops ? 26.0 : 14.0);
         return mix(back, c, smoothstep(-0.55, 0.55, d));
     }
-    float3 dye(float h) {                                                 // deep blue, violet, magenta, coral, and back
-        float3 c[5] = { float3(0.05, 0.22, 0.98), float3(0.36, 0.14, 0.98), float3(0.88, 0.12, 0.72), float3(1.0, 0.36, 0.26), float3(0.06, 0.62, 0.90) };
-        float x = fract(h) * 5; int i = int(x); return mix(c[i], c[(i + 1) % 5], smoothstep(0.0, 1.0, x - i));
+    float3 dye(float h, constant float4* c) {                             // through its five colors and back
+        float x = fract(h) * 5; int i = int(x); return mix(c[i].rgb, c[(i + 1) % 5].rgb, smoothstep(0.0, 1.0, x - i));
     }
-    float3 silk(float2 p, constant Look& u) {
+    float3 silk(float2 p, constant Look& u, constant float4* dyes) {
         float2 q = p / 484; float t = u.t * 0.08, tall = u.size.y / 484, y = q.y / tall;
-        float3 c = mix(float3(0.020, 0.018, 0.075), float3(0.055, 0.018, 0.095), y);
-        for (int i = 0; i < 7; i++) {
+        float3 c = mix(dyes[5].rgb, dyes[6].rgb, y); float gap = 7 / u.folds;                              // fewer lie further apart and are wider
+        for (int i = 0; i < int(u.folds); i++) {
             float f = float(i), a = f * 1.7, k1 = 1.9 + 0.31 * f, k2 = 4.6 - 0.35 * f, s1 = t * (1.1 + 0.19 * f), s2 = t * 1.6;
-            float m = -0.06 + 0.15 * f + 0.17 * sin(q.x * k1 + s1 + a) + 0.07 * sin(q.x * k2 - s2 + a * 2.3);
+            float m = -0.06 + 0.15 * f * gap + 0.17 * sin(q.x * k1 + s1 + a) + 0.07 * sin(q.x * k2 - s2 + a * 2.3);
             float tilt = 0.17 * k1 * cos(q.x * k1 + s1 + a) + 0.07 * k2 * cos(q.x * k2 - s2 + a * 2.3);                       // how steep the cloth lies here
-            float wide = 0.34 + 0.13 * sin(q.x * 2.3 - t * 1.2 + a * 1.3), d = (y - m) / wide;                                 // 0 at the fold, 1 where it ends
-            float3 col = mix(dye(0.02 + 0.125 * f + 0.05 * sin(t * 0.5 + q.x)), dye(0.16 + 0.125 * f + 0.06 * sin(t * 0.4)), saturate(d));
+            float wide = (0.34 + 0.13 * sin(q.x * 2.3 - t * 1.2 + a * 1.3)) * pow(gap, 0.75), d = (y - m) / wide;                                 // 0 at the fold, 1 where it ends
+            float3 col = mix(dye(0.02 + 0.125 * f + 0.05 * sin(t * 0.5 + q.x), dyes), dye(0.16 + 0.125 * f + 0.06 * sin(t * 0.4), dyes), saturate(d));
             float light = 0.62 + 0.30 * sin(d * 5.2 + tilt * 1.6 + a) + 0.16 * tilt;                                         // soft waves in it catch the light
             float body = smoothstep(0.0, 0.02, d) * pow(saturate(1 - d), 1.2);
             c = mix(c, col * max(light, 0.12), body * 0.86);
             c *= 1 - 0.35 * smoothstep(-0.16, 0.0, d) * step(d, 0.0);                                                         // its shadow on the one behind
-            c += mix(col, float3(1), 0.45) * 0.50 * exp(-abs(d - 0.012) * 70) * (0.55 + 0.45 * sin(q.x * 4 + a + t * 2));     // the lit fold
+            c += u.light * mix(col, float3(1), 0.45) * 0.50 * exp(-abs(d - 0.012) * 70) * (0.55 + 0.45 * sin(q.x * 4 + a + t * 2));     // the lit fold
         }
-        return 1 - exp(-c * 1.5);
+        return 1 - exp(-c * 1.5 * u.bright);
     }
-    fragment float4 scene(Point i [[stage_in]], constant Look& u [[buffer(0)]], texture2d<float> w [[texture(0)]], texture2d<float> a [[texture(1)]], texture2d<float> b [[texture(2)]], texture2d<float> ink [[texture(3)]]) {
-        float2 p = i.uv * u.size; float3 c = u.kind > 2.5 ? mix(picture(w, p, u, 0), a.sample(soft, (i.uv - 0.5) * u.fit + 0.5).rgb, u.rise) : u.kind > 1.5 ? mix(picture(w, p, u, 0), silk(p, u), u.rise) : glass(p, u, w, a, b);
+    fragment float4 scene(Point i [[stage_in]], constant Look& u [[buffer(0)]], constant float4* dyes [[buffer(1)]], texture2d<float> w [[texture(0)]], texture2d<float> a [[texture(1)]], texture2d<float> b [[texture(2)]], texture2d<float> ink [[texture(3)]]) {
+        float2 p = i.uv * u.size; float3 c = u.kind > 2.5 ? mix(picture(w, p, u, 0), a.sample(soft, (i.uv - 0.5) * u.fit + 0.5).rgb, u.rise) : u.kind > 1.5 ? mix(picture(w, p, u, 0), silk(p, u, dyes), u.rise) : glass(p, u, w, a, b);
         float4 t = ink.sample(soft, i.uv) * u.rise; c = c * (1 - t.a) + t.rgb;
         c += (fract(sin(dot(i.at.xy, float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255;                                      // no bands in soft gradients
         return float4(saturate(c), 1);

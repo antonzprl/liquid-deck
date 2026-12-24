@@ -5,3 +5,9 @@ pageglass {"type": "dark", "bend": 0.4, "edge": 1.7, "frost": 0.37, "sharp": 0.9
 touch match
 wait 1
 state
+saver silk 5
+saver set colors ocean
+saver drops 5
+saver set frost 0.5
+saver set tint #0a84ff
+wait .5

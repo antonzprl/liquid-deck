@@ -28,8 +28,8 @@ func log(_ s: String) {
     }
 }
 if let i = CommandLine.arguments.firstIndex(of: "--nap") { exit(DeckDevice.nap(Int(CommandLine.arguments[i + 1]) ?? 60)) }
-/// pictures of the screensavers for tests: --savers FOLDER MODEL WALLPAPER
-if let i = CommandLine.arguments.firstIndex(of: "--savers") { let a = Array(CommandLine.arguments[(i + 1)...]); exit(Saver.drafts(a[0], .of(a[1]), a[2])) }
+/// pictures of the screensavers for tests: --savers FOLDER MODEL WALLPAPER [LOOK], a look as in settings.json: '{"frost":0.5}'
+if let i = CommandLine.arguments.firstIndex(of: "--savers") { let a = Array(CommandLine.arguments[(i + 1)...]); exit(Saver.drafts(a[0], .of(a[1]), a[2], a.count > 3 ? a[3] : nil)) }
 
 /// draws icons of Icon Composer as pictures, to compare them with Apple's: --icon NAME.icon normal|dark|clear|tinted SIDE OUT.png, as many as you like
 if let i = CommandLine.arguments.firstIndex(of: "--icon") { exit(IconFile.compare(Array(CommandLine.arguments.dropFirst(i + 1)))) }
@@ -602,6 +602,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "saver": switch w[1] {                    // saver clock 5: this one, after 5 minutes; none, now, stop, look
                         case "now": studio.preview(true)
                         case "stop": studio.preview(false)
+                        case "adjust": studio.adjusting = w[2] == "on"
+                        case "set": let k = Prefs.shared.saver!; var l = Prefs.shared.look(k)          // saver set frost 0.5, saver set tint #ff9f0a, saver set date off, saver set reset
+                            switch w[2] {
+                            case "reset": l = SaverLook()
+                            case "tint": l.tint = w[3]
+                            case "tintAmount": l.tintAmount = Double(w[3])
+                            case "colors": l.colors = w[3]
+                            case "date": l.date = w[3] == "on"
+                            default: l[keyPath: SaverLook.parts(k).first { $0.id == w[2] }!.key] = Double(w[3])
+                            }
+                            Prefs.shared.wear(k, l)
                         case "add": studio.use(saver: w[2] == "again" ? OwnSavers.video(Prefs.shared.saver!)! : URL(fileURLWithPath: w[2...].joined(separator: " "))) {       // again: the video that runs, as a new file
                             print("ADDED \($0 ?? "nothing") video=\($0.flatMap(OwnSavers.video) != nil) all=\(self.studio.savers.count)") }
                         case "forget": studio.forget(saver: Prefs.shared.saver ?? ""); print("FORGOT all=\(studio.savers.count) saver=\(Prefs.shared.saver ?? "-")")

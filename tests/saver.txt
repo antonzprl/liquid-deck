@@ -65,6 +65,40 @@ away 9999
 wait .5
 saver look
 away 0
+saver drops 5
+saver now
+wait 2.2
+saver look
+saver adjust on
+wait .3
+shot adjust
+snap plain
+saver set tint #30d158
+saver set tintAmount 1
+saver set dim 1
+saver set count 20
+wait .6
+snap tinted
+shot adjusted
+saver silk 5
+saver now
+wait 2.2
+saver set colors #ff0000
+wait .5
+snap crimson
+shot folds
+saver clock 5
+saver now
+wait 2.2
+snap dated
+saver set date off
+saver set thick 0.6
+wait .7
+snap undated
+shot digits
+saver drops 5
+saver set reset
+saver adjust off
 saver add HERE/halves.png
 wait .8
 saver now
