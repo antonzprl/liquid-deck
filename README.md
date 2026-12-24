@@ -52,7 +52,7 @@ You need macOS 26 or newer, and for the download a Mac with Apple silicon (M1 or
 
 If you'd rather not open an app macOS can't check, [build it yourself](#build-it-yourself).
 
-From then on, Liquid Deck [updates itself](docs/help.md#updates) when you click Update. Coming from 2.15.1 or older? [Read this first](docs/help.md#updates).
+From then on, Liquid Deck [updates itself](docs/help.md#updates) when you click Update, or automatically if you turn that on. Coming from 2.15.1 or older? [Read this first](docs/help.md#updates).
 
 ### Permissions
 

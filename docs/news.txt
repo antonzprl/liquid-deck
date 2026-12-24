@@ -1,2 +1,2 @@
-2.28.0
-Every Stream Deck is now there in 3D, also the +, + XL, XL, Classic and Mini: turn it with the mouse in Try, press its keys and turn its dials. A desk lamp that is on now shines out of its bulb.
+2.29.0
+Liquid Deck can install updates by itself: turn on Install Automatically in the settings. It waits two days and until nobody is using your Mac, and tells you afterwards what is new.

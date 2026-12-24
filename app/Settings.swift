@@ -5,7 +5,9 @@ import SwiftUI
 final class Prefs: ObservableObject {
     static let shared = Prefs(BASE + "/settings.json")
     /// all optional, so files of older and newer versions can be read
-    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int?, saverLooks: [String: SaverLook]?, updates: Bool?, checked: Double?, later: String?, met: Bool?, betas: Bool? }
+    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int?, saverLooks: [String: SaverLook]?, updates: Bool?, checked: Double?, later: String?, met: Bool?, betas: Bool?, alone: Bool?, since: Since?, failed: String?, did: Did? }
+    struct Since: Codable { var version: String, at: Double }
+    struct Did: Codable, Equatable { var version: String, news: String, undone: Bool? = nil }
     @Published private var file: File
     private let path: String
     private init(_ p: String) { path = p; file = Safe.read(p, File.self) ?? File() }
@@ -32,6 +34,10 @@ final class Prefs: ObservableObject {
     var betas: Bool { get { file.betas ?? false } set { change { $0.betas = newValue ? true : nil } } }       // hear about betas too
     var checked: Date? { get { file.checked.map(Date.init(timeIntervalSince1970:)) } set { change { $0.checked = newValue?.timeIntervalSince1970 } } }
     var later: String? { get { file.later } set { change { $0.later = newValue } } }                          // the version you don't want to hear about
+    var alone: Bool { get { file.alone ?? false } set { change { $0.alone = newValue ? true : nil } } }       // install them without a click
+    var since: Since? { get { file.since } set { change { $0.since = newValue } } }                           // the version on offer, and when this Mac first heard of it
+    var failed: String? { get { file.failed } set { change { $0.failed = newValue } } }                       // did not start here: never again without a click
+    var did: Did? { get { file.did } set { change { $0.did = newValue } } }                                   // installed while nobody was there, and not told yet
     var met: Bool { get { file.met ?? false } set { change { $0.met = newValue } } }                          // not the first start any more
 }
 
@@ -53,7 +59,7 @@ struct SettingsPanel: View {
     @State private var login = false                // asked when the page opens: it takes macOS a moment
     var body: some View {
         Head(title: "Settings", detail: "For this Mac, the same on every page") { EmptyView() }
-        if Updates.shared.offer != nil || Updates.shared.undone != nil { UpdateCard() }          // news come first
+        if news { UpdateCard() }          // news come first
         Card("Performance", "gauge.with.dots.needle.67percent") {
             Picker("", selection: Binding(get: { p.power }, set: { p.power = $0 })) { Text("Automatic").tag(Power.Mode.auto); Text("Full").tag(Power.Mode.full); Text("Low Power").tag(Power.Mode.low) }
                 .pickerStyle(.segmented).labelsHidden().accessibilityLabel("Performance")
@@ -75,7 +81,7 @@ struct SettingsPanel: View {
         Card("General", "gearshape.fill") {
             Switch("Open at Login", login) { Login.set($0); login = Login.on }.onAppear { login = Login.on }
         }
-        if Updates.shared.offer == nil && Updates.shared.undone == nil { UpdateCard() }
+        if !news { UpdateCard() }
         Card("Help", "questionmark.circle.fill") {
             Button("Report a Problem…") { s.report() }.foregroundStyle(Color(hex: "#64b5ff")).help("Opens as an issue on GitHub. You see everything before it is sent")
             Switch("Ask After a Crash", p.ask) { p.ask = $0 }
@@ -86,6 +92,7 @@ struct SettingsPanel: View {
             }.foregroundStyle(Color(hex: "#64b5ff"))
         }
     }
+    private var news: Bool { updates.offer != nil || updates.undone != nil || p.did != nil }
     static func span(_ m: Int) -> String { m == 1 ? "a minute" : m < 60 ? "\(m) minutes" : m == 60 ? "an hour" : "\(m / 60) hours" }
     private var now: String {
         switch power.why {
