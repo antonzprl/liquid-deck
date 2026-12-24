@@ -90,7 +90,8 @@ release)       # the download for others: Node inside, signed with the project's
   ! grep -rlF -e "$HOME" -e "$(id -un)" "$APP" || { echo "These files name you or your folders"; exit 1; }
   ditto -c -k --norsrc --noextattr --keepParent "$APP" "$R/Liquid-Deck-$V.zip"; (cd $R; shasum -a 256 Liquid-Deck-$V.zip)
   sed 1d docs/news.txt > $R/news; node tools/keys.js update $R/Liquid-Deck-$V.zip $V $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' app/Info.plist) $R/news $R/update.json; rm $R/news
-  echo "Both belong into the release on GitHub: Liquid-Deck-$V.zip and update.json. Marked as a beta, only those hear of it who chose Also Betas";
+  cp $R/Liquid-Deck-$V.zip $R/Liquid-Deck.zip      # the same once more: the README links to this one, the updater takes the other, so GitHub counts them apart
+  echo "All three belong into the release on GitHub: Liquid-Deck.zip, Liquid-Deck-$V.zip and update.json. Marked as a beta, only those hear of it who chose Also Betas";
   forget "$APP"; rm -rf "$APP";;      # only the ZIP stays: a second app here gets started by mistake, and it has other permissions than your own build
 run) [[ -d $APP ]] || ./neo build
   osascript -e "if application id \"$ID\" is running then quit application id \"$ID\"" 2>/dev/null || true
@@ -107,6 +108,7 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
       HOME=$T/home-$mode NEO_DATA=$T/home-$mode/data NEO_PX=96 NODE_OPTIONS="--require=\"$ROOT/tests/safe-nodraw.js\"" node tests/engine.js $p $T/walls/std-violet > $T/engine-$mode.txt 2>&1; c=$?; echo "engine, $mode glass: $(tail -1 $T/engine-$mode.txt)"; exit $c ) & jobs+=$!
   done
   node tests/claude.js $T & jobs+=$!
+  node tests/stats.js $T & jobs+=$!
   node tests/wave.js 28311 & jobs+=$!
   ( sim new < tests/new.txt > $T/new.txt; python3 -I tests/new.py $T/new.txt $T/new ) & jobs+=$!
   ( NEO_BOARD=xl sim xl < tests/xl.txt > $T/xl.txt; python3 -I tests/xl.py $T/xl.txt $T/xl ) & jobs+=$!
@@ -142,6 +144,17 @@ version)       # ./neo version 2.0.1
   [[ $2 =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] || { echo "now: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' app/Info.plist)   set with: ./neo version 2.0.1"; exit 0; }
   npm version $2 --no-git-tag-version --allow-same-version >/dev/null
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $2" -c "Set :CFBundleVersion $(( $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' app/Info.plist) + 1 ))" app/Info.plist; echo "version $2";;
+stats)         # downloads and visitors as GitHub counts them, needs gh and only works for the owner of the project
+  REPO=$(sed -n 's|.*static let home = "https://github.com/\([^"]*\)".*|\1|p' app/Report.swift); D="$HOME/Library/Application Support/Liquid Deck Stats"; J=dev.liquiddeck.stats; P="$HOME/Library/LaunchAgents/$J.plist"
+  case "$2 $3" in
+  "daily on") mkdir -p "$D" "${P:h}"; cp tools/stats.js "$D/stats.js"      # a copy, so the job doesn't depend on this folder
+    N=$(command -v node); [[ -x /opt/homebrew/bin/node ]] && N=/opt/homebrew/bin/node; rm -f "$P"
+    plutil -create xml1 "$P"; plutil -insert Label -string $J "$P"; plutil -insert ProgramArguments -json "$(node -p 'JSON.stringify(process.argv.slice(1))' "$N" "$D/stats.js" save $REPO)" "$P"
+    plutil -insert StartCalendarInterval -json '{"Hour":12,"Minute":0}' "$P"; plutil -insert RunAtLoad -bool true "$P"; plutil -insert StandardErrorPath -string "$D/errors.log" "$P"      # RunAtLoad: also after the Mac was off at noon
+    launchctl bootout gui/$UID/$J 2>/dev/null || true; launchctl bootstrap gui/$UID "$P"; echo "Saved every day at noon, in $D";;
+  "daily off") launchctl bootout gui/$UID/$J 2>/dev/null || true; rm -f "$P"; echo "No longer saved every day. What was saved stays in $D";;
+  *) node tools/stats.js save $REPO && node tools/stats.js show $REPO;;
+  esac;;
 log) tail -${2:-25} "$DATA/app.log"; echo "--- engine"; tail -${2:-25} "$DATA/engine.log";;
 *) cat <<'H'
 ./neo build      build and sign the app
@@ -153,6 +166,7 @@ log) tail -${2:-25} "$DATA/app.log"; echo "--- engine"; tail -${2:-25} "$DATA/en
 ./neo try NAME   run test commands from stdin on a simulated Neo, pictures in .test/NAME/ (NEO_BOARD=xl, classic, mini, plus or plusxl: on that model)
 ./neo nap 60     quit the app and give the deck its own sleep timer, to test that Liquid Deck switches it off (0 = never)
 ./neo version    show or set the version
+./neo stats      downloads and visitors on GitHub, for the owner of the project (./neo stats daily on: save them every day)
 ./neo log        newest lines of both logs
 H
 esac

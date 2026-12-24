@@ -1,2 +1,2 @@
-2.27.2
-Every Stream Deck is now there in 3D, also the +, + XL, XL, Classic and Mini: turn it with the mouse in Try, press its keys and turn its dials.
+2.28.0
+Every Stream Deck is now there in 3D, also the +, + XL, XL, Classic and Mini: turn it with the mouse in Try, press its keys and turn its dials. A desk lamp that is on now shines out of its bulb.

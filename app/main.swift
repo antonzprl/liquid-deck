@@ -81,6 +81,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     var seen: [Board] = []                                // plugged in at the last look: only a newly plugged one takes over by itself
     static let absent = "No Stream Deck connected"
     var status = "Starting…" { didSet { if status != oldValue { log("status: \(status)"); studio?.status = status; studio?.connected = status == "Connected" } } }
+    var record: Record?                                   // tests only: a film of the window
     var item: NSStatusItem!, question: NSWindow?          // question: asks after a crash
     var elgatoUntil = Date.distantPast, sleeping = false, quitting = false
     var resting = false, trial = false, used = Date(), idle: Double?       // dark because nobody is there; last time the deck was needed; idle: tests say how long the Mac was not used
@@ -654,6 +655,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "wake": wake()
                     case "window": showWindow()
                     case "shot": shot(w[1])
+                    case "film": if w[1] == "stop" { print("FILM " + (record?.stop() ?? "nothing")); record = nil } else { record = window.flatMap { Record($0, "\(BASE)/\(w[1]).mov") } }          // film NAME, later film stop
+                    case "swing": let q = w.dropFirst().map { Double($0)! }, n = Int(q[2] * 60); Tilt.grab()          // turns the deck in Try as if dragged: x y seconds. With NEO_ZOOM the mouse doesn't reach it
+                        for i in 0...n { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) / 60) { let k = Double(i) / Double(n), e = k * k * (3 - 2 * k); Tilt.drag(CGSize(width: q[0] * e, height: q[1] * e), free: false) } }
                     case "close": window?.close()
                     case "size": window?.setContentSize(NSSize(width: Double(w[1])!, height: Double(w[2])!))
                     case "hold": let q = w.dropFirst().map { Double($0)! }; mouse(q, lift: false)

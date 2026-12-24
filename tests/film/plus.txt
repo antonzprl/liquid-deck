@@ -1,0 +1,32 @@
+window
+wait 6
+knob 1 light
+wait 1
+film plus
+wait .5
+turn 0 2
+wait .1
+turn 0 2
+wait .1
+turn 0 3
+wait .1
+turn 0 2
+wait 1
+try on
+wait 1.4
+turn 0 -3
+wait .1
+turn 0 -3
+wait .1
+turn 0 -3
+wait .1
+turn 0 -2
+wait .9
+turn 2 1
+wait .1
+turn 2 1
+wait .1
+turn 2 1
+wait 1.2
+film stop
+wait 2

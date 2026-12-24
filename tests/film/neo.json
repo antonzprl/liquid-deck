@@ -1,0 +1,140 @@
+{
+  "pages" : [
+    {
+      "bar" : {
+        "dictation" : true,
+        "show" : "auto",
+        "volume" : true
+      },
+      "id" : 0,
+      "name" : "Home",
+      "slots" : [
+        {
+          "kind" : "vol"
+        },
+        {
+          "kind" : "play",
+          "press" : {
+            "code" : 0,
+            "kind" : "media",
+            "mods" : 0,
+            "name" : "",
+            "value" : "play"
+          }
+        },
+        {
+          "kind" : "skip",
+          "press" : {
+            "code" : 0,
+            "kind" : "media",
+            "mods" : 0,
+            "name" : "",
+            "value" : "next"
+          }
+        },
+        {
+          "kind" : "focus"
+        },
+        null,
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Safari",
+            "value" : "\/Applications\/Safari.app"
+          }
+        },
+        {
+          "icon" : "camera.viewfinder",
+          "kind" : "keys",
+          "press" : {
+            "code" : 23,
+            "kind" : "hotkey",
+            "mods" : 1179648,
+            "name" : "⇧⌘5",
+            "value" : ""
+          }
+        },
+        {
+          "kind" : "folder",
+          "press" : {
+            "code" : 0,
+            "kind" : "page",
+            "mods" : 0,
+            "name" : "",
+            "value" : "next"
+          }
+        }
+      ],
+      "touch" : {
+        "color" : "match",
+        "rec" : true
+      },
+      "wall" : "std-dusk"
+    },
+    {
+      "bar" : {
+        "dictation" : true,
+        "show" : "auto",
+        "volume" : true
+      },
+      "id" : 1,
+      "name" : "Work",
+      "slots" : [
+        {
+          "kind" : "vol"
+        },
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Calendar",
+            "value" : "\/System\/Applications\/Calendar.app"
+          }
+        },
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Notes",
+            "value" : "\/System\/Applications\/Notes.app"
+          }
+        },
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Reminders",
+            "value" : "\/System\/Applications\/Reminders.app"
+          }
+        },
+        null,
+        null,
+        null,
+        {
+          "kind" : "folder",
+          "press" : {
+            "code" : 0,
+            "kind" : "page",
+            "mods" : 0,
+            "name" : "",
+            "value" : "next"
+          }
+        }
+      ],
+      "touch" : {
+        "color" : "match",
+        "rec" : true
+      },
+      "wall" : "std-violet"
+    }
+  ]
+}

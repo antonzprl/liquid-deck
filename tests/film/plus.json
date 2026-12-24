@@ -1,0 +1,161 @@
+{
+  "pages" : [
+    {
+      "bar" : {
+        "dictation" : true,
+        "show" : "auto",
+        "volume" : true
+      },
+      "id" : 0,
+      "name" : "Home",
+      "slots" : [
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Safari",
+            "value" : "\/Applications\/Safari.app"
+          }
+        },
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Mail",
+            "value" : "\/System\/Applications\/Mail.app"
+          }
+        },
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Calendar",
+            "value" : "\/System\/Applications\/Calendar.app"
+          }
+        },
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Notes",
+            "value" : "\/System\/Applications\/Notes.app"
+          }
+        },
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Reminders",
+            "value" : "\/System\/Applications\/Reminders.app"
+          }
+        },
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Messages",
+            "value" : "\/System\/Applications\/Messages.app"
+          }
+        },
+        {
+          "icon" : "camera.viewfinder",
+          "kind" : "keys",
+          "press" : {
+            "code" : 23,
+            "kind" : "hotkey",
+            "mods" : 1179648,
+            "name" : "⇧⌘5",
+            "value" : ""
+          }
+        },
+        {
+          "kind" : "folder",
+          "press" : {
+            "code" : 0,
+            "kind" : "page",
+            "mods" : 0,
+            "name" : "",
+            "value" : "next"
+          }
+        }
+      ],
+      "touch" : {
+        "color" : "red",
+        "rec" : true
+      },
+      "wall" : "std-dusk"
+    },
+    {
+      "bar" : {
+        "dictation" : true,
+        "show" : "auto",
+        "volume" : true
+      },
+      "id" : 1,
+      "name" : "Work",
+      "slots" : [
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Calendar",
+            "value" : "\/System\/Applications\/Calendar.app"
+          }
+        },
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Notes",
+            "value" : "\/System\/Applications\/Notes.app"
+          }
+        },
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Reminders",
+            "value" : "\/System\/Applications\/Reminders.app"
+          }
+        },
+        {
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Mail",
+            "value" : "\/System\/Applications\/Mail.app"
+          }
+        },
+        null,
+        null,
+        null,
+        null
+      ],
+      "touch" : {
+        "color" : "red",
+        "rec" : true
+      },
+      "wall" : "std-violet"
+    }
+  ]
+}

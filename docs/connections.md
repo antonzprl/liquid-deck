@@ -1,0 +1,27 @@
+[← Liquid Deck](../README.md)
+
+# Connections
+
+Click **Connections** at the top of the window. Everything there is optional and off at first. Buttons that need one say "Set Up" until it is done.
+
+**Spotify.** Covers, play and skip work with the Spotify app on your Mac, without logging in. To also control music playing on your phone or a speaker, you need Spotify Premium and your own free Spotify app, because Spotify limits how many people can share one:
+
+1. Open the [Spotify developer dashboard](https://developer.spotify.com/dashboard), create an app and tick Web API.
+2. Add `http://127.0.0.1:47812/callback` as its Redirect URI.
+3. Paste the Client ID into Liquid Deck and click Log In.
+
+**Claude usage.** Shows your 5-hour and weekly limits. Liquid Deck never sees your Claude login: Claude Code passes these numbers to a [status line script](https://code.claude.com/docs/en/statusline), and Liquid Deck reads them from there. They update while you use Claude Code in the terminal. If you already have a status line, it stays.
+
+The Claude desktop app doesn't run status lines. For it, you can switch on **Also Check for the Desktop App**. **This uses a little of your limit:** Liquid Deck then sends a one-word message to Haiku through Claude Code and reads the limits from the reply. That is about 600 tokens per check, at most every 10 minutes, and only while you use the Claude app or Claude Code is working. A long task that Claude Code does on its own counts too, so it can check while you are away. Normal chats count too, because the limits are for your whole account. To know when, Liquid Deck looks at whether the Claude app is in front and when you last typed or clicked, never at what. It is off by default.
+
+**Claude Code messages.** The Infobar tells you when Claude Code finished or needs you, through [hooks](https://code.claude.com/docs/en/hooks).
+
+Both Claude switches add an entry to `~/.claude/settings.json` and remove it again when switched off. The file as it was before is kept next to it.
+
+**Wave Link.** Dials for the volume of [Elgato Wave Link](https://www.elgato.com/us/en/s/wave-link-app) 3 channels on the + models, and buttons that mute a channel on every model. A muted channel stays muted when you turn its dial. Green in the bar shows how loud a channel is right now, on buttons the waves of the speaker do. The channel of the app in front is lit, and an **App to Channel** button puts that app into the channel you chose. Elgato offers this connection only to its own Stream Deck app, so an update of Wave Link can break it. Everything stays on your Mac.
+
+**Light.** Make a Shortcut that switches your light in Apple's Shortcuts app, and choose it in the Light button's settings. A second Shortcut that returns On or Off is optional.
+
+**Dictation.** Set a keyboard shortcut for dictation in the Claude app, then record the same one in the Dictate button's settings.
+
+**Dictation in any app.** Switch on Dictate anywhere in the Claude app (Settings, Desktop app). Then hold **Dictate Anywhere** and speak: Claude types your words where the cursor is. Hold **Ask Anywhere** and say what Claude should write or change. The buttons hold down Claude's own keys, right ⌘ and right ⌘ with right ⌥. If you chose others in Claude, choose the same ones in the button's settings. The button shakes if Claude didn't listen. Switch on **Insert Right Away** in Ask Anywhere's settings and Claude's text goes in without a preview. This needs the Claude app in English.

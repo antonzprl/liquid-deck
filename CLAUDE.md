@@ -32,6 +32,8 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Power.swift` | Full or low power: what speaks for it, and measuring how fast this Mac draws |
 | `app/Report.swift` | Report a Problem: takes everything private out of the logs (`Tidy`), reads crash files, fits it into a link to a new GitHub issue |
 | `app/Updates.swift` | Looks for a new version, checks it, replaces the app and undoes that if it does not start; `Backup` copies what is yours, `Safe` reads small files |
+| `tools/stats.js` | Downloads and visitors as GitHub counts them (`./neo stats`), saved in a folder of its own, not in the app's data |
+| `tools/clip.sh`, `app/Record.swift` | Films the window for the moving picture in the README |
 | `tools/keys.js` | The certificate and the key for releases, both only in the keychain |
 | `app/Settings.swift` | The settings and their file, and the parts panels are made of (`Card`, `Switch`, `Note`, `Dot`) |
 | `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window |
@@ -61,7 +63,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 
 `./neo release` builds the download into `build/release/`: Node inside (`Contents/Helpers/node`, version and checksum are in `neo`), signed with the project's own certificate "Liquid Deck". Never put `./neo build`'s app online: its signature names the owner of the certificate. Everything is compiled for macOS 26 (`-target` in `neo`); without that it only starts on the macOS it was built on.
 
-`docs/news.txt` (first line: the version) is what people read before they update. `./neo release` also writes `update.json`, the signed note about the ZIP. Both files belong into the release on GitHub. The app reads `releases/latest/download/update.json`, which skips betas. With Also Betas it takes the highest version from GitHub's list of releases that has an `update.json`, so a full release needs a higher number than the betas before it.
+`docs/news.txt` (first line: the version) is what people read before they update. `./neo release` also writes `update.json`, the signed note about the ZIP, and the same ZIP a second time as `Liquid-Deck.zip`. All three belong into the release on GitHub: the README links to `releases/latest/download/Liquid-Deck.zip`, the updater takes the one with the version, so `./neo stats` can tell new people from updates. Without `Liquid-Deck.zip` in the newest full release the download button is a 404. The app reads `releases/latest/download/update.json`, which skips betas. With Also Betas it takes the highest version from GitHub's list of releases that has an `update.json`, so a full release needs a higher number than the betas before it.
 
 The certificate and the update key live in the keychain (`tools/keys.js make` creates them once, `backup FOLDER` saves them). Never make new ones while people use the app: without the old key no copy accepts an update any more, without the old certificate macOS asks everyone for the permissions again. macOS remembers an app by its ID and certificate; the ad hoc signature up to 2.25 was a new app every time.
 
@@ -120,8 +122,13 @@ The screensaver works the same way and comes first: `App.rest` decides, `App.end
 
 Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's USB documentation) and probably keeps what Elgato's app set. `Painter.stayAwake` switches it off while the deck is ours, or it could go dark in the middle of work. The log says what came of it: "the deck's own sleep timer". What counts is what the deck answers afterwards (`Painter.seconds`), not whether it accepted the command. `Painter.mayNap` gives the old time back when the Mac sleeps or the app lets go.
 
+## The page on GitHub
+
+`README.md` is short on purpose, details are in `docs/connections.md`, `looks.md`, `elgato.md` and `help.md`. Don't promise what the newest full release can't do yet. `tools/clip.sh` makes `docs/demo.webp` from `tests/film/` (pages and commands). `docs/social.jpg` is the preview for links: it only counts once it is uploaded in the settings of the repository, there is no API for it. GitHub keeps visitors for 14 days, `./neo stats daily on` saves them every day.
+
 ## Learned the hard way
 
+- With `NEO_ZOOM` the mouse of a test doesn't reach the deck in Try. `swing X Y SECONDS` turns it instead.
 - The key grid lies at `Board.place`, the case around it at `Board.pad`: never write 24 or 3 for either. On the + the keys are further apart (172) than the strip's fields are wide (160), on the + XL they reach further out than the strip, so `strip.minX` is not 0 there. Since that is so, the cut wallpapers of both lie in `walls-plus-2` and `walls-plusxl-2`, and the old folders are removed after the first new cut.
 - The case of a + is one skin around the trough of its dials (`Solid.rings`): rays from the middle of the trough meet every outline at the same angles. Rays too close together show the corners of the outline as hairs in the light, so they keep 0.45 mm distance.
 - The holes of the keys are only painted on the case, there is no real hole. The keys of the Classic and the XL stick out so little that a pressed one goes below the case, and the painted black covered it (2.27.0). `blockV` moves its depth towards the eye, not its place on the screen. Look at pressed keys on every model, not only at resting ones.
