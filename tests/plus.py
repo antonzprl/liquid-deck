@@ -23,7 +23,7 @@ if len(a)==8 and len(b)==1:
     need(b[0][4][1]=='60%','+ XL: brightness %s'%b[0][4])
 st=[dict(x.split('=',1) for x in l.split() if '=' in x) for l in re.findall(r'^STATE (.*)',t,re.M)]
 need([(d['board'],d['page']) for d in st]==[('plus','1'),('plus','0'),('plus','0'),('neo','0'),('plus','0')],'pages or models: %s'%[(d['board'],d['page']) for d in st])
-need(not s.get('asleep',({1:1},0))[0],'drew while asleep')
+need(s.get('black',({},0))[0]=={i:1 for i in range(9)},'going dark is one black picture for everything: %s'%(s.get('black'),)); need(not s.get('asleep',({1:1},0))[0],'drew while asleep')
 for n in ('window','panel','trying'): need('SHOT %s 0'%n in t,'no picture of the window: '+n)
 m=re.search(r'TIMES.*',t); print('plus:','FAILED '+'; '.join(bad) if bad else 'ok,',m and m[0] or '')
 sys.exit(bool(bad))

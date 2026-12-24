@@ -131,19 +131,25 @@ final class Deck {
             live[i] = w
         }
     }
+    /// how bright the touch lights are, in even steps for the eye
+    var lampPower: Double { pow(max(0, min(1, store.layout.lights ?? Layout.lights)), 1.8) }
+    private static func led(_ c: [UInt8], _ power: Double) -> [UInt8] { c.map { $0 == 0 ? 0 : UInt8(max(1, Double($0) * power)) } }
+    static func led(_ c: [Double], _ power: Double) -> [UInt8] { led(c.map { UInt8(pow($0, 1.5) * 255) }, power) }         // LEDs look paler than a screen
+    var saving = false { didSet { if saving != oldValue, !saving { lights() } } }       // the screensaver has the lights
     func lights() {
+        if saving { return }
         let t = now.touch
         if t.color != "match" { drift?.invalidate(); drift = nil }
         else if drift == nil { let x = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.lights() }; RunLoop.main.add(x, forMode: .common); drift = x }
-        let power = pow(max(0, min(1, store.layout.lights ?? Layout.lights)), 1.8)       // even steps for the eye
-        func led(_ c: [UInt8]) -> [UInt8] { c.map { $0 == 0 ? 0 : UInt8(max(1, Double($0) * power)) } }
+        let power = lampPower
+        func led(_ c: [UInt8]) -> [UInt8] { Deck.led(c, power) }
         if t.color == "match" {         // clear glass: each light shows the wallpaper behind it
             let s = Walls.behind(now.wall), mean = s.map { c in (0..<3).map { i in c.reduce(0) { $0 + $1[i] } / Double(c.count) } }
             lamps.set(mean, strips: t.flat != true && Board.now.touch ? s : nil)
         }
-        func bytes(_ c: [Double]) -> [UInt8] { led(c.map { UInt8(pow($0, 1.5) * 255) }) }         // LEDs look paler than a screen
+        func bytes(_ c: [Double]) -> [UInt8] { Deck.led(c, power) }
         if t.rec && states["dictate"] == 1 { painter.lights(Deck.recLight, Deck.recLight) }
-        else if let s = lamps.strips { painter.strips(s.map { $0.map(bytes) }) }
+        else if t.color == "match", let s = lamps.strips { painter.strips(s.map { $0.map(bytes) }) }
         else if t.color == "match" { let c = lamps.now.map(bytes); painter.lights(c[0], c[1]) }
         else { let c = led(LEDS[t.color] ?? [0, 0, 0]); painter.lights(c, c) }
     }

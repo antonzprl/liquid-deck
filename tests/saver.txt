@@ -1,0 +1,84 @@
+wait 1
+snap before
+saver clock 5
+away 200
+wait .4
+saver look
+away 400
+wait 2.6
+saver look
+snap clock
+down 7
+up 7
+wait .6
+saver look
+state
+snap back
+prefer rest 10
+away 400
+wait .5
+saver look
+away 700
+wait .5
+saver look
+snap dark
+down 7
+up 7
+wait .6
+saver look
+state
+snap lit
+prefer rest 0
+window
+wait 1.2
+saver drops 5
+saver now
+wait 1.5
+saver look
+snap drops
+shot drops
+saver silk
+saver now
+wait 1.5
+saver look
+snap silk
+size 1240 1240
+settings!
+wait 1
+shot settings
+saver stop
+wait .5
+saver look
+state
+power low
+wait .4
+saver clock
+saver now
+wait 1.2
+saver look
+wait .8
+saver look
+saver stop
+power auto
+saver none
+away 9999
+wait .5
+saver look
+away 0
+close
+wait .5
+mute on
+saver clock 5
+prefer rest 10
+touch red
+wait .5
+snap red
+away 400
+wait 1
+away 700
+wait .5
+snap dark2
+down 0
+up 0
+wait .5
+snap lit2

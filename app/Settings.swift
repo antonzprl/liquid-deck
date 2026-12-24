@@ -5,7 +5,7 @@ import SwiftUI
 final class Prefs: ObservableObject {
     static let shared = Prefs(BASE + "/settings.json")
     /// all optional, so files of older and newer versions can be read
-    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double? }
+    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int? }
     @Published private var file: File
     private let path: String
     private init(_ p: String) { path = p; file = FileManager.default.contents(atPath: p).flatMap { try? JSONDecoder().decode(File.self, from: $0) } ?? File() }
@@ -19,6 +19,8 @@ final class Prefs: ObservableObject {
     var battery: Bool { get { file.battery ?? false } set { change { $0.battery = newValue } } }            // low power on battery
     var solid: Bool { get { file.solid ?? true } set { change { $0.solid = newValue } } }                   // the Neo in 3D while trying
     var rest: Int { get { file.rest ?? 0 } set { change { $0.rest = newValue > 0 ? newValue : nil } } }     // minutes until the deck goes dark, 0: never
+    var saver: String? { get { file.saver.flatMap { s in Saver.all.contains { $0.0 == s } ? s : nil } } set { change { $0.saver = newValue } } }       // nil: none
+    var saverAfter: Int { get { max(1, file.saverAfter ?? 5) } set { change { $0.saverAfter = newValue } } }          // minutes
     var ask: Bool { get { file.ask ?? true } set { change { $0.ask = newValue ? nil : false } } }            // offer a report after a crash
     var crash: Date? { get { file.crash.map(Date.init(timeIntervalSince1970:)) } set { change { $0.crash = newValue?.timeIntervalSince1970 } } }      // the last crash you were asked about
 }
@@ -53,9 +55,10 @@ struct SettingsPanel: View {
         }
         Card("Stream Deck", "square.grid.2x2.fill") {
             HStack { Text("Brightness"); Spacer(minLength: 6); BrightnessSlider(s: s).frame(width: 130) }
-            HStack { Text("Turn Off When Away"); Spacer(minLength: 6); Menu1(options: [(0, "Never"), (5, "5 min"), (15, "15 min"), (30, "30 min"), (60, "1 hour")], value: Binding(get: { p.rest }, set: { p.rest = $0 })) }
-            if p.rest > 0 { Note("The keys go dark when nobody has used the Mac or the Stream Deck for \(p.rest == 60 ? "an hour" : "\(p.rest) minutes"). The first press only turns them back on. They stay on while the focus timer runs.") }
+            HStack { Text("Turn Off When Away"); Spacer(minLength: 6); Menu1(options: [(0, "Never"), (5, "5 min"), (15, "15 min"), (30, "30 min"), (60, "1 hour"), (120, "2 hours")], value: Binding(get: { p.rest }, set: { p.rest = $0 })) }
+            if p.rest > 0 { Note("The keys go dark when nobody has used the Mac or the Stream Deck for \(Self.span(p.rest)). The first press only turns them back on. They stay on while the focus timer runs.") }
         }
+        if Saver.shared != nil { SaverCard(s: s) }
         Card("General", "gearshape.fill") {
             Switch("Open at Login", login) { Login.set($0); login = Login.on }.onAppear { login = Login.on }
         }
@@ -70,6 +73,7 @@ struct SettingsPanel: View {
             Note("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "of the tests")")
         }
     }
+    static func span(_ m: Int) -> String { m == 1 ? "a minute" : m < 60 ? "\(m) minutes" : m == 60 ? "an hour" : "\(m / 60) hours" }
     private var now: String {
         switch power.why {
         case nil: return "Running in full"
@@ -79,6 +83,41 @@ struct SettingsPanel: View {
         case .battery: return "Low Power: your Mac is on battery"
         case .slow: return "Low Power: this Mac can’t keep up"
         }
+    }
+}
+/// the screensaver: small pictures to choose from, like in System Settings
+struct SaverCard: View {
+    @ObservedObject var s: Studio
+    @ObservedObject private var p = Prefs.shared
+    @State private var thumbs: [String: CGImage] = [:]
+    var body: some View {
+        Card("Screensaver", "sparkles.tv.fill") {
+            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                GridRow { tile(nil, "Off", "nosign"); tile(Saver.all[0]) }
+                GridRow { tile(Saver.all[1]); tile(Saver.all[2]) }
+            }
+            if p.saver != nil {
+                HStack { Text("Start After"); Spacer(minLength: 6); Menu1(options: [(1, "1 min"), (2, "2 min"), (5, "5 min"), (10, "10 min"), (20, "20 min"), (30, "30 min"), (60, "1 hour")], value: Binding(get: { p.saverAfter }, set: { p.saverAfter = $0 })) }
+                Button(s.saving ? "Stop" : "Start Now") { s.preview(!s.saving) }.foregroundStyle(Color(hex: "#64b5ff"))
+                if p.rest > 0, p.rest <= p.saverAfter { Note("It never starts by itself: the Stream Deck turns off after \(SettingsPanel.span(p.rest)) already.") }
+                else { Note("Starts when nobody has used the Mac or the Stream Deck for \(SettingsPanel.span(p.saverAfter)). The first press only brings your buttons back." + (Power.low ? " In Low Power it holds still." : "")) }
+            }
+        }.task(id: "\(s.page.wall) \(Board.now.id)") { let w = Saver.Scene(s.page.wall); for k in Saver.all { Saver.shared?.thumb(k.0, w) { thumbs[k.0] = $0 } } }
+    }
+    private func tile(_ k: (String, String, String)) -> some View { tile(k.0, k.1, k.2) }
+    private func tile(_ id: String?, _ name: String, _ icon: String) -> some View {
+        let on = p.saver == id
+        return Button { p.saver = id; if s.saving { s.preview(id != nil) } } label: {
+            VStack(spacing: 5) {
+                ZStack {
+                    Color.black.opacity(0.35)
+                    if let id, let im = thumbs[id] { Image(decorative: im, scale: 2).resizable().interpolation(.high) } else { Image(systemName: icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white.opacity(0.6)) }
+                }.aspectRatio(1.6, contentMode: .fit).clipShape(.rect(cornerRadius: 10, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1) }
+                    .padding(3).overlay { if on { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Color(hex: "#0a84ff"), lineWidth: 2.5) } }
+                Text(name).font(.system(size: 12, weight: on ? .semibold : .regular)).foregroundStyle(on ? .white : .white.opacity(0.7))
+            }.contentShape(.rect)
+        }.accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 struct BrightnessSlider: View {

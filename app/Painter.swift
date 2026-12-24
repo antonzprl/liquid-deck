@@ -9,14 +9,15 @@ final class Painter {
     private var busy = false
     // only touched on q
     private var link: Link?
-    private var asleep = false
+    private var asleep = false, covered = false                  // covered: a screensaver lies over the buttons
     private var page = 0
     private var shown: [Int: [Int: [[UInt8]]]] = [:]      // page -> slot -> packets, for instant page changes and replugging
     private var light: [[UInt8]] = [[0, 0, 0], [0, 0, 0]]       // left, right
     private var strip: [[[UInt8]]]?                              // colors along each light instead; nil = one color
     private var brightness: Int?
     private var nap = 0                                          // seconds of the deck's own sleep timer before it was ours
-    private var mute = false                                     // it doesn't know that timer: not asked again until it is plugged in anew
+    private var mute = false                                     // that timer cannot be read or written: left alone until it is plugged in anew
+    private var dimming = false, slow = false                    // a brightness is on its way; it was slow once, said in the log
     var onFace: ((Int, Int, CGImage) -> Void)?           // for the window; set and cleared with watch()
     func watch(_ f: ((Int, Int, CGImage) -> Void)?) { q.async { self.onFace = f } }
     var onWriteError: (() -> Void)?
@@ -47,7 +48,7 @@ final class Painter {
         }
     }
     private func send(_ ps: [[UInt8]]) {
-        guard let link, !asleep else { return }
+        guard let link, !asleep, !covered else { return }
         if !link.write(ps) { onWriteError?() }
     }
     private func repaint() {
@@ -55,9 +56,9 @@ final class Painter {
         sendLight()
     }
     private func sendLight() {
-        guard let link, !asleep, Board.now.touch else { return }
-        if let strip { for i in 0..<2 { send(Painter.stripPackets(Board.now.keys + i, strip[i])) }; return }
-        for i in 0..<2 { _ = link.feature([0x03, 0x06, UInt8(Board.now.keys + i)] + light[i]) }
+        guard link != nil, !asleep, !covered, Board.now.touch else { return }
+        // one color as a picture too: the plain command for it (0x06) held up a real Neo for 5 seconds each time
+        for i in 0..<2 { send(Painter.stripPackets(Board.now.keys + i, strip?[i] ?? [light[i]])) }
     }
     /// Found on a real Neo: a key picture sent to a touch point lights its strip, reading the top of the picture from left to right
     /// (after the usual turn). A thin 96 x 16 picture is accepted but switches it off.
@@ -71,7 +72,7 @@ final class Painter {
     }
 
     // ---------- state ----------
-    func attach(_ l: Link) { q.async { self.link = l; self.asleep = false; self.mute = false; self.sendBrightness(); self.repaint(); self.stayAwake() } }
+    func attach(_ l: Link) { q.async { self.link = l; self.asleep = false; self.covered = false; self.mute = false; self.dimming = false; self.slow = false; self.sendBrightness(); self.repaint(); self.stayAwake() } }
     /// The deck has a sleep timer of its own and probably keeps what Elgato's app set, so it could go dark in the middle of work. While it is ours,
     /// only "Turn Off When Away" decides. It gets its time back when the Mac sleeps or another program takes over.
     /// First the keys, then this: a deck that doesn't know the timer must not keep anyone waiting. Without a proper answer it is told nothing
@@ -81,49 +82,74 @@ final class Painter {
             guard let self, self.link === l, !self.asleep else { return }
             let b = Board.now, t = Date()
             func say(_ s: String) { log("the deck's own sleep timer: \(s) (\(Int(-t.timeIntervalSinceNow * 1000)) ms)") }
-            l.ask(b.napID) { a in self.q.async {
+            self.seconds(l) { s, a in
                 guard self.link === l, !self.asleep else { return }
-                guard let s = a.flatMap(b.nap) else { self.mute = true; return say("no proper answer\(a.map { ", " + $0.prefix(8).map { String($0) }.joined(separator: " ") } ?? ""), left alone") }
+                guard let s else { self.mute = true; return say("no proper answer\(a.map { ", " + $0.prefix(8).map { String($0) }.joined(separator: " ") } ?? ""), left alone") }
                 if s == 0 { return say("already off") }
                 self.nap = s
-                l.tell(b.nap(0)) { ok in self.q.async {
+                // what counts is what it says afterwards: a real Neo calls commands refused that it has obeyed
+                l.tell(b.nap(0)) { ok in self.seconds(l) { now, _ in
                     guard self.link === l else { return }
-                    if !ok { self.nap = 0; self.mute = true }
-                    say("\(s) s, \(ok ? "off now" : "could not be switched off")")
+                    if now != 0 { self.nap = 0; self.mute = true }
+                    say("\(s) s, \(now == 0 ? "off now" : "could not be switched off")\(ok ? "" : ", refused")")
                 } }
-            } }
+            }
         }
     }
-    private func mayNap() { if nap > 0, let link { _ = link.feature(Board.now.nap(nap)) } }
+    /// A deck answers one question late (measured on a real Neo): first comes what was left in its memory, an older answer or even our last command.
+    /// So the first answer never counts
+    private func seconds(_ l: Link, _ n: Int = 0, _ done: @escaping (Int?, [UInt8]?) -> Void) {
+        let b = Board.now
+        l.ask(b.napID) { a in self.q.async {
+            if n > 0, let s = a.flatMap(b.nap) { done(s, a) } else if a == nil || n == 3 { done(nil, a) } else { self.seconds(l, n + 1, done) }
+        } }
+    }
+    private func mayNap() { if nap > 0 { say(Board.now.nap(nap)) } }
+    /// a last command before the deck is let go. A real Neo gets it at once but may take 5 seconds to say so: nobody waits for that
+    private func say(_ c: [UInt8]) { guard let link else { return }; let d = DispatchSemaphore(value: 0); link.tell(c) { _ in d.signal() }; _ = d.wait(timeout: .now() + 0.5) }
     /// another model: nothing that was drawn for the old one may reach it
     func change(to b: Board) {
-        q.sync { link = nil; nap = 0; mute = false; shown = [:]; light = [[0, 0, 0], [0, 0, 0]]; strip = nil; lock.lock(); waiting = [:]; lock.unlock(); Board.now = b }
+        q.sync { link = nil; covered = false; nap = 0; mute = false; shown = [:]; light = [[0, 0, 0], [0, 0, 0]]; strip = nil; lock.lock(); waiting = [:]; lock.unlock(); Board.now = b }
     }
     /// show the Elgato logo and let go
-    func detach(logo: Bool) { q.sync { if logo, let l = link { _ = l.feature(Board.now.logo); mayNap() }; link = nil } }
+    func detach(logo: Bool) { q.sync { if logo { say(Board.now.logo); mayNap() }; link = nil } }
+    /// a screensaver begins or ends; what the engine draws meanwhile is there afterwards
+    func cover(_ on: Bool) { q.async { guard self.covered != on else { return }; self.covered = on; if !on { self.repaint() } } }
+    /// a picture of the screensaver. Waits until it is on the deck, so there are never more of them than it can take
+    func paint(_ ps: [[[UInt8]]]) { q.sync { guard let link, covered, !asleep else { return }; for p in ps where !link.write(p) { onWriteError?(); return } } }
     func show(page p: Int) { q.async { self.page = p; self.repaint() } }
     func lights(_ l: [UInt8], _ r: [UInt8]) { q.async { if self.light != [l, r] || self.strip != nil { self.light = [l, r]; self.strip = nil; self.sendLight() } } }
     /// several colors along each touch light, left to right
     func strips(_ s: [[[UInt8]]]) { q.async { if self.strip != s { self.strip = s; self.sendLight() } } }
     func brightness(_ v: Int?) { q.async { self.brightness = v; self.sendBrightness() } }
-    private func sendBrightness() { if let b = brightness, let link { _ = link.feature(Board.now.light(b)) } }
+    /// Nobody waits for it: as a plain command it held up the keys of a real Neo for 5 seconds after every start. One at a time, the newest counts
+    private func sendBrightness() {
+        guard let v = brightness, let l = link, !dimming else { return }
+        dimming = true; let t = Date()
+        l.tell(Board.now.light(v)) { ok in self.q.async {
+            guard self.link === l else { return }
+            self.dimming = false; let ms = Int(-t.timeIntervalSinceNow * 1000)
+            if !self.slow, !ok || ms > 500 { self.slow = true; log("the deck's brightness took \(ms) ms\(ok ? "" : ", refused")") }
+            if self.brightness != v { self.sendBrightness() }
+        } }
+    }
     /// mac: the whole Mac sleeps, not only the deck
     func sleep(mac: Bool = false) {
         q.sync {
             guard let link else { return }
-            if Board.now.mini { let k = Painter.plain(0, 0, 0); for i in 0..<Board.now.keys { _ = link.write(Board.now.packets(i, k)) } }      // knows no plain colors
-            else { _ = link.feature([0x03, 0x05, 0, 0, 0]) }
-            if Board.now.touch { for i in 0..<2 { _ = link.feature([0x03, 0x06, UInt8(Board.now.keys + i), 0, 0, 0]) } }
+            let b = Board.now, k = Painter.plain(0, 0, 0)                   // black pictures, not the plain command for a color: see sendLight
+            for i in b.slots { _ = link.write(b.packets(i, k)) }
+            if b.touch { for i in 0..<2 { _ = link.write(Painter.stripPackets(b.keys + i, [[0, 0, 0]])) } }
             if mac { mayNap() }
-            asleep = true
+            asleep = true; covered = false
         }
     }
     func wake() { q.async { self.asleep = false; self.sendBrightness(); self.repaint(); self.stayAwake() } }
     /// a short red key; the engine only asks for it while its helper is down
     func alert(page p: Int, slot: Int) {
         q.async {
-            guard p == self.page, slot < Board.now.keys, let link = self.link else { return }
-            if Board.now.mini { _ = link.write(Board.now.packets(slot, Painter.plain(255, 69, 58))) } else { _ = link.feature([0x03, 0x06, UInt8(slot), 255, 69, 58]) }
+            guard p == self.page, slot < Board.now.keys else { return }
+            self.send(Board.now.packets(slot, Painter.plain(255, 69, 58)))
             self.q.asyncAfter(deadline: .now() + 0.5) { if p == self.page, let ps = self.shown[p]?[slot] { self.send(ps) } }
         }
     }

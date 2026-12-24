@@ -65,6 +65,8 @@ state
 snap back
 sleep
 wait .3
+snap black
+wait .4
 snap asleep
 wake
 wait .5

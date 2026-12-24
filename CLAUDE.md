@@ -25,6 +25,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Glass.swift` | Calculated glass, used if the live one does not work |
 | `app/Walls.swift`, `Scenery.swift` | Wallpapers, the sun, drawing the built-in wallpapers (Living Sky too) |
 | `app/Motion.swift` | Wallpapers that move: draws frames, cuts them for the glass room, the window and the touch lights |
+| `app/Saver.swift` | Screensavers: draws the whole deck on the graphics chip, cuts it like a wallpaper, sends it to the deck and shows it in the window |
 | `app/Connections.swift` | Spotify, Claude, permissions |
 | `app/Power.swift` | Full or low power: what speaks for it, and measuring how fast this Mac draws |
 | `app/Report.swift` | Report a Problem: takes everything private out of the logs (`Tidy`), reads crash files, fits it into a link to a new GitHub issue |
@@ -78,6 +79,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - **New connection:** `Connections.swift` for the switch, `neoConfig` and `neoState` for the messages between app and engine. Off by default, and say what it costs or changes.
 - **New built-in wallpaper:** `Scenery.looks` and `Walls.builtIn`.
 - **New wallpaper that moves:** its id starts with `live-`. Add it to `Walls.builtIn` and `Scenery.moving`, its frames per second in `Scenery.fps`, a still picture in `Scenery.picture`, and the drawing in `Motion.step` (like `LivingSky`: cache what changes slowly, draw only the moving parts per frame). Everything else (glass room, window, touch lights, pausing) comes from `Motion`. `tests/motion.txt` checks it.
+- **New screensaver:** `Saver.all`, a function in its shader and its number in `scene` (0 is the first one). `u.rise` goes from 0 (only the wallpaper) to 1 while it begins. `LiquidDeck --savers FOLDER MODEL WALLPAPER` draws pictures of all of them (with `NEO_FAKE` and `NEO_WALLS`, or it writes into your real data folder). `tests/saver.txt` checks it.
 - **New model:** an entry in `Board.swift`. If it speaks another USB protocol or wants other pictures, also `packets`, `DeckDevice` and `Painter`. Add it to `tests/`.
 - **The shape of the Neo:** `Solid.swift` for the app and `docs/render/neo.py` for Blender have the same numbers, measured on photos of a real one. Change both. In the app it floats, so its stand is folded in: a plate on the back (`Solid.plate`), above it the slot for the cable, which the shader draws with depth (`SLOT`). In Blender it stands and has no slot. One Blender at a time: several at once corrupt each other's pictures.
 - **New Swift file:** put it in `app/`, it is included automatically.
@@ -98,7 +100,9 @@ A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`,
 
 "Turn Off When Away" uses the same black as when the Mac sleeps (`Painter.sleep`). The first press only wakes the deck. The focus timer and dictation count as someone being there.
 
-Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's USB documentation) and probably keeps what Elgato's app set. `Painter.stayAwake` switches it off while the deck is ours, or it could go dark in the middle of work. The log says what came of it: "the deck's own sleep timer". A real Neo gave no proper answer on three of four starts (2026-12-24), it sent our own last command back (`3 8 90`). Then it is left alone. `mute on` makes a simulated deck behave like that. `Painter.mayNap` gives the old time back when the Mac sleeps or the app lets go.
+The screensaver works the same way and comes first: `App.rest` decides, `App.endSaver` ends it. `Painter.cover` keeps everything else away from the deck meanwhile, but remembers it, so the buttons are back at once. Started by hand it stays while the Mac is used. In low power it is one still picture, new when the minute changes.
+
+Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's USB documentation) and probably keeps what Elgato's app set. `Painter.stayAwake` switches it off while the deck is ours, or it could go dark in the middle of work. The log says what came of it: "the deck's own sleep timer". What counts is what the deck answers afterwards (`Painter.seconds`), not whether it accepted the command. `Painter.mayNap` gives the old time back when the Mac sleeps or the app lets go.
 
 ## Learned the hard way
 
@@ -136,7 +140,8 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 - Photographing our own window needs no Screen Recording permission, but stops while the display sleeps. `GlassRoom.simple()` covers that.
 - macOS sometimes keeps bending the old wallpaper after it changed. `SceneInput.below` rebuilds the glass then.
 - The pressed key must lie below its neighbours when drops flow together, or it bends their icons.
-- macOS lets only one plain command (`DeckDevice.feature`) at a time through to the deck. One without an answer takes seconds, and until then no picture gets through, not even from another thread (seen in Apple's IOHIDFamily: everything goes through one gate). In 2.17.2 to 2.20.0 that most likely held up the keys for the first 10 seconds after a start. Anything a deck may not know goes through `ask` and `tell`, which don't stand in line and give up after a second, and only after the keys are drawn. The log says when a plain command took more than half a second.
+- Plain commands (feature reports) are poison for a real Neo (firmware AP2 1.00.017, measured on 2026-12-24): most of them, brightness `3 8`, touch light `3 6`, sleep timer `3 13`, sometimes the logo `3 2`, take exactly 5 seconds and come back as refused, although it seems to obey them. macOS lets only one at a time through (seen in Apple's IOHIDFamily: everything goes through one gate), and until then no picture gets through, not even from another thread. That held up the keys for 10 seconds after a start (2.17.2 to 2.20.0) and up to 18 seconds when dictation turned the lights red. Why is unknown. So there is no function any more that waits for one: only `ask` and `tell`, which give up after a second. Colors, black and the touch lights go as pictures, which always arrive. `mute on` makes a simulated deck behave like that.
+- The same Neo answers questions one late: first comes what was left in its memory, an older answer or our own last command (`3 8 90`). `Painter.seconds` throws the first answer away.
 - Globals in `main.swift` start in file order.
 - The app's name must not start with "Claude": such processes count as dictation using the microphone.
 - Sign with the same certificate every time, or macOS asks for all permissions again.
@@ -144,7 +149,7 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 - Two copies of the app with the same bundle ID: macOS may start the wrong one. The one `./neo release` makes is signed ad hoc and has no permissions, so Dictate, hotkeys and the waveform do nothing. That's why only the ZIP stays, and `./neo run` checks which copy started.
 - Only one program can own the Neo, and only one can listen on port 47811. Two copies of the app get in each other's way.
 - Claude Code only runs a status line in the terminal, not in the Claude desktop app. That is why the optional usage check exists.
-- The Neo's touch lights are LED strips. A key picture (96 × 96) sent to index 8 or 9 lights them with a gradient, read from the top of the picture after the usual turn. A thin 96 × 16 picture is accepted but switches them off. Fill with Color (`0x06`) gives one color again.
+- The Neo's touch lights are LED strips. A key picture (96 × 96) sent to index 8 or 9 lights them with a gradient, read from the top of the picture after the usual turn. A thin 96 × 16 picture is accepted but switches them off. One color is a picture of one color: Fill with Color (`0x06`) works too, but it is a plain command, see above.
 - Wave Link 3 (tested with 3.5 on a Mac) listens on 127.0.0.1:1884 and up, refuses everyone whose Origin is not `streamdeck://`, and wants `params` to be an object, never null. It is not an official interface. A mute is only shown once Wave Link confirms it: a button must never say muted while the microphone is live. Tests use `tests/wavelink.js`, `tests/safe.js` keeps them away from the real one.
 - What the real Wave Link 3 does differently from the notes on the net (seen on 2026-12-24): sound levels come only for a channel asked for by its own id (`"id": "all"` is accepted and silent), about 20 times a second, from 0 to 1 and already smooth. `focusedAppChanged` comes once right after subscribing, without `channel` if the app has none. An app is only ever in one channel: `addToChannel` takes it out of the old one, which stays there empty. There is no call that takes an app out again. App ids are bundle ids.
 - The sound levels cost 27 % of a core in the app and 5 % in the helper on an M5 while something plays (simulated +, three dials and a button), 7 % in low power, nothing in silence. `conf.dark` stops them while nobody sees the deck.

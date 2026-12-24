@@ -68,7 +68,7 @@ final class Studio: ObservableObject {
     @Published var settling: Int?                        // and stays above the case until it is there
     @Published var landed: (slot: Int, at: CGPoint)? { didSet { if let l = landed { settling = l.slot; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if self.landed == nil { self.settling = nil } } } } }     // button that was just let go: it springs from there into its slot
     var neo = CGRect.zero                                // the deck inside the window
-    var setBrightness: (Int) -> Void = { _ in }, restartEngine: () -> Void = {}, report: () -> Void = {}
+    var setBrightness: (Int) -> Void = { _ in }, restartEngine: () -> Void = {}, preview: (Bool) -> Void = { _ in }, report: () -> Void = {}
 
     // ---------- which Stream Deck ----------
     @Published var boards: [Board] = [.now]              // the ones you added or connected once
@@ -77,6 +77,7 @@ final class Studio: ObservableObject {
 
     // ---------- trying buttons out ----------
     /// clicks on the deck press its buttons instead of selecting them
+    @Published var saving = false                       // the screensaver lies over the buttons
     @Published var trying = false { didSet { if trying != oldValue { deck.releaseAll(); if trying && !pick.isPanel { pick = .page } } } }
     func press(_ i: Int, _ on: Bool) { deck.byMouse = true; deck.input(i, on) }
     /// key or touch point under a point of the window

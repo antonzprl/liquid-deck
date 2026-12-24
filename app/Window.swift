@@ -253,6 +253,7 @@ struct NeoView: View {
                 }
                 if b.touch { ForEach(0..<2, id: \.self) { i in TouchView(s: s, lamps: s.deck.lamps, side: i, k: k).offset(x: (b.pad.x + (i == 0 ? 3 : 381)) * k, y: (b.pad.y + 272) * k).zIndex(6) } }
                 ForEach(s.page.items()) { it in KeyItem(s: s, faces: s.faces, it: it, k: k).zIndex(s.drag?.from == it.slot ? 8 : s.landed?.slot == it.slot || s.settling == it.slot ? 7 : s.alive.owner == "\(s.page.id)-\(it.slot)" ? 1 : 2) }
+                if s.saving { SaverFace().frame(width: f.width * k, height: f.height * k).overlay { Color.clear.contentShape(.rect).onTapGesture { s.preview(false) } }.zIndex(4.5) }
                 if let art = b.art {          // the case: lets the glass through where the clear keys are
                     Image(decorative: art, scale: 2).resizable().interpolation(.high).frame(width: f.width * k, height: f.height * k).allowsHitTesting(false).zIndex(5)
                     ForEach((0..<b.keys).filter { s.covers($0) }, id: \.self) { i in

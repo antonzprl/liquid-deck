@@ -44,10 +44,10 @@ enum Mini {
 }
 extension Board {
     /// a picture from the engine as packets for this model
-    func packets(_ slot: Int, _ im: CGImage) -> [[UInt8]] {
+    func packets(_ slot: Int, _ im: CGImage, quality: Double = 1) -> [[UInt8]] {
         if mini { return Mini.packets(slot, Mini.bmp(Painter.keyPicture(im, upright: true))) }
         if slot == bar && dials > 0 { return jpegPackets(cmd: Cmd.bar, index: 0, Painter.jpeg(Painter.turned(im, 200 * dials, 100))) }
-        return slot == bar && infobar ? jpegPackets(cmd: Cmd.bar, index: 0, Painter.jpeg(Painter.barPicture(im))) : jpegPackets(cmd: Cmd.key, index: UInt8(slot), Painter.jpeg(Painter.keyPicture(im), 1))
+        return slot == bar && infobar ? jpegPackets(cmd: Cmd.bar, index: 0, Painter.jpeg(Painter.barPicture(im))) : jpegPackets(cmd: Cmd.key, index: UInt8(slot), Painter.jpeg(Painter.keyPicture(im), quality))
     }
     var logo: [UInt8] { mini ? [0x0b, 0x63] : [0x03, 0x02] }
     /// the deck's own sleep timer: seconds until it goes dark by itself, 0 never. It lives in the deck and stays what another program made it
@@ -89,10 +89,9 @@ protocol Link: AnyObject {
     var onInput: ((Int, Bool) -> Void)? { get set }
     var onGone: (() -> Void)? { get set }
     func write(_ ps: [[UInt8]]) -> Bool
-    func feature(_ head: [UInt8]) -> Bool
     /// asks the deck for something, nil: no answer. Nobody waits: it comes later on some thread, after a second at most, or never if the deck is gone
     func ask(_ id: UInt8, _ done: @escaping ([UInt8]?) -> Void)
-    /// a command it may not know, the same way
+    /// a command, the same way. There is no way to wait for one, on purpose: a real Neo takes 5 seconds for each, and until then no picture gets through
     func tell(_ head: [UInt8], _ done: @escaping (Bool) -> Void)
     func close()
 }
@@ -111,7 +110,7 @@ final class DeckDevice: Link {
     private var last: [UInt8]
     private let lock = NSLock()
     private var closed = false
-    private let finished = DispatchSemaphore(value: 0)
+    private let finished = DispatchSemaphore(value: 0), listening = DispatchGroup()       // answers need the thread below
 
     private static func find(_ m: IOHIDManager) -> [(IOHIDDevice, Board)] {
         IOHIDManagerSetDeviceMatchingMultiple(m, Board.all.flatMap { $0.products.map { [kIOHIDVendorIDKey: 0x0fd9, kIOHIDProductIDKey: $0] } } as CFArray)
@@ -132,7 +131,7 @@ final class DeckDevice: Link {
         case let r: return .failed(r)
         }
     }
-    private init(_ d: IOHIDDevice, _ m: IOHIDManager, _ b: Board) { dev = d; manager = m; board = b; reader = DialReader(b); last = [UInt8](repeating: 0, count: b.keys + (b.touch ? 2 : 0)) }
+    private init(_ d: IOHIDDevice, _ m: IOHIDManager, _ b: Board) { dev = d; manager = m; board = b; reader = DialReader(b); last = [UInt8](repeating: 0, count: b.keys + (b.touch ? 2 : 0)); listening.enter() }
     deinit { buf.deallocate() }
 
     func start() {
@@ -149,7 +148,7 @@ final class DeckDevice: Link {
             IOHIDDeviceRegisterRemovalCallback(dev, { ctx, _, _ in
                 Unmanaged<DeckDevice>.fromOpaque(ctx!).takeUnretainedValue().onGone?()
             }, me.toOpaque())
-            IOHIDDeviceScheduleWithRunLoop(dev, CFRunLoopGetCurrent(), mode)
+            IOHIDDeviceScheduleWithRunLoop(dev, CFRunLoopGetCurrent(), mode); listening.leave()
             while !isClosed { CFRunLoopRunInMode(.defaultMode, 0.1, false) }
             IOHIDDeviceUnscheduleFromRunLoop(dev, CFRunLoopGetCurrent(), mode)
             IOHIDDeviceClose(dev, 0)
@@ -164,12 +163,6 @@ final class DeckDevice: Link {
         }
         return true
     }
-    func feature(_ head: [UInt8]) -> Bool {
-        let p = head + [UInt8](repeating: 0, count: 32 - head.count), t = Date()
-        let ok = !isClosed && IOHIDDeviceSetReport(dev, kIOHIDReportTypeFeature, CFIndex(p[0]), p, p.count) == kIOReturnSuccess
-        if t.timeIntervalSinceNow < -0.5 { log(String(format: "the deck took %.1f s for command %d %d%@", -t.timeIntervalSinceNow, p[0], p[1], ok ? "" : ", refused")) }
-        return ok
-    }
     /// A command nobody waits for. macOS lets only one plain command at a time through to the deck, and one without an answer takes it seconds:
     /// so long no picture gets through either, not even from another thread. This way it doesn't stand in line and gives up after a second
     private final class Later {
@@ -181,11 +174,11 @@ final class DeckDevice: Link {
         static let back: IOHIDReportCallback = { c, r, _, _, _, p, n in Unmanaged<Later>.fromOpaque(c!).takeRetainedValue().done(r, r == kIOReturnSuccess ? Array(UnsafeBufferPointer(start: p, count: max(0, min(32, n)))) : []) }
     }
     func ask(_ id: UInt8, _ done: @escaping ([UInt8]?) -> Void) {
-        let l = Later([id]) { r, p in done(r == kIOReturnSuccess ? p : nil) }, c = Unmanaged.passRetained(l)
+        _ = listening.wait(timeout: .now() + 1); let l = Later([id]) { r, p in done(r == kIOReturnSuccess ? p : nil) }, c = Unmanaged.passRetained(l)
         if isClosed || IOHIDDeviceGetReportWithCallback(dev, kIOHIDReportTypeFeature, CFIndex(id), l.p, &l.n, Later.limit, Later.back, c.toOpaque()) != kIOReturnSuccess { c.release(); done(nil) }
     }
     func tell(_ head: [UInt8], _ done: @escaping (Bool) -> Void) {
-        let l = Later(head) { r, _ in done(r == kIOReturnSuccess) }, c = Unmanaged.passRetained(l)
+        _ = listening.wait(timeout: .now() + 1); let l = Later(head) { r, _ in done(r == kIOReturnSuccess) }, c = Unmanaged.passRetained(l)
         if isClosed || IOHIDDeviceSetReportWithCallback(dev, kIOHIDReportTypeFeature, CFIndex(head[0]), l.p, 32, Later.limit, Later.back, c.toOpaque()) != kIOReturnSuccess { c.release(); done(false) }
     }
     /// returns once the deck is really free for another program
@@ -207,10 +200,12 @@ final class FakeDeck: Link {
     var onInput: ((Int, Bool) -> Void)?
     var onGone: (() -> Void)?
     private var parts: [Int: [UInt8]] = [:], next: [Int: Int] = [:]
-    private(set) var pics: [Int: CGImage] = [:], lights: [Int: [UInt8]] = [:], count: [Int: Int] = [:], errors = 0
-    private var strips: [Int: CGImage] = [:]                  // touch lights lit by a picture (gradients)
+    private(set) var pics: [Int: CGImage] = [:], count: [Int: Int] = [:], errors = 0
+    private var strips: [Int: CGImage] = [:]                  // the touch lights, lit by pictures
     private(set) var nap = 900                                // its own sleep timer, as another program left it
-    static var mute = false                                   // like a real Neo: doesn't know the sleep timer, and a plain command for it takes 10 seconds
+    static var mute = false                                   // like a real Neo: plain commands take 5 seconds, are obeyed, but called refused. Its sleep timer cannot be written
+    private var memory: [UInt8] = [3, 8, 90]                  // like a real one it answers one question late: first comes what was left in there
+    private(set) var bright = 0
     private let lock = NSLock()
     private var closed = false
 
@@ -237,7 +232,7 @@ final class FakeDeck: Link {
             if p[3] == 1 {
                 if touch {
                     if let s = CGImageSourceCreateWithData(Data(parts[slot]!) as CFData, nil), let im = CGImageSourceCreateImageAtIndex(s, 0, nil), im.width == board.px, im.height == board.px {
-                        strips[slot - 100] = im; lights[slot - 100] = nil } else { errors += 1 }
+                        strips[slot - 100] = im } else { errors += 1 }
                     parts[slot] = []; next[slot] = 0; continue
                 }
                 let side = board.turn == 90, want = slot != board.bar ? (board.px, board.px) : board.dials == 0 ? (248, 58) : side ? (100, 200 * board.dials) : (200 * board.dials, 100)
@@ -248,24 +243,25 @@ final class FakeDeck: Link {
         }
         return true
     }
-    func feature(_ h: [UInt8]) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        if closed { return false }
-        if Array(h.prefix(2)) == Array(board.nap(0).prefix(2)) {
-            if FakeDeck.mute { print("HELD UP"); Thread.sleep(forTimeInterval: 10); return false }
-            nap = board.nap([board.napID, 4] + h[2...]) ?? -1; return true
-        }
+    private func obey(_ h: [UInt8]) -> Bool {
+        memory = h
+        if Array(h.prefix(2)) == Array(board.nap(0).prefix(2)) { if FakeDeck.mute { return false }; nap = board.nap([board.napID, 4] + h[2...]) ?? -1; return true }
+        if h.prefix(h.count - 1) == board.light(5).dropLast() { bright = Int(h.last!); return true }
         if board.mini { if h[0] == 0x0b { pics = [:] }; return true }
-        if h[1] == 0x06 { lights[Int(h[2])] = Array(h[3...5]); strips[Int(h[2])] = nil }
-        if h[1] == 0x05 || h[1] == 0x02 { pics = [:] }
+        if h[1] == 0x02 { pics = [:] }
         return true
     }
     func ask(_ id: UInt8, _ done: @escaping ([UInt8]?) -> Void) {
-        DispatchQueue.global().asyncAfter(deadline: .now() + (FakeDeck.mute ? 1 : 0.01)) { [self] in
-            lock.lock(); let a: [UInt8]? = closed || id != board.napID ? nil : FakeDeck.mute ? [3, 8, 90, 0, 0, 0, 0, 0] : [id, 4] + board.nap(nap)[2...]; lock.unlock(); done(a)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.01) { [self] in
+            lock.lock(); let a = closed ? nil : memory + [0, 0, 0, 0]; memory = id == board.napID ? [id, 4] + board.nap(nap)[2...] : [id]; lock.unlock(); done(a)
         }
     }
-    func tell(_ h: [UInt8], _ done: @escaping (Bool) -> Void) { DispatchQueue.global().async { [self] in if FakeDeck.mute { print("TOLD") }; done(!FakeDeck.mute && feature(h)) } }
+    func tell(_ h: [UInt8], _ done: @escaping (Bool) -> Void) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + (FakeDeck.mute ? 1 : 0)) { [self] in
+            if FakeDeck.mute { print("TOLD \(h[0]) \(h[1])") }
+            lock.lock(); let ok = !closed && obey(h) && !FakeDeck.mute; lock.unlock(); done(ok)
+        }
+    }
     /// rows and columns swapped back
     private static func swapped(_ im: CGImage) -> CGImage? {
         let (n, p) = Mini.pixels(im), g = Glass.context(n, n), out = g.data!.bindMemory(to: UInt8.self, capacity: n * n * 4)
@@ -279,7 +275,7 @@ final class FakeDeck: Link {
     }
     func close() { lock.lock(); closed = true; lock.unlock(); print("LET GO nap=\(nap)") }
     func snap(_ path: String) {
-        lock.lock(); let p = pics, l = lights, c = count, e = errors, st = strips; count = [:]; lock.unlock()
+        lock.lock(); let p = pics, c = count, e = errors, st = strips; count = [:]; lock.unlock()
         let W = board.panel.width, H = board.panel.height
         let cg = CGContext(data: nil, width: Int(W), height: Int(H), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
@@ -290,12 +286,8 @@ final class FakeDeck: Link {
             let z = CGFloat(board.px) / 96, q = board.place(s), r = CGRect(x: board.first.x + (q.minX - 3) * z, y: board.first.y + (q.minY - 9) * z, width: q.width * z, height: q.height * z)
             cg.draw(im, in: up ? CGRect(x: r.minX, y: H - r.maxY, width: r.width, height: r.height) : CGRect(x: W - r.maxX, y: r.minY, width: r.width, height: r.height))
         }
-        for (s, v) in l where s >= board.keys {
-            cg.setFillColor(CGColor(srgbRed: CGFloat(v[0]) / 255, green: CGFloat(v[1]) / 255, blue: CGFloat(v[2]) / 255, alpha: 1))
-            cg.fill(CGRect(x: s == board.keys ? 381 : 3, y: 283, width: 96, height: 16))
-        }
         for (s, im) in st { cg.draw(im, in: CGRect(x: s == board.keys ? 381 : 3, y: 283, width: 96, height: 16)) }      // turned like the keys, so it comes out the right way
         try? NSBitmapImageRep(cgImage: cg.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
-        print("SNAP \(path) pictures=\(c.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: " ")) lights=\((l.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" } + st.keys.sorted().map { "\($0):strip" }).joined(separator: " ")) packetErrors=\(e)")
+        print("SNAP \(path) pictures=\(c.sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }.joined(separator: " ")) lights=\(st.keys.sorted().map { "\($0):strip" }.joined(separator: " ")) packetErrors=\(e)")
     }
 }

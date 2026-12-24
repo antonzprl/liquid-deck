@@ -154,11 +154,21 @@ enum Walls {
             let px = g.data!.bindMemory(to: UInt8.self, capacity: (n + 4) * 4)
             return (2..<n + 2).map { x in (0..<3).map { Double(px[x * 4 + $0]) / 255 } }
         }
-        // LEDs don't show dark colors: lift both sides together, so they keep their tones and stay in step with each other
-        let top = sides.joined().map { $0.max()! }.max() ?? 1, lift = top > 0.01 ? min(3, max(1, 0.85 / top)) : 1
-        let c = sides.map { $0.map { $0.map { min(1, $0 * lift) } } }
+        let c = lifted(sides)
         if !live { behinds[dir] = c }
         return c
+    }
+    /// the colors along both touch lights, from the pieces behind them
+    static func glow(_ pieces: [CGImage], _ n: Int = 8) -> [[[Double]]] {
+        lifted(pieces.map { im in
+            let g = Glass.context(n + 4, 1); g.interpolationQuality = .high; g.draw(im, in: CGRect(x: 0, y: 0, width: n + 4, height: 1))
+            let px = g.data!.bindMemory(to: UInt8.self, capacity: (n + 4) * 4); return (2..<n + 2).map { x in (0..<3).map { Double(px[x * 4 + $0]) / 255 } }
+        })
+    }
+    private static func lifted(_ sides: [[[Double]]]) -> [[[Double]]] {
+        // LEDs don't show dark colors: lift both sides together, so they keep their tones and stay in step with each other
+        let top = sides.joined().map { $0.max()! }.max() ?? 1, lift = top > 0.01 ? min(3, max(1, 0.85 / top)) : 1
+        return sides.map { $0.map { $0.map { min(1, $0 * lift) } } }
     }
 
     /// two keys with the strip behind the gap, for the volume in the window
@@ -217,15 +227,19 @@ enum Walls {
         if b.touch { for (i, c) in [0, b.cols - 1].enumerated() { r.append(("touch\(i)", CGRect(x: c * 388, y: H - 150, width: 288, height: 150))) } }   // beside the Infobar, behind the touch lights
         return k == 1 ? r : r.map { ($0.0, CGRect(x: ($0.1.minX * k).rounded(), y: ($0.1.minY * k).rounded(), width: ($0.1.width * k).rounded(), height: ($0.1.height * k).rounded())) }
     }
+    /// how light a picture is, 0 to 255, and how much black goes over it: white icons need a calm, rather dark picture
+    static func light(_ im: CGImage) -> Double {
+        let small = Glass.context(16, 16); small.draw(im, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+        let px = small.data!.bindMemory(to: UInt8.self, capacity: 1024)
+        return (0..<256).reduce(0.0) { $0 + 0.2126 * Double(px[$1 * 4]) + 0.7152 * Double(px[$1 * 4 + 1]) + 0.0722 * Double(px[$1 * 4 + 2]) } / 256
+    }
+    static func dim(_ im: CGImage) -> Double { let l = light(im); return l > 92 ? min(0.6, 1 - 92 / l) : 0 }
     /// cuts a picture into keys, filling the whole deck, and calculates their glass
     static func make(_ im: CGImage, _ dir: String, _ b: Board, glass calc: Bool = true) -> Bool {
         let (W, H) = size(b), s = max(Double(W) / Double(im.width), Double(H) / Double(im.height))
         let g = Glass.context(W, H); g.draw(im, in: CGRect(x: (Double(W) - Double(im.width) * s) / 2, y: (Double(H) - Double(im.height) * s) / 2, width: Double(im.width) * s, height: Double(im.height) * s))
-        // white icons need a calm, rather dark picture
-        let small = Glass.context(16, 16); small.draw(im, in: CGRect(x: 0, y: 0, width: 16, height: 16))
-        let px = small.data!.bindMemory(to: UInt8.self, capacity: 1024)
-        let light = (0..<256).reduce(0.0) { $0 + 0.2126 * Double(px[$1 * 4]) + 0.7152 * Double(px[$1 * 4 + 1]) + 0.0722 * Double(px[$1 * 4 + 2]) } / 256
-        if light > 92 { g.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: min(0.6, 1 - 92 / light))); g.fill(CGRect(x: 0, y: 0, width: W, height: H)) }
+        let light = Walls.light(im), dark = Walls.dim(im)
+        if dark > 0 { g.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: dark)); g.fill(CGRect(x: 0, y: 0, width: W, height: H)) }
         let deck = g.makeImage()!
         let all = pieces(b)
         DispatchQueue.concurrentPerform(iterations: all.count) { n in autoreleasepool { Glass.save(deck.cropping(to: all[n].1)!, "\(dir)/bg/\(all[n].0).png") } }

@@ -27,6 +27,8 @@ func log(_ s: String) {
         if let h = FileHandle(forWritingAtPath: path) { h.seekToEndOfFile(); h.write(Data("\(stamp.string(from: now)) \(s)\n".utf8)); try? h.close() }
     }
 }
+/// pictures of the screensavers for tests: --savers FOLDER MODEL WALLPAPER
+if let i = CommandLine.arguments.firstIndex(of: "--savers") { let a = Array(CommandLine.arguments[(i + 1)...]); exit(Saver.drafts(a[0], .of(a[1]), a[2])) }
 
 /// draws icons of Icon Composer as pictures, to compare them with Apple's: --icon NAME.icon normal|dark|clear|tinted SIDE OUT.png, as many as you like
 if let i = CommandLine.arguments.firstIndex(of: "--icon") { exit(IconFile.compare(Array(CommandLine.arguments.dropFirst(i + 1)))) }
@@ -78,7 +80,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     var status = "Starting…" { didSet { if status != oldValue { log("status: \(status)"); studio?.status = status; studio?.connected = status == "Connected" } } }
     var item: NSStatusItem!, question: NSWindow?          // question: asks after a crash
     var elgatoUntil = Date.distantPast, sleeping = false, quitting = false
-    var resting = false, used = Date(), idle: Double?       // dark because nobody is there; last time the deck was needed; idle: tests say how long the Mac was not used
+    var resting = false, trial = false, used = Date(), idle: Double?       // dark because nobody is there; last time the deck was needed; idle: tests say how long the Mac was not used
 
     func applicationDidFinishLaunching(_ n: Notification) {
         if FAKE == nil, let id = Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 { exit(0) }
@@ -118,6 +120,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         deck.onPage = { [unowned self] in if FAKE == nil { store.set(deck.page, forKey: Board.now.pageKey) }; studio.pageMoved(); follow(); room?.refresh(); strip() }
         studio.restartEngine = { [unowned self] in restartEngine() }
+        studio.preview = { [unowned self] on in if on { endSaver(); startSaver(byHand: true) } else { rouse() } }
         studio.report = { [unowned self] in report() }
         Report.shared.look = { [unowned self] in window.flatMap { $0.isVisible ? Shot.of($0) : nil } }
         Report.shared.tell = { [unowned self] k in facts(k) }
@@ -127,8 +130,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         Apps.shared.onChange = { [unowned self] in deck.sync(); moved(); studio.objectWillChange.send() }
         Icons.shared.onChange = { [unowned self] in deck.sync(); moved(); studio.objectWillChange.send() }
         Apps.shared.start()
-        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [unowned self] _ in Apps.shared.ask(sleeping || resting || switching || link == nil ? [] : deck.now.slots.compactMap { k in k?.press == nil ? nil : k.flatMap(Apps.opens) }) }
-        Motion.shared.allowed = { [unowned self] in !sleeping && !resting && !quitting && !switching && room?.live == true && (link != nil || window?.isVisible == true) }
+        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [unowned self] _ in Apps.shared.ask(sleeping || resting || saving || switching || link == nil ? [] : deck.now.slots.compactMap { k in k?.press == nil ? nil : k.flatMap(Apps.opens) }) }
+        Motion.shared.allowed = { [unowned self] in !sleeping && !resting && !saving && !quitting && !switching && room?.live == true && (link != nil || window?.isVisible == true) }
         Motion.shared.onFrame.append { [unowned self] f in room?.refresh(); if f.n % 4 == 0, Board.now.touch { deck.lights() } }
         follow()
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [unowned self] _ in Apps.shared.recheck(); deck.sync(); moved(); strip() }       // the sun
@@ -182,7 +185,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func use(_ b: Board) {
         guard b !== Board.now else { return }
         switching = true; defer { switching = false }
-        log("now using \(b.name)")
+        log("now using \(b.name)"); endSaver(show: false)
         host.stop(); deck.releaseAll(); autoPage = nil
         let live = room != nil
         room?.close(); room = nil
@@ -211,17 +214,47 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if host.noNode && link != nil { status = "Node.js is missing, see the README" }
         if link == nil && window?.isVisible == true { host.start() }       // without a deck the window still shows live keys
     }
-    /// goes dark after the time you chose, and comes back when someone uses the Mac or the deck
+    /// shows the screensaver and goes dark after the times you chose, and comes back when someone uses the Mac or the deck
     func rest() {
-        let after = Double(Prefs.shared.rest) * 60
+        let p = Prefs.shared, after = Double(p.rest) * 60, show = p.saver == nil ? .infinity : Double(p.saverAfter) * 60
         if deck.busy { used = Date() }                    // the focus timer or dictation: someone looks at it without touching anything
         let mac = idle ?? (FAKE != nil ? 0 : CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)), away = min(mac, -used.timeIntervalSinceNow)
-        if !resting, after > 0, link != nil, away > after { log("nobody there, the deck goes dark"); deck.releaseAll(); painter.sleep(); resting = true; deck.connections.dark = true }
-        else if resting, after == 0 || away < 3 { rouse() }
+        if trial, away > 60 { trial = false }              // you tried it and left: from now on it ends like any other
+        if resting { if after == 0 || away < 3 { rouse() } }
+        else if after > 0, link != nil, away > after { log("nobody there, the deck goes dark"); endSaver(show: false); deck.releaseAll(); painter.sleep(); resting = true; deck.connections.dark = true }
+        else if saving { if !trial && away < 3 || p.saver == nil || link == nil && window?.isVisible != true { rouse() } }
+        else if link != nil, away > show { startSaver() }
     }
-    func rouse() { used = Date(); if FAKE != nil { idle = nil }; guard resting else { return }; resting = false; deck.connections.dark = false; log("back on"); painter.wake(); Motion.shared.poke(); room?.refresh() }
-    /// the deck was touched. false: it was dark, so this only turned it on
-    private func woken(_ on: Bool = true) -> Bool { let was = resting; if on { rouse() }; return !was }
+    func rouse() {
+        used = Date(); if FAKE != nil { idle = nil }
+        endSaver()
+        guard resting else { return }
+        resting = false; deck.connections.dark = false; log("back on"); painter.wake(); Motion.shared.poke(); room?.refresh()
+    }
+    /// the deck was touched. false: it was dark or showed the screensaver, so this only brought the buttons back
+    private func woken(_ on: Bool = true) -> Bool { let was = resting || saving; if on { rouse() }; return !was }
+
+    // ---------- the screensaver ----------
+    var saving: Bool { Saver.shared?.running != nil }
+    /// byHand: from the settings. Then it stays while you use the Mac, until you press the deck or stop it
+    func startSaver(byHand: Bool = false) {
+        guard let s = Saver.shared, let kind = Prefs.shared.saver, !resting, !sleeping, !switching, link != nil || window?.isVisible == true else { return }
+        log("the screensaver starts"); trial = byHand; deck.releaseAll()
+        if byHand { studio.trying = false }
+        deck.connections.dark = true
+        let t = deck.now.touch; deck.saving = true
+        s.start(kind, painter, lamps: t.color == "match" ? (deck.lampPower, t.flat == true) : nil, glow: { [lamps = deck.lamps] s in
+            lamps.set(s.map { c in (0..<3).map { i in c.reduce(0) { $0 + $1[i] } / Double(c.count) } }, strips: s[0].count > 1 ? s : nil)
+        }) { [weak self] in Saver.Scene(self?.deck.now.wall ?? "std-violet") }
+        studio.saving = true
+    }
+    /// show: the buttons come back at once
+    func endSaver(show: Bool = true) {
+        guard saving else { return }
+        Saver.shared?.stop(); trial = false; studio.saving = false; deck.saving = false; deck.connections.dark = resting || sleeping
+        log("the screensaver ends")
+        if show { painter.cover(false); Motion.shared.poke(); room?.refresh() }
+    }
     /// pages that open with an app; leaving the app brings the page before back
     func front(_ id: String) {
         if id == Bundle.main.bundleIdentifier { return }
@@ -305,6 +338,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         Power.shared.signs.sky = 0                      // moving wallpapers get another chance
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.measure() }
         tick()
+        Saver.shared?.look()
     }
     func measure() { if let w = window, w.isVisible, Tilt.can { let z = Tilt.wide * w.backingScaleFactor; Power.shared.measure(CGSize(width: studio.neo.width * z, height: studio.neo.height * z)) } }
     func windowWillClose(_ n: Notification) {
@@ -346,7 +380,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         func yes(_ b: Bool) -> String { b ? "yes" : "no" }
         let i = ProcessInfo.processInfo, c = deck.connections, w = deck.now.wall, all = Set(Kind.list.flatMap(\.1).map(\.id) + ["plugin"])
         var l = ["Liquid Deck \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "test") (\(FileManager.default.fileExists(atPath: Bundle.main.bundlePath + "/Contents/Helpers/node") ? "download" : "own build")), macOS \(i.operatingSystemVersionString.replacingOccurrences(of: "Version ", with: "")), \(sys("hw.model")), \(sys("machdep.cpu.brand_string")), \(i.physicalMemory >> 30) GB",
-                 "\(Board.now.name): \(status)\(sleeping || resting ? " (dark)" : ""), \(layout.layout.pages.count) pages, \(plugins.installed.count) plugins",
+                 "\(Board.now.name): \(status)\(sleeping || resting ? " (dark)" : saving ? " (screensaver)" : ""), \(layout.layout.pages.count) pages, \(plugins.installed.count) plugins",
                  "Accessibility \(yes(AXIsProcessTrusted())), Input Monitoring \(yes(IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted))",
                  "Spotify login \(c.spotify), usage \(yes(c.usage)), usage check \(yes(c.check)), Claude messages \(yes(c.messages)), Wave Link \(c.wave)",
                  "Performance \(Prefs.shared.power.rawValue), low power \(Power.shared.why?.rawValue ?? "no"), 3D \(yes(Tilt.works)), live glass \(yes(room?.live == true)), wallpaper \(Walls.builtIn.contains { $0.0 == w } ? w : "own")"]
@@ -394,7 +428,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         l.onGone = { [weak self, weak l] in DispatchQueue.main.async { if let self, let l, self.link === l { self.lost("unplugged") } } }
         l.onDial = { [weak self] e in DispatchQueue.main.async { guard let self, self.woken() else { return }; self.deck.byMouse = false; self.deck.dial(e) } }
         (l as? DeckDevice)?.start()
-        link = l; resting = false; deck.connections.dark = false; used = Date()
+        endSaver(show: false); link = l; resting = false; deck.connections.dark = false; used = Date()
         painter.attach(l)
         host.start()
         status = "Connected"
@@ -402,14 +436,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func lost(_ why: String) {
         guard let l = link else { return }
         log("\(Board.now.name) lost: \(why)")
-        deck.releaseAll(); painter.detach(logo: false); link = nil; l.close()
+        endSaver(show: false); deck.releaseAll(); painter.detach(logo: false); link = nil; l.close()
         status = App.absent
     }
     func letGo() {
         guard let l = link else { return }
-        deck.releaseAll(); painter.detach(logo: true); link = nil; l.close()
+        endSaver(show: false); deck.releaseAll(); painter.detach(logo: true); link = nil; l.close()
     }
-    func sleep() { log("Mac goes to sleep"); deck.releaseAll(); painter.sleep(mac: true); sleeping = true; deck.connections.dark = true }
+    func sleep() { log("Mac goes to sleep"); endSaver(show: false); deck.releaseAll(); painter.sleep(mac: true); sleeping = true; deck.connections.dark = true }
     func wake() { log("Mac woke up"); sleeping = false; resting = false; deck.connections.dark = false; used = Date(); Power.shared.signs.sky = 0; painter.wake(); plugins.wake(); tick() }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
@@ -564,7 +598,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "measure": Power.most = Double(w[1])!; measure()
                     case "powered": print("POWER \(Power.shared.why?.rawValue ?? "full") solid=\(Tilt.works) frames=\(Motion.shared.frames) dark=\(resting) rest=\(Prefs.shared.rest)")
                     case "away": idle = Double(w[1])!; used = Date(timeIntervalSinceNow: -idle!); tick()
-                    case "nap": print("NAP \(fake?.nap ?? -1)")
+                    case "saver": switch w[1] {                    // saver clock 5: this one, after 5 minutes; none, now, stop, look
+                        case "now": studio.preview(true)
+                        case "stop": studio.preview(false)
+                        case "look": let s = Saver.shared; print("SAVER \(s?.running ?? "-") frames=\(s?.frames ?? 0) sent=\(s?.sent ?? 0) ms=\(String(format: "%.1f", (s?.times.sorted() ?? []).dropFirst((s?.times.count ?? 0) / 2).first ?? 0)) mirrors=\(s?.mirrors ?? 0) face=\(s?.face != nil) dark=\(resting)")
+                        default: Prefs.shared.saver = w[1] == "none" ? nil : w[1]; if w.count > 2 { Prefs.shared.saverAfter = Int(w[2])! }
+                    }
+                    case "bright": studio.brightness = Double(w[1])!; studio.setBrightness(Int(w[1])!)
+                    case "nap": print("NAP \(fake?.nap ?? -1) bright=\(fake?.bright ?? -1)")
                     case "mute": FakeDeck.mute = w[1] == "on"
                     case "try": studio.trying = w[1] == "on"
                     case "tilt": print("TILT \(String(format: "%.2f", Tilt.seen)) yaw=\(Int(Tilt.pose.yaw.rounded())) pitch=\(Int(Tilt.pose.pitch.rounded()))")

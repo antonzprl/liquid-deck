@@ -49,13 +49,17 @@ unplug
 mute on
 wait .3
 plug
+wait .3
+bright 60
+touch red
 wait 3.4
 down 3
 wait .3
 snap mute
 up 3
-wait 1
+wait 1.5
 nap
+undo
 mute off
 board neo
 wait 2.5
