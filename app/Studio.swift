@@ -53,6 +53,7 @@ final class Studio: ObservableObject {
     @Published var status = ""
     @Published var connected = false
     @Published var drag: Drag?
+    @Published var desk: IconDesk?                            // the icon editor is open
     @Published var hot: Int?
     @Published var barDrag: (kind: String, at: CGPoint)?      // an Infobar from the library
     @Published var shelf = 0                                  // library: 0 buttons, 1 Infobars
@@ -127,13 +128,14 @@ final class Studio: ObservableObject {
         if pick != .bar && pick != .touch && !pick.isPanel { pick = .page }
     }
     /// another model was plugged in, with its own pages
-    func boardChanged() { pageIndex = deck.page; drag = nil; hot = nil; barDrag = nil; landed = nil; shelf = 0; if !pick.isPanel { pick = .page }; photos = Walls.myPhotos() }
+    func boardChanged() { closeIcon(keep: false); pageIndex = deck.page; drag = nil; hot = nil; barDrag = nil; landed = nil; shelf = 0; if !pick.isPanel { pick = .page }; photos = Walls.myPhotos() }
     func edit(_ k: String = "", _ f: (inout Page) -> Void) {
         let i = min(pageIndex, store.layout.pages.count - 1)
         store.edit(k.isEmpty ? "" : "\(page.id)-\(k)") { f(&$0.pages[i]) }
     }
     func editKey(_ slot: Int, _ k: String = "", _ f: (inout Key) -> Void) { edit(k.isEmpty ? "" : "\(slot)-\(k)") { p in if var b = p.own(slot) { f(&b); p.slots[slot] = b } } }
     func undo() {
+        if let desk { desk.undo(); return }
         store.undo()
         if case .key(let i) = pick, page.slots[i] == nil { pick = .page }
     }
@@ -343,7 +345,7 @@ final class Studio: ObservableObject {
         a.addButton(withTitle: "Remove"); a.addButton(withTitle: "Cancel")
         if a.runModal() == .alertFirstButtonReturn { plugins?.remove(uuid) }
     }
-    private func say(_ title: String, _ text: String) { let a = NSAlert(); a.messageText = title; a.informativeText = text; a.runModal() }
+    func say(_ title: String, _ text: String) { let a = NSAlert(); a.messageText = title; a.informativeText = text; a.runModal() }
     static func choosePicture(_ done: @escaping (String) -> Void) {
         let o = NSOpenPanel(); o.allowedContentTypes = [.image]; o.prompt = "Use Picture"
         o.begin { r in

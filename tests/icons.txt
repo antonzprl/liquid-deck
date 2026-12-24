@@ -1,0 +1,84 @@
+window
+wait .5
+icon new 5
+wait .6
+icon show
+icon list
+icon add shape circle
+icon show
+click 60 149
+wait .3
+icon show
+drag 100 109 100 175
+wait .6
+icon show
+drag 600 330 700 380
+wait .6
+icon show
+click 218 149
+wait .3
+icon show
+icon undo
+icon undo
+icon group
+icon add text Aa
+icon move 0 on1
+icon show
+icon move 1 0
+icon show
+wait .4
+shot editor
+icon undo
+icon undo
+icon undo
+icon undo
+icon show
+icon back! {"kind":"gradient","a":"#5e5ce6","b":"#1c1c3c"}
+icon style dark
+icon done
+icon show
+icon list
+icon new 6
+icon glass on
+icon done
+icon new 1
+icon style clear
+icon done
+key 7 {"kind":"custom","label":"Star","icon":"own:gone"}
+key 2 {"kind":"custom","label":"Star","icon":"own:gone"}
+wait .6
+icon list
+scene 5
+scene 6
+scene 1
+scene 7
+snap rest
+down 5
+wait .4
+snap press
+up 5
+wait .3
+icon import tests/icons/Odd.icon
+icon show
+icon import tests/icons/Bulb.icon
+wait .5
+icon show
+icon export .test/icons/Bulb Two.icon
+icon export .test/icons/one.png
+icon style dark
+icon export .test/icons/dark.png
+icon import .test/icons/Bulb Two.icon
+icon show
+icon export .test/icons/two.png
+icon import tests
+icon show
+shot bulb
+icon back
+pick 5
+wait .6
+shot key
+icon delete My Icon 1
+wait .6
+icon list
+scene 5
+snap gone

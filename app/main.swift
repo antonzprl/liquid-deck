@@ -27,6 +27,9 @@ func log(_ s: String) {
     }
 }
 
+/// draws icons of Icon Composer as pictures, to compare them with Apple's: --icon NAME.icon normal|dark|clear|tinted SIDE OUT.png, as many as you like
+if let i = CommandLine.arguments.firstIndex(of: "--icon") { exit(IconFile.compare(Array(CommandLine.arguments.dropFirst(i + 1)))) }
+
 /// tests only: looks active without taking the keyboard away (Liquid Glass is drawn fully only in the active window)
 final class AwakeWindow: NSWindow {
     override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r }
@@ -43,11 +46,12 @@ final class AwakeWindow: NSWindow {
     /// NEO_ZOOM=2: everything twice as big and twice as fine, for a sharp picture of the window from a Mac whose displays are not Retina
     static let zoom = CGFloat(Double(ENV["NEO_ZOOM"] ?? "") ?? 1)
     override var backingScaleFactor: CGFloat { max(super.backingScaleFactor, Self.zoom) }
-    func enlarge<A: View, B: View>(_ v: FirstClick<A>, _ corner: FirstClick<B>) {
+    func enlarge<A: View, B: View, C: View>(_ v: FirstClick<A>, _ corner: FirstClick<B>, _ left: FirstClick<C>) {
         let size = frame.size, big = NSSize(width: size.width * Self.zoom, height: size.height * Self.zoom), box = NSView(frame: NSRect(origin: .zero, size: big))
         setContentSize(big); contentView = box; box.setBoundsSize(size)
         v.frame = NSRect(origin: .zero, size: size); v.additionalSafeAreaInsets = NSEdgeInsets(top: 52 - 52 / Self.zoom, left: 0, bottom: 0, right: 0); box.addSubview(v)
         corner.frame = NSRect(x: size.width - 620, y: size.height - 59, width: 620, height: 52); corner.safeAreaRegions = []; box.addSubview(corner)
+        left.frame = NSRect(x: 84, y: size.height - 59, width: 240, height: 52); left.safeAreaRegions = []; box.addSubview(left)
         for (i, t) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {          // the real three can't be enlarged
             standardWindowButton(t)?.isHidden = true; let b = NSView(frame: NSRect(x: 19 + 23 * CGFloat(i), y: size.height - 33, width: 14, height: 14)); b.wantsLayer = true
             b.layer!.cornerRadius = 7; b.layer!.backgroundColor = [NSColor.systemRed, .systemYellow, .systemGreen][i].cgColor; box.addSubview(b)
@@ -116,6 +120,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         Power.shared.onChange = { [unowned self] in Motion.shared.pace(); deck.connections.tellEngine(); room?.refresh() }
         Power.shared.start()
         Apps.shared.onChange = { [unowned self] in deck.sync(); moved(); studio.objectWillChange.send() }
+        Icons.shared.onChange = { [unowned self] in deck.sync(); moved(); studio.objectWillChange.send() }
         Apps.shared.start()
         Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [unowned self] _ in Apps.shared.ask(sleeping || resting || switching || link == nil ? [] : deck.now.slots.compactMap { k in k?.press == nil ? nil : k.flatMap(Apps.opens) }) }
         Motion.shared.allowed = { [unowned self] in !sleeping && !resting && !quitting && !switching && room?.live == true && (link != nil || window?.isVisible == true) }
@@ -264,7 +269,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             w.toolbar = NSToolbar(); w.toolbarStyle = .unified           // puts the three buttons at the height of the top row
             let bar = NSTitlebarAccessoryViewController(); bar.layoutAttribute = .trailing
             bar.view = FirstClick(rootView: TopRight(s: studio)); bar.view.frame.size = NSSize(width: 620, height: 52)
-            if AwakeWindow.zoom > 1, let a = w as? AwakeWindow { a.enlarge(FirstClick(rootView: RootView(s: studio)), FirstClick(rootView: TopRight(s: studio))) } else { w.contentView = FirstClick(rootView: RootView(s: studio)); w.addTitlebarAccessoryViewController(bar) }
+            let back = NSTitlebarAccessoryViewController(); back.layoutAttribute = .leading
+            back.view = FirstClick(rootView: TopLeft(s: studio)); back.view.frame.size = NSSize(width: 240, height: 52); w.addTitlebarAccessoryViewController(back)
+            if AwakeWindow.zoom > 1, let a = w as? AwakeWindow { a.enlarge(FirstClick(rootView: RootView(s: studio)), FirstClick(rootView: TopRight(s: studio)), FirstClick(rootView: TopLeft(s: studio))); w.removeTitlebarAccessoryViewController(at: 0) } else { w.contentView = FirstClick(rootView: RootView(s: studio)); w.addTitlebarAccessoryViewController(bar) }
             w.contentMinSize = NSSize(width: 1020, height: 640)
             w.center(); if FAKE == nil { w.setFrameAutosaveName("main") }
             window = w
@@ -284,9 +291,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         deck.mirror = true
         }
-        if FAKE != nil {       // test clicks reach an inactive window only like this
-            let on: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
-            for c in ["NSView", "NSScrollView", "NSClipView"] + (window!.contentView.map(allClasses) ?? []) { if let k = NSClassFromString(c) { class_replaceMethod(k, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(on), "B@:@") } }
+        if FAKE != nil {
+            reachable()
             (window as? AwakeWindow)?.hideAway(); window?.orderFrontRegardless(); return
         }
         NSApp.setActivationPolicy(.regular)
@@ -298,7 +304,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func measure() { if let w = window, w.isVisible, Tilt.can { let z = Tilt.wide * w.backingScaleFactor; Power.shared.measure(CGSize(width: studio.neo.width * z, height: studio.neo.height * z)) } }
     func windowWillClose(_ n: Notification) {
         if room == nil { deck.mirror = false; painter.watch(nil); deck.onMirror = nil; faces.now = [:] }
-        layout.save(); studio.trying = false
+        studio.closeIcon(keep: false); layout.save(); studio.trying = false
         if FAKE == nil { NSApp.setActivationPolicy(.accessory) }
         // you only set up a model that isn't there: the real one goes back to work
         if link == nil, !quitting, let b = present().first(where: { $0 !== Board.now }) { DispatchQueue.main.async { self.choose(b) } }
@@ -314,17 +320,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         _ = menu("Liquid Deck", [("About Liquid Deck", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), nil, ("Settings…", #selector(openSettings), ","), ("Open at Login", #selector(toggleLogin), ""), nil,
                               ("Hide Liquid Deck", #selector(NSApplication.hide(_:)), "h"), nil, ("Quit Liquid Deck", #selector(quit), "q")])
-        _ = menu("File", [("New Page", #selector(newPage), "n"), ("Save", #selector(saveNow), "s"), nil, ("Close Window", #selector(NSWindow.performClose(_:)), "w")])
+        _ = menu("File", [("New Page", #selector(newPage), "n"), ("New Icon", #selector(newIcon), ""), ("Save", #selector(saveNow), "s"), nil, ("Close Window", #selector(NSWindow.performClose(_:)), "w")])
         _ = menu("Edit", [("Undo", #selector(undoChange), "z"), nil, ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
         NSApp.windowsMenu = menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
         NSApp.mainMenu = bar
     }
-    @objc func newPage() { showWindow(); studio.addPage() }
+    @objc func newPage() { showWindow(); studio.closeIcon(keep: false); studio.addPage() }
+    @objc func newIcon() { showWindow(); studio.openIcon(nil, slot: studio.desk?.slot) }
     @objc func saveNow() { layout.saveNow() }
     @objc func undoChange() {
         if let t = window?.firstResponder as? NSTextView, t.undoManager?.canUndo == true { t.undoManager?.undo() } else { studio.undo() }
     }
-    @objc func openSettings() { showWindow(); studio.pick = .settings }
+    @objc func openSettings() { showWindow(); studio.closeIcon(keep: false); studio.pick = .settings }
     @objc func toggleLogin() { Login.set(!Login.on) }
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
         if i.action == #selector(toggleLogin) { i.state = Login.on ? .on : .off }
@@ -371,7 +378,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func wake() { log("Mac woke up"); sleeping = false; resting = false; used = Date(); Power.shared.signs.sky = 0; painter.wake(); plugins.wake(); tick() }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
-        if !quitting { quitting = true; layout.save(); letGo(); host.stop(); plugins.stopAll(); log("quit"); logQ.sync {} }
+        if !quitting { quitting = true; studio.desk?.flush(); layout.save(); letGo(); host.stop(); plugins.stopAll(); log("quit"); logQ.sync {} }
         return .terminateNow
     }
 
@@ -429,6 +436,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     // ---------- simulated deck ----------
     func allClasses(_ v: NSView) -> [String] { v.layoutSubtreeIfNeeded(); return [NSStringFromClass(type(of: v))] + v.subviews.flatMap(allClasses) }
+    /// test clicks reach an inactive window only like this. Again after the editor opened: it brings views of its own
+    func reachable() {
+        let on: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
+        for c in ["NSView", "NSScrollView", "NSClipView"] + (window!.contentView.map(allClasses) ?? []) { if let k = NSClassFromString(c) { class_replaceMethod(k, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(on), "B@:@") } }
+    }
     func shot(_ name: String) {
         guard let w = window else { return }
         var code: Int32 = 1
@@ -449,6 +461,37 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         send(.leftMouseDown, pts[0])
         for (i, p) in pts.enumerated().dropFirst() { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.02) { send(.leftMouseDragged, p) } }
         if lift { DispatchQueue.main.asyncAfter(deadline: .now() + Double(pts.count) * 0.02 + 0.03) { send(.leftMouseUp, pts.last!) } }
+    }
+    /// the icon editor
+    func icon(_ w: [String]) {
+        let rest = w.dropFirst().joined(separator: " "), d = studio.desk
+        switch w[0] {
+        case "new": studio.openIcon(nil, slot: Int(rest)); DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.reachable() }
+        case "open": let a = w[1].split(separator: "@").map(String.init); studio.openIcon(Icons.shared.all.first { $0.name == a[0] }, slot: a.count > 1 ? Int(a[1]) : nil)
+        case "done": studio.closeIcon(keep: true)
+        case "back": studio.closeIcon(keep: false)
+        case "undo": studio.undo()
+        case "key": if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: w.count > 2 ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: UInt16(w[1])!) { NSApp.sendEvent(e) }
+        case "import": studio.importIcon(URL(fileURLWithPath: rest))
+        case "export": studio.exportIcon(URL(fileURLWithPath: rest), picture: rest.hasSuffix(".png"))
+        case "add": if w[1] == "picture" { d?.add(picture: URL(fileURLWithPath: w[2])) } else { d?.add(w[1], w[2...].joined(separator: " ")) }
+        case "sel": d?.sel = w[1] == "back" ? .back : d!.lines[Int(w[1])!].sel
+        case "style": d?.edit { $0.style = w[1] }
+        case "glass": d?.edit { $0.glass = w[1] == "on" }
+        case "group": d?.group()
+        case "remove": d?.remove()
+        case "copy": d?.duplicate()
+        case "move": let l = d!.lines[Int(w[1])!]; if w[2].hasPrefix("on") { d?.move(l, gap: 0, onto: d!.lines[Int(w[2].dropFirst(2))!].id) } else { d?.move(l, gap: Int(w[2])!, right: w.count > 3) }
+        case "layer": if case .layer(let id)? = d?.sel, let v = (try? JSONSerialization.jsonObject(with: Data(rest.utf8))) as? [String: Any] {       // some of its values
+            d?.change(layer: id) { l in guard var o = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(l))) as? [String: Any] else { return }; o.merge(v) { $1 }; if let n = try? JSONDecoder().decode(IconLayer.self, from: JSONSerialization.data(withJSONObject: o)) { l = n } } }
+        case "part": if let l = d?.lines.first(where: { $0.sel == d?.sel }), let v = (try? JSONSerialization.jsonObject(with: Data(rest.utf8))) as? [String: Any], let id = d?.icon.parts[l.part].id {
+            d?.change(part: id) { p in guard var o = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(p))) as? [String: Any] else { return }; o.merge(v) { $1 }; if let n = try? JSONDecoder().decode(IconPart.self, from: JSONSerialization.data(withJSONObject: o)) { p = n } } }
+        case "back!": if let f = try? JSONDecoder().decode(Fill.self, from: Data(rest.utf8)) { d?.back { $0 = f } }
+        case "show": print("ICON " + (d.map { d in "\(d.icon.name)|\(d.icon.worn.rawValue)|glass=\(d.icon.glass)|undo=\(d.past.count)|sel=\(d.lines.firstIndex { $0.sel == d.sel } ?? -1)|box=\(d.box.map { "\(Int($0.minX.rounded())),\(Int($0.minY.rounded())),\(Int($0.width.rounded())),\(Int($0.height.rounded()))" } ?? "none")|" + d.lines.map { ($0.inside ? ">" : "") + ($0.folder ? "/" : "") + $0.name + ($0.hidden ? "-" : "") }.joined(separator: ",") } ?? "closed"))
+        case "list": print("ICONS " + Icons.shared.all.map(\.name).joined(separator: "|") + " on " + deck.now.slots.enumerated().compactMap { i, k in k.flatMap(Icons.worn).map { "\(i):" + (Icons.shared.icon($0)?.name ?? "gone") } }.joined(separator: "|"))
+        case "delete": if let i = Icons.shared.all.first(where: { $0.name == rest }) { studio.deleteIcon(i) }
+        default: print("? icon", w)
+        }
     }
     func listenForTestCommands() {
         setvbuf(stdout, nil, _IONBF, 0); Dial.test = []
@@ -541,6 +584,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "faces": print("FACES " + (0..<Board.now.keys).compactMap { i in deck.now.key(i).flatMap { k in k.kind == "plugin" ? "\(i):" + (plugins.face("p\(deck.now.id)-\(i)", k).title ?? "-") : nil } }.joined(separator: " "))
                     case "settings": print("SETTINGS " + (deck.now.key(Int(w[1])!)?.opts?["settings"] ?? "-"))
                     case "import": studio.importElgato(URL(fileURLWithPath: w[1...].joined(separator: " ")))
+                    case "icon": icon(Array(w.dropFirst()))
+                    case "hit": let v = window!.contentView!, h = v.superview!.hitTest(NSPoint(x: Double(w[1])!, y: v.bounds.height - Double(w[2])!)); var c: NSView? = h, o: [String] = []; while let x = c { o.append(NSStringFromClass(type(of: x)).suffix(60) + "\(Int(x.frame.width))x\(Int(x.frame.height))"); c = x.superview }; print("HIT", o.joined(separator: " < "))
                     case "quit": NSApp.terminate(nil)
                     default: print("?", line)
                     }

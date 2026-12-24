@@ -67,6 +67,8 @@ final class Deck {
         if k.kind == "wave", (label ?? "").isEmpty { label = k.opts?["channelName"] }
         if let a = Apps.path(k), let f = Apps.shared.file(a) { look["app"] = f; icon = nil }           // the app draws it instead of the glass; the engine only without live glass
         else if k.original == false, icon == nil, k.kind == "app", let a = Apps.opens(k) { icon = Apps.shared.file(a) }        // small, on glass
+        else if let f = Icons.face(k) { look["app"] = f.file; look["appOnGlass"] = f.glass ? "1" : nil; icon = nil }
+        else if Icons.worn(k) != nil { icon = Icons.glyph(k) }
         look["icon"] = icon; look["color"] = k.color; look["tint"] = k.tint
         if let i = icon, Pictures.isOwn(i) {          // glass version unless you want it as it is
             if k.original == true { look["full"] = "1" } else if let g = Pictures.glass(i) { look["icon"] = g; look["glyph"] = "1" }

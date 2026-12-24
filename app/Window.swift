@@ -50,10 +50,11 @@ struct Chip: View {
     var body: some View {
         let kind = Kind.of(key), label = key.label ?? ""
         let face = VStack(spacing: size * 0.04) {
-            Glyph(name: key.icon ?? kind.icon, size: size * (label.isEmpty ? 0.36 : 0.28), color: key.color.map(Color.init(hex:)) ?? .white)
+            Glyph(name: Icons.glyph(key) ?? kind.icon, size: size * (label.isEmpty ? 0.36 : 0.28), color: key.color.map(Color.init(hex:)) ?? .white)
             if !label.isEmpty { Text(label).font(.system(size: size * 0.13, weight: .semibold)).lineLimit(1).padding(.horizontal, size * 0.08) }
         }
-        if let a = Apps.path(key) { AppKey(path: a, name: label, top: key.labelAt == "top", size: size) }
+        if let a = Apps.path(key) { AppKey(name: label, top: key.labelAt == "top", size: size) { AppFace(path: a, size: $0) } }
+        else if let f = Icons.face(key) { AppKey(name: label, top: key.labelAt == "top", size: size) { OwnFace(icon: f.icon, image: f.image, size: $0, look: f.icon.look(on: look ?? key.glass ?? standard)) } }
         else if GlassLayer.works {
             ZStack { Sample(look: tinted, size: size); face }.frame(width: size, height: size)
         } else {
@@ -63,11 +64,23 @@ struct Chip: View {
     var tinted: GlassLook { var g = look ?? key.glass ?? standard; if let t = key.tint { g.tint = t; g.tintAmount = 0.8 }; return g }
 }
 /// a key that is an app's icon, with or without a name
-struct AppKey: View {
-    let path, name: String, top: Bool, size: CGFloat
+struct AppKey<V: View>: View {
+    let name: String, top: Bool, size: CGFloat
+    @ViewBuilder let face: (CGFloat) -> V
     var body: some View {
         let t = Text(name).font(.system(size: size * 0.14, weight: .semibold)).lineLimit(1).fixedSize()
-        VStack(spacing: size * 0.04) { if !name.isEmpty && top { t }; AppFace(path: path, size: size * (name.isEmpty ? 1 : 0.74)); if !name.isEmpty && !top { t } }.frame(width: size, height: size)
+        VStack(spacing: size * 0.04) { if !name.isEmpty && top { t }; face(size * (name.isEmpty ? 1 : 0.74)); if !name.isEmpty && !top { t } }.frame(width: size, height: size)
+    }
+}
+/// one of your own icons in the window, on live glass if it has some
+struct OwnFace: View {
+    let icon: Icon, image: CGImage?, size: CGFloat
+    var look = GlassLook()
+    var body: some View {
+        ZStack {
+            if icon.onGlass { if GlassLayer.works { Sample(look: { var g = look; g.size = 1; return g }(), size: size) } else { Color.clear.frame(width: size, height: size).liquid(.rect(cornerRadius: size * 0.26, style: .continuous)) } }
+            if let image { Image(decorative: image, scale: 1).resizable().interpolation(.high).frame(width: size / Apps.body, height: size / Apps.body) }
+        }.frame(width: size, height: size)
     }
 }
 /// the volume, one piece of glass across both keys, for library and settings
@@ -90,13 +103,15 @@ struct RootView: View {
         ZStack {
             Backdrop(wall: s.page.wall)
             VStack(spacing: 0) {
-                TopBar().frame(height: 52)
+                TopBar(s: s).frame(height: 52)
+                if let d = s.desk { IconEditor(s: s, d: d).id(d.icon.id).padding([.horizontal, .bottom], 10) } else {
                 HStack(spacing: 10) {
                     Library(s: s).frame(width: 238).panel().zIndex(-1)
                     VStack(spacing: 18) { Spacer(minLength: 0); ModeSwitch(s: s); NeoView(s: s).id(Board.now.id).zIndex(1); Pages(s: s); Spacer(minLength: 0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle()).onTapGesture { s.pick = .page }
                     Inspector(s: s).frame(width: 290).panel().zIndex(-1)
                 }.padding([.horizontal, .bottom], 10)
+                }
             }
             if let d = s.drag, d.from == nil {       // from the library; buttons on the deck move themselves
                 Ghost(drag: d, k: max(0.6, s.neo.width / Board.now.face.width)).position(d.at).allowsHitTesting(false)
@@ -134,13 +149,18 @@ struct Ghost: View {
 extension View { func lifted(_ on: Bool) -> some View { scaleEffect(on ? 1.1 : 1).shadow(color: .black.opacity(on ? 0.35 : 0), radius: 16, y: 10) } }
 
 struct TopBar: View {
-    var body: some View { HStack { Text("Liquid Deck").font(.system(size: 15, weight: .semibold)).padding(.leading, 94); Spacer() } }
+    @ObservedObject var s: Studio
+    var body: some View { HStack { Text(s.desk == nil ? "Liquid Deck" : "").font(.system(size: 15, weight: .semibold)).padding(.leading, 94); Spacer() } }
 }
 /// sits in the window's title bar, which keeps clicks for itself otherwise
 struct TopRight: View {
     @ObservedObject var s: Studio
     var body: some View {
         HStack(spacing: 14) {
+            if let d = s.desk { IconButtons(s: s, d: d) } else { usual }
+        }.font(.system(size: 13)).foregroundStyle(.white).environment(\.colorScheme, .dark).padding(.trailing, 12).padding(.bottom, 14).frame(width: 620, height: 52, alignment: .trailing)
+    }
+    @ViewBuilder private var usual: some View {
             let quiet = s.connected || s.status == App.absent         // without one you can still set everything up
             Button { s.pick = s.pick == .decks ? .page : .decks } label: {
                 HStack(spacing: 7) {
@@ -156,7 +176,6 @@ struct TopRight: View {
                 .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule).opacity(s.store.past.isEmpty ? 0.4 : 1).disabled(s.store.past.isEmpty).help("Undo the last change (⌘Z)")
             Button { s.pick = s.pick == .settings ? .page : .settings } label: { Image(systemName: "gearshape.fill").font(.system(size: 14, weight: .semibold)).frame(width: 30, height: 30).contentShape(Circle()) }
                 .buttonStyle(.plain).glassEffect(.regular.tint(s.pick == .settings ? .white.opacity(0.18) : nil).interactive(), in: .circle).help("Settings (⌘,)").accessibilityLabel("Settings")
-        }.font(.system(size: 13)).foregroundStyle(.white).environment(\.colorScheme, .dark).padding(.trailing, 12).padding(.bottom, 14).frame(width: 620, height: 52, alignment: .trailing)
     }
 }
 
@@ -189,7 +208,8 @@ struct Library: View {
                         }
                     }
                     if groups.isEmpty { Text("No button called “\(s.query)”.").foregroundStyle(.white.opacity(0.6)).padding(.top, 20) }
-                    if q.isEmpty { Button("Install Elgato Plugin…") { s.choosePlugin() }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium).help("Runs plugins made for Elgato’s Stream Deck app") }
+                    if q.isEmpty { Button("Install Elgato Plugin…") { s.choosePlugin() }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium).help("Runs plugins made for Elgato’s Stream Deck app")
+                        Button("My Icons…") { s.openIcon(Icons.shared.all.first) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium).help("Make your own icons with layers of Liquid Glass") }
                 }.padding(14)
                 }
             }.scrollIndicators(.never)
@@ -535,7 +555,8 @@ struct Thumb: View {
                         ZStack {
                             Slice(wall: page.wall, i: i)
                             if let k = page.own(i), let a = Apps.path(k) { AppFace(path: a, size: 15 * q) }
-                            else if let k = page.own(i) { RoundedRectangle(cornerRadius: 4 * q, style: .continuous).fill(k.tint.map(Color.init(hex:)) ?? .white.opacity(0.3)).frame(width: 15 * q, height: 15 * q); Glyph(name: k.icon ?? Kind.of(k).icon, size: 7 * q) }
+                            else if let k = page.own(i), let f = Icons.face(k) { if f.glass { RoundedRectangle(cornerRadius: 4 * q, style: .continuous).fill(.white.opacity(0.3)).frame(width: 15 * q, height: 15 * q) }; Image(decorative: f.image, scale: 1).resizable().interpolation(.high).frame(width: 15 * q / Apps.body, height: 15 * q / Apps.body) }
+                            else if let k = page.own(i) { RoundedRectangle(cornerRadius: 4 * q, style: .continuous).fill(k.tint.map(Color.init(hex:)) ?? .white.opacity(0.3)).frame(width: 15 * q, height: 15 * q); Glyph(name: Icons.glyph(k) ?? Kind.of(k).icon, size: 7 * q) }
                         }.frame(width: z, height: z).clipShape(.rect(cornerRadius: 3 * q))
                     }
                 }

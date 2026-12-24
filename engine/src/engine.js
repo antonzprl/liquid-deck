@@ -337,7 +337,7 @@ function face(ctx, layers) {
     const own = looks.get(ctx) || {};
     if (own.app && !GLASS) {      // without live glass the icon is drawn here: as big as the glass, 824 of its 1024 pixels are the icon
       const w = 144 * size * (own.label ? 0.74 : 1) * 1024 / 824, y = 72 + (!own.label ? 0 : own.labelAt === "top" ? 13.5 : -18) * size / B_REST;
-      layers = [{ t: "bg", p: path.join(th.bg, `c${p.c}r${p.r}.png`) }, { t: "img", p: own.app, x: +(72 - w / 2).toFixed(2), y: +(y - w / 2).toFixed(2), w: +w.toFixed(2), h: +w.toFixed(2), dim: 0 }].concat(layers);
+      layers = [own.appOnGlass && !own.label ? bubTile(p, th, size, st, tileLit) : { t: "bg", p: path.join(th.bg, `c${p.c}r${p.r}.png`) }, { t: "img", p: own.app, x: +(72 - w / 2).toFixed(2), y: +(y - w / 2).toFixed(2), w: +w.toFixed(2), h: +w.toFixed(2), dim: 0 }].concat(layers);
     } else layers = [{ ...bubTile(p, th, size, st, tileLit), ...(tn ? { tn } : {}), ...(GLASS ? { k: +ik.toFixed(4), p1: +st.p.toFixed(3) } : {}) }].concat(layers);
   }
   layers = layers.map((l) => (l.t === "sym" || l.t === "text" || l.t === "claude") && l.sd === undefined ? { ...l, sd: true } : l);

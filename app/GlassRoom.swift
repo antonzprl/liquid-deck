@@ -12,7 +12,7 @@ struct SceneInput: Equatable {
     var ripple = -1.0, voice = 0.0, turn = 0.0, glass = true
     var strip: [KnobFace] = []              // the fields of the touch strip
     var below = ""                          // wallpaper under the glass
-    var icon: CGImage?, named = 0           // an app's icon instead of glass; its name: 1 below it, -1 above it
+    var icon: CGImage?, named = 0           // an app's icon instead of glass, or your own one, which may lie on glass; its name: 1 below it, -1 above it
     var dot = false, badge = ""             // the app is open; another device hands it over: which kind
     static func == (a: SceneInput, b: SceneInput) -> Bool {
         guard a.strip == b.strip else { return false }
@@ -111,7 +111,7 @@ final class SceneLayer: CALayer {
         if i.form == .tall { let h = r.height * max(0, min(1, i.pane.level)); fill.frame = CGRect(x: 0, y: r.height - h, width: r.width, height: h); fill.backgroundColor = glass.hexColor(i.fill, 1) }
         let lit = max(0, min(1, i.pane.lit))
         glow.isHidden = lit <= 0; glow.frame = clip.bounds
-        glow.colors = i.icon != nil ? [CGColor(gray: 0, alpha: 0.24 * lit), CGColor(gray: 0, alpha: 0.24 * lit)] : [CGColor(gray: 1, alpha: 0.24 * lit), CGColor(gray: 1, alpha: 0.05 * lit)]      // a pressed icon gets darker, as on the home screen
+        glow.colors = i.icon != nil && !i.glass ? [CGColor(gray: 0, alpha: 0.24 * lit), CGColor(gray: 0, alpha: 0.24 * lit)] : [CGColor(gray: 1, alpha: 0.24 * lit), CGColor(gray: 1, alpha: 0.05 * lit)]      // a pressed icon gets darker, as on the home screen
         edge.isHidden = look.glow <= 0 || i.hidden || !i.glass; edge.frame = clip.bounds.insetBy(dx: -r.width * 0.12, dy: -r.height * 0.12)
         edge.colors = [0, 0, 0.3 * look.glow, 0.75 * look.glow].map { CGColor(gray: 1, alpha: $0) }; edge.locations = [0, 0.4, 0.75, 1]
         ring.isHidden = i.ripple < 0 || i.ripple >= 1
@@ -159,7 +159,15 @@ final class Alive: ObservableObject {
     }
 }
 
+/// one of your own icons on a key
+func wear(_ i: inout SceneInput, _ icon: Icon, _ image: CGImage?, _ k: Key?) {
+    i.icon = image; i.glass = icon.onGlass; i.look = icon.look(on: i.look)
+    i.named = (k?.label ?? "").isEmpty ? 0 : k?.labelAt == "top" ? -1 : 1
+}
+
 extension Layout {
+    /// glass that can melt with its neighbours: not the icon of an app, and only in its full size
+    private func drop(_ k: Key?) -> Bool { k.map { k in !Kind.of(k).tall && Apps.path(k) == nil && Icons.face(k).map { $0.glass && $0.icon.look == nil && $0.icon.worn != .dark && (k.label ?? "").isEmpty } ?? true } ?? false }
     func look(_ p: Page, _ slot: Int?) -> GlassLook { (slot.flatMap { $0 < Board.now.keys ? p.slots[p.top($0)]?.glass : nil }) ?? p.glass ?? glass ?? GlassLook() }
     /// the same answer for the Neo and the window
     func scene(_ p: Page, _ slot: Int, _ faces: Faces, _ a: Alive) -> SceneInput {
@@ -179,7 +187,7 @@ extension Layout {
         if let k, let app = Apps.path(k) {
             i.icon = Apps.shared.image(app); i.glass = false
             i.named = (k.label ?? "").isEmpty ? 0 : k.labelAt == "top" ? -1 : 1
-        }
+        } else if let k, let f = Icons.face(k) { wear(&i, f.icon, f.image, k) }
         if let k, let app = Apps.opens(k) {
             i.dot = k.opts?["dot"] != "off" && Apps.shared.isOpen(app)
             if k.press != nil { i.badge = Apps.shared.badge(app) ?? "" }
@@ -188,11 +196,11 @@ extension Layout {
         if i.look.voice, slot == b.bar || k?.kind == "dictate" || k?.glass != nil { i.voice = (a.voice * 40).rounded() / 40 }
         if i.look.sun { i.turn = Alive.sun() }
         if i.look.ripple > 0 { i.ripple = a.ripple("\(p.id)-\(slot)") }
-        guard i.look.merge, slot < b.keys, !tall, i.glass else { return i }
+        guard i.look.merge, slot < b.keys, drop(k) else { return i }
         // merging drops: a pressed key reaches for its neighbours; those let it draw their glass
         func lift(_ s: Int) -> Double { faces.now["\(p.id)-\(s)"]?.glass?.lift ?? 0 }
-        func around(_ s: Int) -> [Int] { (0..<b.keys).filter { n in b.besides(n, s) && p.slots[n].map { !Kind.of($0).tall && Apps.path($0) == nil && $0.tint == k?.tint && ($0.glass == k?.glass) } == true } }
-        let owner = (0..<b.keys).first { p.slots[$0].map { !Kind.of($0).tall && Apps.path($0) == nil } == true && lift($0) > 0.03 && look(p, $0).merge }
+        func around(_ s: Int) -> [Int] { (0..<b.keys).filter { n in b.besides(n, s) && drop(p.slots[n]) && p.slots[n]?.tint == k?.tint && p.slots[n]?.glass == k?.glass } }
+        let owner = (0..<b.keys).first { drop(p.slots[$0]) && lift($0) > 0.03 && look(p, $0).merge }
         if owner == slot { i.near = around(slot).map { n -> CGPoint in let x = b.dx * CGFloat(b.col(n) - b.col(slot)), y = CGFloat(126 * (b.row(n) - b.row(slot))); return CGPoint(x: x, y: y) } }
         else if let o = owner, lift(slot) <= 0.03, around(o).contains(slot) { i.hidden = true }
         return i
@@ -335,7 +343,7 @@ final class GlassRoom {
             if let b = GlassRoom.backdrop(dir, i) { let m: CGFloat = i == board.bar ? 0 : 15; g.draw(b, in: CGRect(x: -m * u, y: -m * u, width: (r.width + 2 * m) * u, height: (r.height + 2 * m) * u)) }
             if !empty || under {
                 g.translateBy(x: 0, y: CGFloat(g.height)); g.scaleBy(x: u, y: -u); if under { g.translateBy(x: 0, y: -126) }
-                let q = SceneLayer.rect(s), c = min(SceneLayer.radius(s, q), q.width / 2, q.height / 2), path = outline(q, c)
+                let q = SceneLayer.body(s), c = min(SceneLayer.radius(s, q), q.width / 2, q.height / 2), path = outline(q, c)
                 if s.glass { g.addPath(path); g.setFillColor(CGColor(gray: 1, alpha: 0.16)); g.fillPath() }
                 g.saveGState(); g.scaleBy(x: 1 / u, y: 1 / u); let l = SceneLayer(); var w = s; w.near = []; w.hidden = false; w.image = nil; l.show(w, unit: u); l.art.contents = nil; l.badge.contents = nil; l.render(in: g)
                 func put(_ im: CGImage?, _ f: CGRect) { if let im { g.saveGState(); g.translateBy(x: f.minX, y: f.maxY); g.scaleBy(x: 1, y: -1); g.draw(im, in: CGRect(origin: .zero, size: f.size)); g.restoreGState() } }

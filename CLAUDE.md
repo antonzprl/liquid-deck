@@ -14,6 +14,10 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Model.swift` | The layout, its file, undo, the list of buttons (`Kind.list`) |
 | `app/Apps.swift` | Buttons that open an app: its real icon as the key, the dot while it is open, Handoff through the Dock, and `outline`, the shape of every key |
 | `app/Pictures.swift` | Your own pictures and Elgato's: a copy in the data folder and a glass version without the background |
+| `app/Icons.swift` | Your own icons: what one is made of (`Icon`, `IconPart`, `IconLayer`, `Fill`), the list of them, `Icons.face`, the icon a button wears |
+| `app/IconRender.swift` | Draws them on the graphics chip the way Apple does |
+| `app/IconDesk.swift`, `IconEditor.swift` | The icon editor: what you are working on and its undo; how it looks |
+| `app/IconFile.swift` | Reads and writes `.icon` files of Apple's Icon Composer |
 | `app/ElgatoImport.swift` | Reads Elgato profiles and turns Elgato's actions into ours |
 | `app/Plugins.swift`, `PluginPanel.swift` | Runs Elgato plugins over Elgato's WebSocket protocol, and shows their settings pages |
 | `app/LiquidGlass.swift`, `GlassRoom.swift` | Live glass, photographed from a window outside the screen |
@@ -52,7 +56,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 
 `./neo try NAME < commands.txt` runs commands on a simulated Neo. For example `down 5`, `up 5`, `snap NAME` (picture of the Neo), `window`, `shot NAME` (picture of the window), `wait 1`. All of them are in `listenForTestCommands` in `app/main.swift`.
 
-`NEO_BOARD=xl ./neo try NAME` simulates an XL (also `classic`, `mini`, `plus`, `plusxl`). `board xl` plugs in another model while it runs, `choose xl` picks it in the window without plugging it in, `try on` makes clicks press buttons. Keys count row by row from 0; on the Neo 8 and 9 are the touch points. `at 7` clicks a key where it is in space, `tilt` prints how the deck is held. `turn 0 3` turns the first dial, `push`/`pull`, `tap X` and `flick X X2` are the other things a + reports, `strip` prints what its fields show. Look at the pictures before saying something looks right.
+`NEO_BOARD=xl ./neo try NAME` simulates an XL (also `classic`, `mini`, `plus`, `plusxl`). `board xl` plugs in another model while it runs, `choose xl` picks it in the window without plugging it in, `try on` makes clicks press buttons. Keys count row by row from 0; on the Neo 8 and 9 are the touch points. `at 7` clicks a key where it is in space, `tilt` prints how the deck is held. `icon new 5` opens the icon editor for a key, the other things it can do are in `icon` in `app/main.swift`. `turn 0 3` turns the first dial, `push`/`pull`, `tap X` and `flick X X2` are the other things a + reports, `strip` prints what its fields show. Look at the pictures before saying something looks right.
 
 ## Common changes
 
@@ -60,6 +64,8 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - **New button that needs setting up first:** add it to `needsSetup` in `Deck.swift` and `setUp` in `Studio.swift`.
 - **New action for a press:** `Actions.swift`, its settings in `ActDetail` (`Inspector.swift`).
 - **New glass setting:** a property in `GlassLook`, read it in `init(from:)`, use it in `GlassLayer.show` or `SceneLayer.show`, add a `Dial` in `GlassPanel.swift` and a value in `tests/restart.txt`.
+- **New kind of layer in an icon:** its picture in `IconArt.piece`, a tile in `LayerList`, its settings in `LayerSettings`. `IconFile.write` turns everything that is not a picture into a PNG.
+- **Something changes how icons are drawn:** raise `IconRender.version`, or the saved pictures stay the old ones.
 - **New setting:** an optional field in `File` in `Settings.swift`, a property in `Prefs`, a row in `SettingsPanel`. Only what belongs to this Mac: what belongs to pages goes into `Layout`.
 - **Something new that moves or costs time:** ask `Power.low` (the engine: `conf.calm`) and do less there. The glass itself never changes.
 - **New Infobar:** `BarKind.all` and its preview in `Infobars.swift`, the face in `infobarExtra` (`look.js`), the choice in `drawBar` (`engine.js`).
@@ -109,6 +115,11 @@ A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`,
 - The icon of `/Applications/Safari.app` has an arrow, because Safari is a link there. `Apps` follows the link first.
 - `Key.original` means something else for a button that opens an app: `false` = no app icon as the key, only small on the glass.
 - Without live glass the engine draws the app icons (`look.app`), without the dot and the Handoff badge.
+- An own icon is saved in a key as `icon: "own:ID"`, the icons lie in `my-icons/` in the data folder. The engine only ever gets the drawn file. It is the whole key where the engine draws no face of its own (`custom`), and a small icon on the glass everywhere else. An icon that was deleted shows the button's standard icon.
+- How Apple draws an icon is measured with `ictool`, which comes with Icon Composer: every number in the shader of `IconRender` is from there (a canvas of 1024, all in sRGB as saved, light and shadow added and subtracted instead of covering). `LiquidDeck --icon NAME.icon normal|dark|clear|tinted SIDE OUT.png` draws a file for a comparison. Normal icons are off by 2 to 3 of 255 on average, most of it in the outermost pixels. `ictool` must not be part of the app.
+- The direction to the edge of a shape has to come from how the distance changes (`slope`). Straight from the nearest pixel of the edge, the light gets tiny hairs.
+- The first group and the first layer in a `.icon` file are the ones in front.
+- A `Slice` reaches further than you see, and clipping does not stop it from taking clicks. In the editor it once covered the list of layers: `allowsHitTesting(false)`.
 - Only the Dock may ask macOS for Handoff (a private entitlement). It shows it as an item with the subrole `AXHandoffDockItem`, which `Apps.ask` reads and presses with the Accessibility permission. Not tried with a real second device yet.
 - A simulated deck knows only the open apps and the Handoff a test names (`open ID on`, `handed ID iphone`), or its pictures would depend on the Mac.
 - `NSGlassEffectView` only renders fully in an active window. `GlassLayer` doesn't have that problem.

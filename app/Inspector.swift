@@ -95,6 +95,7 @@ struct KeyPanel: View {
     @ObservedObject var s: Studio
     let i: Int, key: Key
     @State private var more = false
+    @State private var every = false                          // all of your own icons
     var body: some View {
         let kind = Kind.of(key)
         let plugin = key.kind == "plugin" ? (s.plugins?.action(key)?.name ?? key.opts?["name"]).flatMap { $0.isEmpty ? nil : $0 } : nil
@@ -109,25 +110,40 @@ struct KeyPanel: View {
         if !kind.tall {
             if kind.engine.hasPrefix("usage") == false {
                 VStack(spacing: 9) {
+                    if !Icons.shared.all.isEmpty || Icons.worn(key) != nil {
+                        HStack(spacing: 14) { Text("My Icons").title(); if Icons.shared.all.count > 11 { Button(every ? "Show Less" : "Show All") { every.toggle() }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium) }; if let w = worn { Button("Edit Icon…") { s.openIcon(w, slot: i) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium) } }
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 7) {
+                            ForEach(Icons.shared.all.prefix(every ? 500 : 11)) { n in OwnCell(s: s, icon: n, on: worn?.id == n.id, size: 39) { s.editKey(i) { $0.icon = Icons.mark + n.id; $0.original = nil; if $0.labelAt == "middle" { $0.labelAt = nil } } } }
+                            Button { s.openIcon(nil, slot: i) } label: { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.09)).frame(height: 37).overlay(Image(systemName: "plus").fontWeight(.medium)) }.buttonStyle(.plain).help("Make a new icon").accessibilityLabel("New icon")
+                        }.padding(.bottom, 6)
+                    } else {
+                        Button { s.openIcon(nil, slot: i) } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "square.3.layers.3d").font(.system(size: 17, weight: .semibold)).frame(width: 24)
+                                VStack(alignment: .leading, spacing: 1) { Text("Make Your Own Icon…").fontWeight(.medium); Text("Layers of Liquid Glass, like an app icon").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)) }
+                                Spacer(minLength: 0)
+                            }.padding(9).background(.white.opacity(0.09), in: .rect(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
+                        }.buttonStyle(.plain).padding(.bottom, 6)
+                    }
                     HStack { Text("Icon").title()
                         Button("Picture…") { Studio.choosePicture { p in s.editKey(i) { $0.icon = p; $0.original = nil } } }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).padding(.trailing, 8).help("Your own picture, PNG, SVG, GIF or JPEG")
                         Button("All Icons…") { more = true }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).popover(isPresented: $more, arrowEdge: .leading) { IconPicker(key: key) { symbol($0) } } }
                     if let a = Apps.opens(key), Apps.shared.image(a) != nil {
                         VStack(spacing: 0) {
-                            Row(name: "Show") { Menu1(options: [("app", "App Icon"), ("symbol", "Symbol on Glass")] + (key.kind == "claudeapp" ? [] : [("small", "Small Icon on Glass")]), value: Binding(get: { style }, set: { show($0, a) })) }
+                            Row(name: "Show") { Menu1(options: (worn == nil ? [] : [("own", "My Icon")]) + [("app", "App Icon"), ("symbol", "Symbol on Glass")] + (key.kind == "claudeapp" ? [] : [("small", "Small Icon on Glass")]), value: Binding(get: { style }, set: { show($0, a) })) }
                             Row(name: "Dot While Open") { Toggle("", isOn: Binding(get: { key.opts?["dot"] != "off" }, set: { v in s.editKey(i) { var o = $0.opts ?? [:]; o["dot"] = v ? nil : "off"; $0.opts = o.isEmpty ? nil : o } })).toggleStyle(.switch).labelsHidden().accessibilityLabel("Dot While Open") }
                         }
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 5) {
-                        ForEach(icons(kind), id: \.self) { n in IconCell(name: n, on: !isApp && (key.icon ?? kind.icon) == n, size: 37) { symbol(n) } }
+                        ForEach(icons(kind), id: \.self) { n in IconCell(name: n, on: !isApp && (worn == nil ? key.icon.flatMap { Icons.worn(key) == nil ? $0 : nil } ?? kind.icon : "") == n, size: 37) { symbol(n) } }
                     }
                 }
                 if key.kind == "plugin" || (key.icon.map(Pictures.isOwn) ?? false) {
                     Row(name: "Picture") { Menu1(options: [(false, key.icon.map { Pictures.isOwn($0) && Pictures.glass($0) == nil } == true ? "Small, on Glass" : "Symbol on Glass"), (true, "Fill the Key")], value: Binding(get: { key.original == true }, set: { v in s.editKey(i) { $0.original = v ? true : nil } })) }
                 }
-                if !isApp && !(key.icon?.hasPrefix("/") ?? false) && style != "small" { VStack(spacing: 9) { Text("Icon Color").title(); Swatches(first: "White", clear: false, value: key.color) { c in s.editKey(i, "color") { $0.color = c } } } }
+                if !isApp && worn == nil && !(key.icon?.hasPrefix("/") ?? false) && style != "small" { VStack(spacing: 9) { Text("Icon Color").title(); Swatches(first: "White", clear: false, value: key.color) { c in s.editKey(i, "color") { $0.color = c } } } }
             }
-            if !isApp { VStack(spacing: 9) { Text("Glass Tint").title(); Swatches(first: "Clear", clear: true, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } } }
+            if !isApp && (Icons.face(key).map { $0.glass && $0.icon.look == nil } ?? true) { VStack(spacing: 9) { Text("Glass Tint").title(); Swatches(first: "Clear", clear: true, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } } }
             if kind.engine.hasPrefix("usage") == false {
                 VStack(spacing: 9) { Text("Name on the Key").title(); Field(hint: "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(24)) } })) }
                 if key.label?.isEmpty == false {
@@ -148,8 +164,10 @@ struct KeyPanel: View {
     }
     // ---------- a button that opens an app ----------
     var isApp: Bool { Apps.path(key) != nil }
-    var style: String { isApp ? "app" : key.kind != "claudeapp" && key.original == false ? "small" : "symbol" }
-    func show(_ v: String, _ app: String) { s.editKey(i) { k in
+    /// one of your own icons
+    var worn: Icon? { Icons.worn(key).flatMap(Icons.shared.icon) }
+    var style: String { worn != nil ? "own" : isApp ? "app" : key.kind != "claudeapp" && key.original == false ? "small" : "symbol" }
+    func show(_ v: String, _ app: String) { if v == "own" { return }; s.editKey(i) { k in
         k.icon = v == "symbol" ? Apps.symbol(app) : k.kind == "app" || k.kind == "claudeapp" ? nil : Apps.shared.file(app); k.original = v == "small" ? false : nil
         if v == "app", k.labelAt == "middle" { k.labelAt = nil }
     } }
@@ -157,7 +175,7 @@ struct KeyPanel: View {
     func symbol(_ n: String) { let k = Kind.of(key), std = n == k.icon && Apps.opens(key) == nil; s.editKey(i) { $0.icon = std ? nil : n; $0.original = nil } }
     func icons(_ kind: Kind) -> [String] {
         var l = Symbols.common
-        for n in [key.icon.flatMap { Apps.made($0) ? nil : $0 }, kind.icon].compactMap({ $0 }) where !l.contains(n) { l.insert(n, at: 0) }
+        for n in [key.icon.flatMap { Apps.made($0) || $0.hasPrefix(Icons.mark) ? nil : $0 }, kind.icon].compactMap({ $0 }) where !l.contains(n) { l.insert(n, at: 0) }
         return Array(l.prefix(36))
     }
     @ViewBuilder func actions(_ kind: Kind) -> some View {
@@ -234,7 +252,9 @@ struct IconCell: View {
     }
 }
 struct IconPicker: View {
-    let key: Key, set: (String) -> Void
+    let key: Key
+    var letters = true
+    let set: (String) -> Void
     @State private var q = ""
     @State private var found: [String] = []
     @State private var own = ""
@@ -245,7 +265,7 @@ struct IconPicker: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(42), spacing: 5), count: 8), spacing: 5) { ForEach(found, id: \.self) { n in IconCell(name: n, on: key.icon == n, size: 42) { set(n) } } }
                 if found.isEmpty && !q.isEmpty { Text("No icon found").foregroundStyle(.secondary).padding(30) }
             }.frame(height: 300)
-            HStack { Text("Or an emoji or letters"); Field(hint: "🚀", text: $own).frame(width: 90).onChange(of: own) { _, v in if !v.isEmpty { set("text:" + v.prefix(3)) } }; Spacer() }
+            if letters { HStack { Text("Or an emoji or letters"); Field(hint: "🚀", text: $own).frame(width: 90).onChange(of: own) { _, v in if !v.isEmpty { set("text:" + v.prefix(3)) } }; Spacer() } }
         }.padding(14).frame(width: 400).font(.system(size: 13)).task(id: q) {
             let w = q; if !w.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
             if Task.isCancelled { return }

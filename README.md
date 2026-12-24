@@ -11,6 +11,7 @@ Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream De
 - **Dials and touch strip.** On the + models every dial has its own piece of glass on the strip. Turn it and the glass grows into a big slider: volume, Spotify, focus timer, pages, brightness, and the channels of Elgato Wave Link.
 - **Drag and drop.** Pull buttons and Infobars from the library onto the Neo. Everything saves by itself and can be undone.
 - **Your own buttons.** Open apps and websites, run Apple Shortcuts, press hotkeys, type text, or do several things in a row. Each with its own icon, color and name, and different actions for press, hold and double press. A button that opens an app is the app's real icon, with a dot below it while the app is open, or a symbol on glass if you prefer.
+- **Your own icons.** Build them from layers of Liquid Glass, like in Apple's Icon Composer: symbols, text, emoji, shapes and pictures, on live glass or as a proper app icon.
 - **Wallpapers.** Use the built-in ones or your own photos. A set of four can follow the sun through dawn, day, dusk and night.
 - **Volume, music, timer.** A volume slider across two keys, Spotify with album covers, a focus timer.
 - **Claude, if you use it.** Dictation, new chat, your usage limits, and a note when Claude Code is done.
@@ -104,6 +105,16 @@ Both Claude switches add an entry to `~/.claude/settings.json` and remove it aga
 ## Wallpapers
 
 Add a photo in the page settings, or select "Follows the Sun", click "Use My Own Pictures…" and choose one for each time of day. Sunrise is calculated for your time zone's main city. For exact times, enter your latitude and longitude.
+
+## Your own icons
+
+Click a button, then **Make Your Own Icon…**. Add symbols, text, emoji, shapes, pictures or the icon of an app as layers. Drag them in the big icon to move them, pull a corner to change their size, and drag them in the list to change what is in front. Every layer can be glass, with its own light edge, translucency, blur and shadow. Layers in a group become one piece of glass.
+
+- **Background.** Liquid Glass shows the wallpaper through the icon, like every other button. A color or a gradient makes it look like an app on the home screen.
+- **Style.** Default, Dark, Clear and Tinted are four looks of the same icon. In Dark you can give layers other colors.
+- **Icon Composer.** **Import…** opens `.icon` files made with Apple's Icon Composer, and **Export…** writes them, or a picture. A few settings of Icon Composer that Liquid Deck doesn't have are left out, such as separate values for each look other than colors for Dark.
+
+Your icons are kept in one list, so you can use the same one on several buttons. When you change it, all of them change.
 
 ## Coming from Elgato's app
 

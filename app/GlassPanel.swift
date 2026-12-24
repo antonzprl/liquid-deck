@@ -18,7 +18,7 @@ extension EnvironmentValues { var look: GlassLook { get { self[LookKey.self] } s
 
 /// A slider that snaps to round values, and to Apple's own value. Exact: hold Option while dragging, or click the number and type
 struct Dial: View {
-    enum Unit { case percent, degrees, plain }
+    enum Unit { case percent, degrees, plain, points }
     let name: String
     @Binding var value: Double
     let range: ClosedRange<Double>

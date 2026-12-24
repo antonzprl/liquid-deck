@@ -1,0 +1,13 @@
+{
+  "fill-specializations": [
+    { "value": { "linear-gradient": ["srgb:0.20000,0.40000,0.80000,1.00000", "srgb:0.00000,0.10000,0.30000,1.00000"], "orientation": { "start": { "x": 0.5, "y": 0 }, "stop": { "x": 0.5, "y": 1 } } } },
+    { "appearance": "dark", "value": { "solid": "srgb:0.10000,0.00000,0.10000,1.00000" } }
+  ],
+  "groups": [
+    { "layers": [ { "image-name": "bar.svg", "name": "Bar", "fill": { "solid": "srgb:1.00000,0.00000,0.00000,1.00000" }, "position": { "scale": 1.5, "translation-in-points": [0, 200] } } ],
+      "shadow": { "kind": "none", "opacity": 0.5 }, "translucency": { "enabled": false, "value": 0.5 }, "specular": false },
+    { "name": "Light", "blur-material": 0.25, "layers": [ { "image-name": "disc.svg", "name": "Disc", "glass": false }, { "image-name": "bar.svg", "name": "Hidden", "hidden": true } ],
+      "shadow": { "kind": "neutral", "opacity": 0.5 }, "translucency": { "enabled": true, "value": 0.4 } }
+  ],
+  "supported-platforms": { "squares": "shared" }
+}
