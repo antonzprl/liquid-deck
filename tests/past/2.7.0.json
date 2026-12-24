@@ -1,0 +1,251 @@
+{
+  "glass" : {
+    "album" : true,
+    "bend" : 2.3,
+    "bounce" : 0.8,
+    "bright" : -0.2,
+    "color" : 1.75,
+    "edge" : 1.7,
+    "frost" : 0.37,
+    "glow" : 0.35,
+    "grow" : 1.3,
+    "light" : 1.4,
+    "lightAngle" : -45,
+    "lightWidth" : 2.5,
+    "merge" : true,
+    "prism" : 0.6,
+    "ripple" : 0.2,
+    "round" : 0.9,
+    "shadow" : 0.8,
+    "sharp" : 0.9,
+    "size" : 0.85,
+    "sun" : true,
+    "tint" : "#0a84ff",
+    "tintAmount" : 0.45,
+    "type" : "dark",
+    "voice" : true
+  },
+  "lights" : 0.4,
+  "pages" : [
+    {
+      "bar" : {
+        "dictation" : true,
+        "show" : "auto",
+        "volume" : true
+      },
+      "id" : 0,
+      "name" : "Home",
+      "slots" : [
+        {
+          "kind" : "vol"
+        },
+        {
+          "kind" : "play",
+          "press" : {
+            "code" : 0,
+            "kind" : "media",
+            "mods" : 0,
+            "name" : "",
+            "value" : "play"
+          }
+        },
+        {
+          "kind" : "skip",
+          "press" : {
+            "code" : 0,
+            "kind" : "media",
+            "mods" : 0,
+            "name" : "",
+            "value" : "next"
+          }
+        },
+        {
+          "kind" : "focus"
+        },
+        null,
+        {
+          "icon" : "safari",
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Safari",
+            "value" : "\/Applications\/Safari.app"
+          }
+        },
+        {
+          "icon" : "camera.viewfinder",
+          "kind" : "keys",
+          "press" : {
+            "code" : 23,
+            "kind" : "hotkey",
+            "mods" : 1179648,
+            "name" : "⇧⌘5",
+            "value" : ""
+          }
+        },
+        {
+          "kind" : "folder",
+          "press" : {
+            "code" : 0,
+            "kind" : "page",
+            "mods" : 0,
+            "name" : "",
+            "value" : "next"
+          }
+        }
+      ],
+      "touch" : {
+        "color" : "match",
+        "rec" : true
+      },
+      "wall" : "sun-std"
+    },
+    {
+      "bar" : {
+        "dictation" : true,
+        "show" : "text",
+        "text" : "Hallo",
+        "volume" : false
+      },
+      "glass" : {
+        "album" : true,
+        "bend" : 0.4,
+        "bounce" : 0.8,
+        "bright" : -0.2,
+        "color" : 1.75,
+        "edge" : 1.7,
+        "frost" : 0.37,
+        "glow" : 0.35,
+        "grow" : 1.3,
+        "light" : 1.4,
+        "lightAngle" : -45,
+        "lightWidth" : 2.5,
+        "merge" : true,
+        "prism" : 0.6,
+        "ripple" : 0.2,
+        "round" : 0.9,
+        "shadow" : 0.8,
+        "sharp" : 0.9,
+        "size" : 0.85,
+        "sun" : true,
+        "tint" : "#0a84ff",
+        "tintAmount" : 0.45,
+        "type" : "dark",
+        "voice" : true
+      },
+      "id" : 1,
+      "name" : "Test",
+      "slots" : [
+        {
+          "kind" : "vol"
+        },
+        {
+          "icon" : "calendar",
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Calendar",
+            "value" : "\/System\/Applications\/Calendar.app"
+          }
+        },
+        {
+          "icon" : "note.text",
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Notes",
+            "value" : "\/System\/Applications\/Notes.app"
+          }
+        },
+        {
+          "icon" : "checklist",
+          "kind" : "app",
+          "press" : {
+            "code" : 0,
+            "kind" : "app",
+            "mods" : 0,
+            "name" : "Reminders",
+            "value" : "\/System\/Applications\/Reminders.app"
+          }
+        },
+        null,
+        {
+          "color" : "#ffd60a",
+          "glass" : {
+            "album" : true,
+            "bend" : 2.3,
+            "bounce" : 0.8,
+            "bright" : -0.2,
+            "color" : 1.75,
+            "edge" : 1.7,
+            "frost" : 0.37,
+            "glow" : 0.35,
+            "grow" : 1.3,
+            "light" : 1.4,
+            "lightAngle" : -45,
+            "lightWidth" : 2.5,
+            "merge" : true,
+            "prism" : 0.6,
+            "ripple" : 0.2,
+            "round" : 0.1,
+            "shadow" : 0.8,
+            "sharp" : 0.9,
+            "size" : 0.85,
+            "sun" : true,
+            "tint" : "#0a84ff",
+            "tintAmount" : 0.45,
+            "type" : "dark",
+            "voice" : true
+          },
+          "icon" : "bolt.fill",
+          "kind" : "lamp",
+          "label" : "Licht",
+          "opts" : {
+            "shortcut" : "A",
+            "status" : "B"
+          },
+          "press" : {
+            "code" : 0,
+            "kind" : "steps",
+            "mods" : 0,
+            "name" : "",
+            "steps" : [
+              {
+                "code" : 0,
+                "kind" : "wait",
+                "mods" : 0,
+                "name" : "",
+                "value" : "1"
+              }
+            ],
+            "value" : ""
+          },
+          "tint" : "#bf5af2"
+        },
+        null,
+        {
+          "kind" : "folder",
+          "press" : {
+            "code" : 0,
+            "kind" : "page",
+            "mods" : 0,
+            "name" : "",
+            "value" : "next"
+          }
+        }
+      ],
+      "touch" : {
+        "color" : "match",
+        "rec" : true,
+        "still" : true
+      },
+      "wall" : "std-dusk"
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+2.26.0
+Liquid Deck now updates itself. Your pages and settings stay.

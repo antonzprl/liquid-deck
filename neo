@@ -38,6 +38,23 @@ sim() {        # $1 name: runs commands from stdin on a simulated Neo, pictures 
 
 forget() { /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$1" 2>/dev/null || true }      # macOS no longer offers this copy
 
+updates() {    # an update that works, one that doesn't start, and four that must not be installed
+  local c; node tests/update.js seed $T/update
+  play() { NEO_UPDATE=$T/update/$1/web NEO_APP="$T/update/$1/Applications/Liquid Deck.app" NEO_UPDATE_KEY=$(<$T/update/key) NEO_RULE='identifier "dev.liquiddeck.sample"' sim update-$1; }
+  for c in good broken forged bent stranger old; do ( { print -l "wait 1" "window" "update check" "wait 1" "update first"
+      [[ $c == good ]] && print -l "settings!" "wait 1" "shot card" "wait 1"
+      [[ $c == (good|broken|forged|bent) ]] && print -l "update install" "wait 2" "update after"; true; } | play $c > $T/update-$c.txt
+    case $c in      # a second start: after the undo, with the question whether to check, and with ruined settings
+    broken) for i in {1..80}; do [[ -f $T/update-broken/update/undone ]] && break; sleep .2; done
+      print -l "update again" "window" "settings!" "wait 1" "shot undone" "update check" "wait 1" "update found" "update later" "update quiet" | play broken >> $T/update-broken.txt;;
+    old) print -l "answer yes" "wait 1" | play old >> $T/update-old.txt; echo ruined > $T/update-old/settings.json; echo "wait 0" | play old > $T/update-spare.txt;;
+    good) for i in {1..80}; do [[ -d $T/update-good/update ]] || break; sleep .2; done;;
+    esac ) & done
+  for v in 2.7.0 2.15.1; do ( D=$T/update-from-$v; mkdir -p $D; cp tests/past/$v.json $D/layout.json; print -r '{"spotifyId":"made-up-id","focusMusic":true,"usage":false,"check":true}' > $D/connections.json      # files those versions wrote
+    print -l "touch red" "undo" "wait 1" | sim update-from-$v > $T/update-from-$v.txt ) & done; wait
+  node tests/update.js check $T/update $T
+}
+
 case $1 in
 build)         # a running copy keeps working until it is restarted
   need; C="$APP/Contents"; mkdir -p "$C/MacOS" "$C/Resources"
@@ -52,24 +69,28 @@ build)         # a running copy keeps working until it is restarted
   codesign --verify --deep "$APP"
   [[ -n $CERT ]] || echo "Note: without an Apple Development certificate, macOS asks for the permissions again after every build (see README)."
   echo "Built: $APP";;
-release)       # the download for others: Node inside, signed without a name, for Apple silicon
+release)       # the download for others: Node inside, signed with the project's own certificate (tools/keys.js), for Apple silicon
   need; [[ $(uname -m) == arm64 ]] || { echo "Build the release on a Mac with Apple silicon"; exit 1; }
   NODE=v26.15.1 SHA=61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515      # from https://nodejs.org/dist/$NODE/SHASUMS256.txt
   V=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' app/Info.plist) N=$ROOT/build/node-$NODE R=$ROOT/build/release; APP="$R/Liquid Deck.app" C="$APP/Contents"
   if [[ ! -x $N/bin/node ]]; then mkdir -p $N; curl -fsSL -o $N.tar.gz https://nodejs.org/dist/$NODE/node-$NODE-darwin-arm64.tar.gz
     echo "$SHA  $N.tar.gz" | shasum -a 256 -c - >/dev/null || { echo "The downloaded Node.js is not the expected one"; exit 1; }
     tar -xzf $N.tar.gz -C $N --strip-components 1 node-$NODE-darwin-arm64/bin/node node-$NODE-darwin-arm64/LICENSE; fi
-  rm -rf "$APP" $R/*.zip; mkdir -p "$C/MacOS" "$C/Helpers" "$C/Resources/licenses"
+  [[ $(head -1 docs/news.txt) == "$V" ]] || { echo "docs/news.txt has to start with $V: the app shows these lines before it updates"; exit 1; }
+  KEY=$(node tools/keys.js make | awk '/public/ {print $NF}'); grep -qF "\"$KEY\"" app/Updates.swift || { echo "The update key in your keychain is not the one in app/Updates.swift: nobody could install this update"; exit 1; }
+  rm -rf "$APP" $R/*.zip $R/update.json; mkdir -p "$C/MacOS" "$C/Helpers" "$C/Resources/licenses"
   engine "$C/Resources/engine" & a=$!; compile "$C/MacOS/LiquidDeck" app/*.swift & b=$!
   wait $a; wait $b
   cp app/Info.plist "$C/"; cp app/LiquidDeck.icns "$C/Resources/"; cp $N/bin/node "$C/Helpers/node"      # keeps the signature of the Node.js Foundation
   cp LICENSE "$C/Resources/licenses/Liquid Deck.txt"; cp $N/LICENSE "$C/Resources/licenses/Node.js.txt"; cp node_modules/ws/LICENSE "$C/Resources/licenses/ws.txt"
   walls "$C/MacOS/LiquidDeck" "$C/Resources/walls"
-  for x in "$C/Resources/engine/helper" "$C/Resources/engine/Liquid Deck Mic Level.app" "$APP"; do codesign --force --sign - "$x" 2>/dev/null; done
+  node tools/keys.js sign "$C/Resources/engine/helper" "$C/Resources/engine/Liquid Deck Mic Level.app" "$APP"      # always the same one, or macOS forgets the permissions with every update
   codesign --verify --deep --strict "$APP"
   ! grep -rlF -e "$HOME" -e "$(id -un)" "$APP" || { echo "These files name you or your folders"; exit 1; }
   ditto -c -k --norsrc --noextattr --keepParent "$APP" "$R/Liquid-Deck-$V.zip"; (cd $R; shasum -a 256 Liquid-Deck-$V.zip)
-  forget "$APP"; rm -rf "$APP";;      # only the ZIP stays: a second app here gets started by mistake, and without your certificate it has no permissions
+  sed 1d docs/news.txt > $R/news; node tools/keys.js update $R/Liquid-Deck-$V.zip $V $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' app/Info.plist) $R/news $R/update.json; rm $R/news
+  echo "Both belong into the release on GitHub: Liquid-Deck-$V.zip and update.json. It must not be a beta, or nobody is told";
+  forget "$APP"; rm -rf "$APP";;      # only the ZIP stays: a second app here gets started by mistake, and it has other permissions than your own build
 run) [[ -d $APP ]] || ./neo build
   osascript -e "if application id \"$ID\" is running then quit application id \"$ID\"" 2>/dev/null || true
   for i in {1..20}; do pgrep -f "Liquid Deck.app/Contents/MacOS/LiquidDeck" >/dev/null || break; sleep 0.5; done
@@ -79,7 +100,7 @@ run) [[ -d $APP ]] || ./neo build
   echo "Liquid Deck $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") is running";;
 update) ./neo build && ./neo run;;
 test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1 shows them); nothing reaches Spotify, Wave Link, your light, Claude, the volume or the real Neo
-  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/talk $T/icons $T/saver; jobs=()
+  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/talk $T/icons $T/saver $T/update*; jobs=()
   for mode in live simple; do mkdir -p $T/home-$mode
     ( [[ $mode == live ]] && { export NEO_GLASS=live; p=28301 } || p=28302
       HOME=$T/home-$mode NEO_DATA=$T/home-$mode/data NEO_PX=96 NODE_OPTIONS="--require=\"$ROOT/tests/safe-nodraw.js\"" node tests/engine.js $p $T/walls/std-violet > $T/engine-$mode.txt 2>&1; c=$?; echo "engine, $mode glass: $(tail -1 $T/engine-$mode.txt)"; exit $c ) & jobs+=$!
@@ -106,8 +127,10 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
   ditto -c -k --keepParent tests/elgato/Studio.sdProfile $T/Studio.streamDeckProfile; sim elgato < tests/elgato.txt > $T/elgato.txt; python3 -I tests/elgato.py $T/elgato.txt || bad=1
   python3 -I tests/report.py seed $T/report; NEO_PEOPLE="Anna Exampleton,annae,Annas-Mac.local" sim report < tests/report.txt > $T/report.txt; python3 -I tests/report.py check $T/report.txt $T/report || bad=1
   mkdir -p $T/saver-files; python3 -I tests/saver.py seed $T/saver-files; sed "s|HERE|$T/saver-files|; s|TURNED|$ROOT/tests/turned.mov|" tests/saver.txt | sim saver > $T/saver.txt; python3 -I tests/saver.py $T/saver.txt $T/saver || bad=1
+  updates || bad=1
   sim motion < tests/motion.txt > $T/motion.txt; python3 -I tests/motion.py $T/motion.txt || bad=1
   [[ $bad == 0 ]] && echo "ALL TESTS PASSED" || { echo "SOMETHING FAILED, details in .test/"; exit 1; };;
+updates) prepare; updates;;
 try) prepare; sim ${2:-try}; echo "Pictures: .test/${2:-try}/";;
 nap)           # ./neo nap 60: the deck's own sleep timer, as Elgato's app sets it. To test that Liquid Deck switches it off; 0 = never
   [[ $2 =~ '^[0-9]+$' && -d $APP ]] || { echo "./neo nap SECONDS (0 = never)"; exit 1; }
@@ -124,6 +147,7 @@ log) tail -${2:-25} "$DATA/app.log"; echo "--- engine"; tail -${2:-25} "$DATA/en
 ./neo release    build the download for others into build/release/
 ./neo update     build and restart: after every change
 ./neo run        (re)start it, builds it the first time
+./neo updates    run only the tests of updating
 ./neo test       run all tests on simulated decks
 ./neo try NAME   run test commands from stdin on a simulated Neo, pictures in .test/NAME/ (NEO_BOARD=xl, classic, mini, plus or plusxl: on that model)
 ./neo nap 60     quit the app and give the deck its own sleep timer, to test that Liquid Deck switches it off (0 = never)

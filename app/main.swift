@@ -27,6 +27,7 @@ func log(_ s: String) {
         if let h = FileHandle(forWritingAtPath: path) { h.seekToEndOfFile(); h.write(Data("\(stamp.string(from: now)) \(s)\n".utf8)); try? h.close() }
     }
 }
+if CommandLine.arguments.dropFirst().first == "--swap" { exit(Updates.swap(Array(CommandLine.arguments.dropFirst(2)))) }          // while updating, see Updates.swift
 if let i = CommandLine.arguments.firstIndex(of: "--nap") { exit(DeckDevice.nap(Int(CommandLine.arguments[i + 1]) ?? 60)) }
 /// pictures of the screensavers for tests: --savers FOLDER MODEL WALLPAPER [LOOK], a look as in settings.json: '{"frost":0.5}'
 if let i = CommandLine.arguments.firstIndex(of: "--savers") { let a = Array(CommandLine.arguments[(i + 1)...]); exit(Saver.drafts(a[0], .of(a[1]), a[2], a.count > 3 ? a[3] : nil)) }
@@ -54,7 +55,7 @@ final class AwakeWindow: NSWindow {
         let size = frame.size, big = NSSize(width: size.width * Self.zoom, height: size.height * Self.zoom), box = NSView(frame: NSRect(origin: .zero, size: big))
         setContentSize(big); contentView = box; box.setBoundsSize(size)
         v.frame = NSRect(origin: .zero, size: size); v.additionalSafeAreaInsets = NSEdgeInsets(top: 52 - 52 / Self.zoom, left: 0, bottom: 0, right: 0); box.addSubview(v)
-        corner.frame = NSRect(x: size.width - 620, y: size.height - 59, width: 620, height: 52); corner.safeAreaRegions = []; box.addSubview(corner)
+        corner.frame = NSRect(x: size.width - 740, y: size.height - 59, width: 740, height: 52); corner.safeAreaRegions = []; box.addSubview(corner)
         left.frame = NSRect(x: 84, y: size.height - 59, width: 240, height: 52); left.safeAreaRegions = []; box.addSubview(left)
         for (i, t) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {          // the real three can't be enlarged
             standardWindowButton(t)?.isHidden = true; let b = NSView(frame: NSRect(x: 19 + 23 * CGFloat(i), y: size.height - 33, width: 14, height: 14)); b.wantsLayer = true
@@ -125,9 +126,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         studio.report = { [unowned self] in report() }
         Report.shared.look = { [unowned self] in window.flatMap { $0.isVisible ? Shot.of($0) : nil } }
         Report.shared.tell = { [unowned self] k in facts(k) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (FAKE == nil ? 6 : 1)) { [weak self] in self?.askAboutCrash() }       // macOS needs a moment to write a crash down
+        DispatchQueue.main.asyncAfter(deadline: .now() + (FAKE == nil ? 6 : 1)) { [weak self] in self?.askAboutCrash(); self?.askAboutUpdates() }       // macOS needs a moment to write a crash down
         Power.shared.onChange = { [unowned self] in Motion.shared.pace(); deck.connections.tellEngine(); room?.refresh() }
         Power.shared.start()
+        Updates.shared.restart = { NSApp.terminate(nil) }
+        Updates.shared.start()
         Apps.shared.onChange = { [unowned self] in deck.sync(); moved(); studio.objectWillChange.send() }
         Icons.shared.onChange = { [unowned self] in deck.sync(); moved(); studio.objectWillChange.send() }
         Apps.shared.start()
@@ -308,7 +311,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             w.appearance = NSAppearance(named: .darkAqua); w.backgroundColor = .black; w.colorSpace = .sRGB; w.delegate = self; w.tabbingMode = .disallowed
             w.toolbar = NSToolbar(); w.toolbarStyle = .unified           // puts the three buttons at the height of the top row
             let bar = NSTitlebarAccessoryViewController(); bar.layoutAttribute = .trailing
-            bar.view = FirstClick(rootView: TopRight(s: studio)); bar.view.frame.size = NSSize(width: 620, height: 52)
+            bar.view = FirstClick(rootView: TopRight(s: studio)); bar.view.frame.size = NSSize(width: 740, height: 52)
             let back = NSTitlebarAccessoryViewController(); back.layoutAttribute = .leading
             back.view = FirstClick(rootView: TopLeft(s: studio)); back.view.frame.size = NSSize(width: 240, height: 52); w.addTitlebarAccessoryViewController(back)
             if AwakeWindow.zoom > 1, let a = w as? AwakeWindow { a.enlarge(FirstClick(rootView: RootView(s: studio)), FirstClick(rootView: TopRight(s: studio)), FirstClick(rootView: TopLeft(s: studio))); w.removeTitlebarAccessoryViewController(at: 0) } else { w.contentView = FirstClick(rootView: RootView(s: studio)); w.addTitlebarAccessoryViewController(bar) }
@@ -359,7 +362,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             for x in items { if let x { m.addItem(NSMenuItem(title: x.0, action: x.1, keyEquivalent: x.2)) } else { m.addItem(.separator()) } }
             return m
         }
-        _ = menu("Liquid Deck", [("About Liquid Deck", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), nil, ("Settings…", #selector(openSettings), ","), ("Open at Login", #selector(toggleLogin), ""), nil,
+        _ = menu("Liquid Deck", [("About Liquid Deck", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Check for Updates…", #selector(checkUpdates), ""), nil, ("Settings…", #selector(openSettings), ","), ("Open at Login", #selector(toggleLogin), ""), nil,
                               ("Hide Liquid Deck", #selector(NSApplication.hide(_:)), "h"), nil, ("Quit Liquid Deck", #selector(quit), "q")])
         _ = menu("File", [("New Page", #selector(newPage), "n"), ("New Icon", #selector(newIcon), ""), ("Save", #selector(saveNow), "s"), nil, ("Close Window", #selector(NSWindow.performClose(_:)), "w")])
         _ = menu("Edit", [("Undo", #selector(undoChange), "z"), nil, ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
@@ -374,6 +377,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if let t = window?.firstResponder as? NSTextView, t.undoManager?.canUndo == true { t.undoManager?.undo() } else { studio.undo() }
     }
     @objc func openSettings() { showWindow(); studio.closeIcon(keep: false); studio.pick = .settings }
+    // ---------- updates ----------
+    @objc func checkUpdates() { openSettings(); if Updates.shared.offer == nil { Updates.shared.check() } }
+    func askAboutUpdates() {
+        let p = Prefs.shared; if FAKE != nil, ENV["NEO_UPDATE"] == nil { return }
+        guard p.met else { p.met = true; return }
+        guard p.updates == nil, question == nil else { return }
+        ask(UpdateQuestion { [weak self] yes in self?.question?.close(); self?.question = nil; if FAKE != nil { print("ANSWER \(yes)") }; p.updates = yes; if yes { Updates.shared.check(quietly: true) } })
+    }
     // ---------- report a problem ----------
     @objc func report() { let before = studio.pick == .report ? Report.shared.photo : Report.shared.look(); showWindow(); studio.closeIcon(keep: false); Report.shared.open(before); studio.pick = .report }
     /// how things are, without anything personal. kinds: also which kinds of buttons are on the page
@@ -397,9 +408,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         p.crash = c.at
         guard p.ask else { return }
         if FAKE != nil { print("ASKS about \(c.part)") }
+        ask(CrashQuestion { [weak self] yes in self?.question?.close(); self?.question = nil; if FAKE != nil { print("ANSWER \(yes)") }; if yes { self?.report() } })
+    }
+    func ask<V: View>(_ q: V) {
         let w = (FAKE == nil ? NSWindow.self : AwakeWindow.self).init(contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.title = "Liquid Deck"; w.isReleasedWhenClosed = false; w.appearance = NSAppearance(named: .darkAqua); w.level = .floating
-        let v = NSHostingView(rootView: CrashQuestion { [weak self] yes in self?.question?.close(); self?.question = nil; if FAKE != nil { print("ANSWER \(yes)") }; if yes { self?.report() } }); v.safeAreaRegions = []
+        let v = NSHostingView(rootView: q); v.safeAreaRegions = []
         w.contentView = v; w.setContentSize(v.fittingSize); w.center(); question = w
         (w as? AwakeWindow)?.hideAway(); w.orderFrontRegardless()                   // in front, but the keyboard stays where it is
     }
@@ -449,7 +463,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func wake() { log("Mac woke up"); sleeping = false; resting = false; deck.connections.dark = false; used = Date(); Power.shared.signs.sky = 0; painter.wake(); plugins.wake(); tick() }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
-        if !quitting { quitting = true; studio.desk?.flush(); layout.save(); letGo(); host.stop(); plugins.stopAll(); log("quit"); logQ.sync {} }
+        if !quitting { quitting = true; Updates.started(); studio.desk?.flush(); layout.save(); letGo(); host.stop(); plugins.stopAll(); log("quit"); logQ.sync {} }
         return .terminateNow
     }
 
@@ -485,6 +499,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         add("Install Elgato Plugin…", #selector(installPlugin))
         add("Show Log", #selector(showLog))
         add("Report a Problem…", #selector(report))
+        add(Updates.shared.offer.map { "Update to \($0.version)…" } ?? "Check for Updates…", #selector(checkUpdates))
         m.addItem(.separator())
         add("Open at Login", #selector(toggleLogin), on: Login.on)
         if NSWorkspace.shared.urlForApplication(withBundleIdentifier: ELGATO) != nil { add("Switch to Elgato's App", #selector(toElgato)) }
@@ -597,6 +612,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "power": Prefs.shared.power = Power.Mode(rawValue: w[1])!
                     case "prefer": switch w[1] { case "battery": Prefs.shared.battery = w[2] == "on"; case "solid": Prefs.shared.solid = w[2] == "on"; default: Prefs.shared.rest = Int(w[2])! }
                     case "sign": let v = Double(w[2])!; switch w[1] { case "saving": Power.shared.signs.saving = v > 0; case "hot": Power.shared.signs.hot = v > 0; case "battery": Power.shared.signs.battery = v > 0; case "sky": Power.shared.signs.sky = v; case "light": Power.shared.signs.light = v; default: Power.shared.signs.frame = v }
+                    case "update": let u = Updates.shared
+                        switch w[1] { case "check": u.check(); case "install": u.install(); case "later": u.later()
+                        default: print("UPDATE \(w[1]) state=\({ switch u.state { case .quiet: return "quiet"; case .checking: return "checking"; case .latest: return "latest"; case .found: return "found"; case .loading: return "loading"; case .installing: return "installing"; case .failed: return "failed" } }()) offer=\(u.offer?.version ?? "-") chip=\(u.shown) undone=\(u.undone ?? "-") auto=\(Prefs.shared.updates.map(String.init) ?? "-")") }
                     case "measure": Power.most = Double(w[1])!; measure()
                     case "powered": print("POWER \(Power.shared.why?.rawValue ?? "full") solid=\(Tilt.works) frames=\(Motion.shared.frames) dark=\(resting) rest=\(Prefs.shared.rest)")
                     case "away": idle = Double(w[1])!; used = Date(timeIntervalSinceNow: -idle!); tick()

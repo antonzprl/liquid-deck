@@ -1,0 +1,304 @@
+// Updates: looks for a newer release on GitHub, checks that it really comes from this project, and puts it in the place of the app.
+// The pages and settings are not part of the app. They are copied before every update, and an update that does not start is undone.
+import CryptoKit
+import Security
+import SwiftUI
+
+/// small files that must not get lost: one that can't be read is kept for a look, and the last one that worked takes its place
+enum Safe {
+    static func read<T: Decodable>(_ path: String, _ t: T.Type) -> T? {
+        let fm = FileManager.default, name = (path as NSString).lastPathComponent, spare = path + ".backup", d = fm.contents(atPath: path)
+        if let d, let v = try? JSONDecoder().decode(t, from: d) { try? d.write(to: URL(fileURLWithPath: spare), options: .atomic); return v }
+        let last = fm.contents(atPath: spare), old = last.flatMap { try? JSONDecoder().decode(t, from: $0) }
+        if d != nil {
+            try? fm.moveItem(atPath: path, toPath: path + ".broken-\(Int(Date().timeIntervalSince1970))")
+            log("\(name) was unreadable, kept a copy and went back to \(old == nil ? "the standard" : "the backup")")
+        }
+        if old != nil { try? last!.write(to: URL(fileURLWithPath: path), options: .atomic) }
+        return old
+    }
+    static func write(_ d: Data, _ path: String) {
+        for p in [path, path + ".backup"] { do { try d.write(to: URL(fileURLWithPath: p), options: .atomic) } catch { log("\((p as NSString).lastPathComponent): error \((error as NSError).code)"); return } }
+    }
+}
+
+final class Updates: ObservableObject {
+    static let shared = Updates()
+    /// what `./neo release` writes about a version. It is signed as a whole, so nobody can offer an old version as a new one
+    struct News: Codable, Equatable { var version: String, build: Int, size: Int, sha256: String, macos: String, news: String }
+    private struct Letter: Codable { var about: String, signature: String }
+    enum State: Equatable { case quiet, checking, latest, found(News), loading(News, Double), installing(News), failed(String, News?) }
+    @Published private(set) var state = State.quiet
+    @Published private(set) var undone: String?                 // the version that did not start, so the one before is back
+    var restart: () -> Void = {}
+
+    /// the public half of the key in the keychain (tools/keys.js). Changing it cuts off everyone who has the app
+    private static let key = FAKE != nil ? ENV["NEO_UPDATE_KEY"] ?? "" : "yqHuW9fqA7jbRNhCInIXMs+W92v5FGsV+HFFFUirf3Y="
+    static let app = FAKE != nil ? ENV["NEO_APP"] ?? "/nowhere" : Bundle.main.bundlePath
+    private static let desk = BASE + "/update"
+    static let page = Report.home + "/releases/latest"
+    static let mine = FAKE != nil ? ENV["NEO_VERSION"] ?? "2.0.0" : Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+    /// one you built yourself is signed with your own certificate: a download in its place would lose the permissions
+    static let ownBuild = !FileManager.default.fileExists(atPath: app + "/Contents/Helpers/node")
+    private static func url(_ file: String, _ version: String?) -> URL {
+        if FAKE != nil { return URL(fileURLWithPath: (ENV["NEO_UPDATE"] ?? "/nowhere") + "/" + file) }          // a test never asks GitHub
+        return URL(string: Report.home + (version.map { "/releases/download/v\($0)/" } ?? "/releases/latest/download/") + file)!       // latest: never a beta
+    }
+    /// GitHub learns nothing but that someone asked: no cookies, no version
+    private let net: URLSession = { let c = URLSessionConfiguration.ephemeral; c.httpAdditionalHeaders = ["User-Agent": "Liquid Deck"]; c.requestCachePolicy = .reloadIgnoringLocalCacheData; c.timeoutIntervalForRequest = 30; return URLSession(configuration: c) }()
+    private var watch: NSKeyValueObservation?, timer: Timer?
+
+    static func newer(_ a: String, _ b: String) -> Bool {
+        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) { let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0; if p != q { return p > q } }
+        return false
+    }
+    var offer: News? { switch state { case .found(let n), .loading(let n, _), .installing(let n), .failed(_, .some(let n)): return n; default: return nil } }
+    /// worth a button at the top of the window
+    var shown: Bool { offer.map { $0.version != Prefs.shared.later } ?? false }
+    var busy: Bool { switch state { case .checking, .loading, .installing: return true; default: return false } }
+
+    /// at every start
+    func start() {
+        let fm = FileManager.default
+        if let d = fm.contents(atPath: Self.desk + "/undone") { undone = String(decoding: d, as: UTF8.self); Prefs.shared.later = undone; log("the update to \(undone!) did not start, this version is back"); try? fm.removeItem(atPath: Self.desk) }
+        else if fm.fileExists(atPath: Self.desk + "/waiting") { DispatchQueue.main.asyncAfter(deadline: .now() + (FAKE == nil ? 5 : 1)) { Self.started() } }
+        guard FAKE == nil else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in self?.daily() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.daily() }
+    }
+    /// tells the one that swapped the apps that this version works. Also when it is quit before the five seconds are over
+    static func started() {
+        guard FileManager.default.fileExists(atPath: desk + "/waiting"), !FileManager.default.fileExists(atPath: desk + "/ok") else { return }
+        FileManager.default.createFile(atPath: desk + "/ok", contents: Data(mine.utf8)); log("updated to \(mine)")
+    }
+    private func daily() { if Prefs.shared.updates == true, !busy, offer == nil, Date().timeIntervalSince(Prefs.shared.checked ?? .distantPast) > 86400 { check(quietly: true) } }
+    func later() { Prefs.shared.later = offer?.version; state = .quiet }
+
+    func check(quietly: Bool = false) {
+        guard !busy else { return }
+        state = .checking; undone = nil
+        net.dataTask(with: Self.url("update.json", nil)) { [weak self] d, r, e in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let code = (r as? HTTPURLResponse)?.statusCode ?? (e == nil ? 200 : 0)
+                if code != 0 { Prefs.shared.checked = Date() }
+                if code == 404 { self.state = quietly ? .quiet : .latest; return }              // no release with an update in it yet
+                guard code == 200, let d else { log("update check: \(e.map { "error \(($0 as NSError).code)" } ?? "answer \(code)")"); self.state = quietly ? .quiet : .failed("GitHub can’t be reached right now.", nil); return }
+                guard let n = Self.open(d) else { log("update check: the note is not signed by this project"); self.state = quietly ? .quiet : .failed("The answer doesn’t come from Liquid Deck, so it was ignored.", nil); return }
+                let v = ProcessInfo.processInfo.operatingSystemVersion
+                guard Self.newer(n.version, Self.mine), !Self.newer(n.macos, "\(v.majorVersion).\(v.minorVersion)") else { self.state = quietly ? .quiet : .latest; return }
+                log("update: \(n.version) is there"); if !quietly { Prefs.shared.later = nil }
+                self.state = .found(n)
+            }
+        }.resume()
+    }
+    private static func open(_ d: Data) -> News? {
+        guard let l = try? JSONDecoder().decode(Letter.self, from: d), let k = Data(base64Encoded: key), let s = Data(base64Encoded: l.signature),
+              let p = try? Curve25519.Signing.PublicKey(rawRepresentation: k), p.isValidSignature(s, for: Data(l.about.utf8)) else { return nil }
+        return try? JSONDecoder().decode(News.self, from: Data(l.about.utf8))
+    }
+
+    /// why this copy can't replace itself, in words for the person in front of it
+    static var hindrance: String? {
+        let fm = FileManager.default
+        if ownBuild { return "You built this copy yourself. Get the new version from GitHub and build it again." }
+        if app.contains("/AppTranslocation/") { return "Move Liquid Deck into your Applications folder and open it again, then it can update itself." }
+        if !fm.isWritableFile(atPath: app) || !fm.isWritableFile(atPath: (app as NSString).deletingLastPathComponent) { return "Your account may not change this app. Download the new version from GitHub instead." }
+        return nil
+    }
+    func install() {
+        guard let n = offer, !busy, Self.hindrance == nil else { return }
+        state = .loading(n, 0); let fm = FileManager.default, zip = Self.desk + "/new.zip"
+        try? fm.removeItem(atPath: Self.desk)
+        do { try fm.createDirectory(atPath: Self.desk, withIntermediateDirectories: true) } catch { fail("There is no room for the download.", n, error.localizedDescription); return }
+        let t = net.downloadTask(with: Self.url("Liquid-Deck-\(n.version).zip", n.version)) { [weak self] f, r, e in
+            var ok = false; let code = (r as? HTTPURLResponse)?.statusCode ?? 200
+            if let f, code == 200 { ok = (try? fm.moveItem(atPath: f.path, toPath: zip)) != nil }        // the file is gone when this function ends
+            let new = ok ? Self.unpack(zip, n) : nil
+            DispatchQueue.main.async {
+                guard let self else { return }; self.watch = nil
+                guard ok else { self.fail("The download stopped. Try again.", n, e.map { "error \(($0 as NSError).code)" } ?? "answer \(code)"); return }
+                guard let new else { self.fail("The download is damaged or doesn’t come from Liquid Deck, so it was thrown away.", n, "not the expected app"); return }
+                self.state = .installing(n); self.swap(new, n)
+            }
+        }
+        watch = t.progress.observe(\.fractionCompleted) { [weak self] p, _ in let v = p.fractionCompleted; DispatchQueue.main.async { if let self, case .loading = self.state { self.state = .loading(n, v) } } }
+        t.resume()
+    }
+    private func fail(_ s: String, _ n: News, _ why: String) { log("update: \(why)"); try? FileManager.default.removeItem(atPath: Self.desk); state = .failed(s, n) }
+    /// three locks: the size and fingerprint from the signed note, the version inside, and the same certificate as this app
+    private static func unpack(_ zip: String, _ n: News) -> String? {
+        guard let d = try? Data(contentsOf: URL(fileURLWithPath: zip), options: .mappedIfSafe), d.count == n.size, SHA256.hash(data: d).map({ String(format: "%02x", $0) }).joined() == n.sha256 else { return nil }
+        let out = desk + "/new", p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto"); p.arguments = ["-x", "-k", zip, out]
+        do { try p.run() } catch { return nil }
+        p.waitUntilExit(); try? FileManager.default.removeItem(atPath: zip)
+        let app = out + "/Liquid Deck.app"
+        guard p.terminationStatus == 0, NSDictionary(contentsOfFile: app + "/Contents/Info.plist")?["CFBundleShortVersionString"] as? String == n.version, let rule else { return nil }
+        var c: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: app) as CFURL, [], &c) == errSecSuccess, let c else { return nil }
+        let r = SecStaticCodeCheckValidity(c, SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate), rule)
+        if r != errSecSuccess { log("update: signature \(r)") }
+        return r == errSecSuccess ? app : nil
+    }
+    /// what macOS recognizes this app by. An app that fulfils it keeps the permissions
+    private static var rule: SecRequirement? {
+        var r: SecRequirement?
+        if FAKE != nil { SecRequirementCreateWithString((ENV["NEO_RULE"] ?? "never") as CFString, [], &r); return r }
+        var me: SecCode?, still: SecStaticCode?
+        guard SecCodeCopySelf([], &me) == errSecSuccess, let me, SecCodeCopyStaticCode(me, [], &still) == errSecSuccess, let still else { return nil }
+        SecCodeCopyDesignatedRequirement(still, [], &r); return r
+    }
+    /// this app can't replace itself while it runs: a second one of it, without a window, waits until it is gone
+    private func swap(_ new: String, _ n: News) {
+        let p = Process(); p.executableURL = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+        p.arguments = ["--swap", Self.app, new, n.version, Self.mine, String(getpid())]
+        p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { fail("The update could not be installed.", n, error.localizedDescription); return }
+        log("update: \(Self.mine) makes room for \(n.version)"); restart()
+    }
+
+    // ---------- the second one, after the app has quit ----------
+    static func swap(_ a: [String]) -> Int32 {
+        guard a.count == 5, let pid = pid_t(a[4]) else { return 1 }
+        let (app, new, version, mine) = (a[0], a[1], a[2], a[3]), fm = FileManager.default
+        setsid()                                             // or it may end together with the app
+        defer { logQ.sync {} }
+        func wait(_ s: Double, _ done: () -> Bool) -> Bool { let end = Date().addingTimeInterval(s); while Date() < end { if done() { return true }; usleep(100_000) }; return done() }
+        guard wait(60, { kill(pid, 0) != 0 }) else { log("update: the app did not quit, nothing was changed"); try? fm.removeItem(atPath: desk); return 1 }
+        guard let kept = Backup.make(mine) else { log("update: the pages and settings could not be copied, so nothing was changed"); try? fm.removeItem(atPath: desk); launch(app); return 1 }
+        fm.createFile(atPath: desk + "/waiting", contents: nil)
+        guard exchange(new, app) else { log("update: the app could not be replaced, error \(errno)"); try? fm.removeItem(atPath: desk); launch(app); return 1 }
+        launch(app)
+        if wait(FAKE == nil ? 60 : 6, { fm.contents(atPath: desk + "/ok").map { String(decoding: $0, as: UTF8.self) } == version }) { try? fm.removeItem(atPath: desk); return 0 }
+        stop(app)
+        guard exchange(new, app) else { log("update: \(version) did not start and could not be taken back, error \(errno)"); return 1 }
+        Backup.restore(kept, failed: version)
+        try? fm.removeItem(atPath: desk); try? fm.createDirectory(atPath: desk, withIntermediateDirectories: true)
+        fm.createFile(atPath: desk + "/undone", contents: Data(version.utf8))
+        launch(app); return 2
+    }
+    /// both change places in one step, so there is never a moment without an app
+    private static func exchange(_ a: String, _ b: String) -> Bool {
+        if renamex_np(a, b, UInt32(RENAME_SWAP)) == 0 { return true }
+        guard errno == EXDEV else { return false }           // the app is on another disk: first bring the new one there
+        let near = (b as NSString).deletingLastPathComponent + "/.Liquid Deck \(getpid()).app", fm = FileManager.default
+        do { try fm.copyItem(atPath: a, toPath: near) } catch { try? fm.removeItem(atPath: near); return false }
+        guard renamex_np(near, b, UInt32(RENAME_SWAP)) == 0 else { try? fm.removeItem(atPath: near); return false }
+        try? fm.removeItem(atPath: a); return (try? fm.moveItem(atPath: near, toPath: a)) != nil
+    }
+    private static func launch(_ app: String, again: Int = 5) {
+        let p = Process()
+        if FAKE != nil { p.executableURL = URL(fileURLWithPath: app + "/Contents/MacOS/LiquidDeck") } else { p.executableURL = URL(fileURLWithPath: "/usr/bin/open"); p.arguments = [app] }
+        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try? p.run()
+        if FAKE == nil { p.waitUntilExit(); if p.terminationStatus != 0, again > 0 { sleep(1); launch(app, again: again - 1) } }         // macOS may still think the old one is there
+    }
+    /// whatever still runs out of this app
+    private static func stop(_ app: String) {
+        var l = [pid_t](repeating: 0, count: 8192); let n = proc_listallpids(&l, Int32(l.count * 4))
+        for p in l.prefix(Int(max(0, n))) where p > 0 && p != getpid() {
+            var b = [CChar](repeating: 0, count: 4096)
+            if proc_pidpath(p, &b, UInt32(b.count)) > 0, String(cString: b).hasPrefix(app + "/") { kill(p, SIGKILL) }
+        }
+        usleep(500_000)
+    }
+}
+
+/// copies of everything that is yours, made before an update. On a Mac's disk a copy takes no room until something changes
+enum Backup {
+    private static let dir = BASE + "/backups"
+    /// logs, what can be made again, and two things an old copy would break: Spotify renews its login each time, and claude/ belongs to Claude Code's settings
+    private static let skip: Set = ["backups", "update", "report", "art", "claude", "spotify-token.json", "app.log", "app.log.old", "engine.log", "engine.log.old", ".DS_Store"]
+    private static func items() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: BASE).filter { !skip.contains($0) } }
+    static func make(_ version: String) -> String? {
+        let fm = FileManager.default, to = dir + "/\(Int(Date().timeIntervalSince1970)) \(version)"
+        do {
+            try fm.createDirectory(atPath: to, withIntermediateDirectories: true)
+            for f in try items() { try fm.copyItem(atPath: BASE + "/" + f, toPath: to + "/" + f); if !fm.contentsEqual(atPath: BASE + "/" + f, andPath: to + "/" + f) { throw CocoaError(.fileWriteUnknown) } }
+            for old in try fm.contentsOfDirectory(atPath: dir).filter({ $0.first?.isNumber == true }).sorted().dropLast(2) { try? fm.removeItem(atPath: dir + "/" + old) }
+            return to
+        } catch { log("backup: error \((error as NSError).code)"); try? fm.removeItem(atPath: to); return nil }
+    }
+    /// what the failed version left is kept beside it, nothing is thrown away
+    static func restore(_ from: String, failed: String) {
+        let fm = FileManager.default, aside = dir + "/after \(failed)"
+        try? fm.removeItem(atPath: aside)
+        do {
+            try fm.createDirectory(atPath: aside, withIntermediateDirectories: true)
+            for f in try items() { try fm.moveItem(atPath: BASE + "/" + f, toPath: aside + "/" + f) }
+            for f in try fm.contentsOfDirectory(atPath: from) { try fm.copyItem(atPath: from + "/" + f, toPath: BASE + "/" + f) }
+        } catch {
+            log("backup: could not be brought back, error \((error as NSError).code)")
+            for f in (try? fm.contentsOfDirectory(atPath: aside)) ?? [] where !fm.fileExists(atPath: BASE + "/" + f) { try? fm.moveItem(atPath: aside + "/" + f, toPath: BASE + "/" + f) }
+        }
+    }
+}
+
+// ---------- what you see of it ----------
+struct UpdateCard: View {
+    @ObservedObject private var u = Updates.shared
+    @ObservedObject private var p = Prefs.shared
+    private let blue = Color(hex: "#64b5ff")
+    var body: some View {
+        Card("Updates", "arrow.down.circle.fill") {
+            if let v = u.undone { Dot("\(v) didn’t start", "#ff9f0a"); Note("Version \(Updates.mine) is back, with your pages and settings as they were before the update.") }
+            if let n = u.offer {
+                Dot("Version \(n.version) is available", "#30d158")
+                Note(n.news)
+                switch u.state {
+                case .loading(_, let v): ProgressView(value: v).tint(Color(hex: "#0a84ff")).accessibilityLabel("Download"); Note("\(Int(Double(n.size) * v / 1e6)) of \(n.size / 1_000_000) MB").monospacedDigit()
+                case .installing: HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Restarting…") }
+                default:
+                    if case .failed(let s, _) = u.state { Dot(s, "#ff9f0a") }
+                    if let h = Updates.hindrance { Note(h) } else { Note("Liquid Deck restarts for this. Your pages and settings stay, and a copy of them is made first.") }
+                    HStack(spacing: 8) {
+                        big("Later", .white.opacity(0.16)) { u.later() }
+                        if Updates.hindrance == nil { big("Update", Color(hex: "#0a84ff")) { u.install() } } else { big("Show on GitHub", Color(hex: "#0a84ff")) { Outside.open(URL(string: Updates.page)!) } }
+                    }
+                }
+            } else {
+                HStack {
+                    Text("Version \(Updates.mine)"); Spacer(minLength: 6)
+                    if u.state == .checking { ProgressView().controlSize(.small) } else { Button("Check Now") { u.check() }.foregroundStyle(blue) }
+                }
+                if u.state == .latest { Dot("This is the newest version", "#30d158") }
+                if case .failed(let s, _) = u.state { Dot(s, "#ff9f0a") }
+            }
+            Switch("Check Automatically", p.updates == true) { p.updates = $0; if $0, u.offer == nil { u.check(quietly: true) } }
+            Note("Asks GitHub once a day. Nothing about you or your Mac is sent, and nothing is installed before you click Update.")
+        }
+    }
+    private func big(_ t: String, _ c: Color, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { Text(t).font(.system(size: 13, weight: .medium)).frame(maxWidth: .infinity).frame(height: 30).background(c, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(Rectangle()) }
+    }
+}
+/// at the top of the window, only while there is something new
+struct UpdateChip: View {
+    @ObservedObject var s: Studio
+    @ObservedObject private var u = Updates.shared
+    @ObservedObject private var p = Prefs.shared
+    var body: some View {
+        if u.shown {
+            Button { s.pick = .settings } label: { Label("Update", systemImage: "arrow.down.circle.fill").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
+                .buttonStyle(.plain).glassEffect(.regular.tint(Color(hex: "#0a84ff").opacity(0.75)).interactive(), in: .capsule).help("Version \(u.offer?.version ?? "") is available")
+        }
+    }
+}
+/// asked once, at the second start: at the first one macOS already has enough questions
+struct UpdateQuestion: View {
+    let done: (Bool) -> Void
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "arrow.down.circle.fill").font(.system(size: 34, weight: .semibold)).foregroundStyle(Color(hex: "#0a84ff")).padding(.top, 6)
+            Text("Check for updates automatically?").font(.system(size: 14, weight: .bold))
+            Text("Liquid Deck asks GitHub once a day. Nothing about you is sent, and you decide when to install. You can change this in the settings.").font(.system(size: 12)).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                button("Don’t Check", .white.opacity(0.16)) { done(false) }.keyboardShortcut(.cancelAction)
+                button("Check", Color(hex: "#0a84ff")) { done(true) }.keyboardShortcut(.defaultAction)
+            }.padding(.top, 2)
+        }.foregroundStyle(.white).padding(18).frame(width: 270)
+    }
+    private func button(_ t: String, _ c: Color, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { Text(t).font(.system(size: 13, weight: .medium)).frame(maxWidth: .infinity).frame(height: 30).background(c, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain)
+    }
+}

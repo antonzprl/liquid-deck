@@ -5,14 +5,14 @@ import SwiftUI
 final class Prefs: ObservableObject {
     static let shared = Prefs(BASE + "/settings.json")
     /// all optional, so files of older and newer versions can be read
-    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int?, saverLooks: [String: SaverLook]? }
+    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int?, saverLooks: [String: SaverLook]?, updates: Bool?, checked: Double?, later: String?, met: Bool? }
     @Published private var file: File
     private let path: String
-    private init(_ p: String) { path = p; file = FileManager.default.contents(atPath: p).flatMap { try? JSONDecoder().decode(File.self, from: $0) } ?? File() }
+    private init(_ p: String) { path = p; file = Safe.read(p, File.self) ?? File() }
     private func change(_ f: (inout File) -> Void) {
         f(&file)
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
-        do { try e.encode(file).write(to: URL(fileURLWithPath: path), options: .atomic) } catch { log("settings.json: \(error.localizedDescription)") }
+        if let d = try? e.encode(file) { Safe.write(d, path) }
         Power.shared.decide()
     }
     var power: Power.Mode { get { file.power.flatMap(Power.Mode.init) ?? .auto } set { change { $0.power = newValue == .auto ? nil : newValue.rawValue } } }
@@ -28,6 +28,10 @@ final class Prefs: ObservableObject {
     }
     var ask: Bool { get { file.ask ?? true } set { change { $0.ask = newValue ? nil : false } } }            // offer a report after a crash
     var crash: Date? { get { file.crash.map(Date.init(timeIntervalSince1970:)) } set { change { $0.crash = newValue?.timeIntervalSince1970 } } }      // the last crash you were asked about
+    var updates: Bool? { get { file.updates } set { change { $0.updates = newValue } } }                      // look for them once a day, nil: not asked yet
+    var checked: Date? { get { file.checked.map(Date.init(timeIntervalSince1970:)) } set { change { $0.checked = newValue?.timeIntervalSince1970 } } }
+    var later: String? { get { file.later } set { change { $0.later = newValue } } }                          // the version you don't want to hear about
+    var met: Bool { get { file.met ?? false } set { change { $0.met = newValue } } }                          // not the first start any more
 }
 
 /// opens by itself when you log in
@@ -44,9 +48,11 @@ struct SettingsPanel: View {
     @ObservedObject var s: Studio
     @ObservedObject private var p = Prefs.shared
     @ObservedObject private var power = Power.shared
+    @ObservedObject private var updates = Updates.shared
     @State private var login = false                // asked when the page opens: it takes macOS a moment
     var body: some View {
         Head(title: "Settings", detail: "For this Mac, the same on every page") { EmptyView() }
+        if Updates.shared.offer != nil || Updates.shared.undone != nil { UpdateCard() }          // news come first
         Card("Performance", "gauge.with.dots.needle.67percent") {
             Picker("", selection: Binding(get: { p.power }, set: { p.power = $0 })) { Text("Automatic").tag(Power.Mode.auto); Text("Full").tag(Power.Mode.full); Text("Low Power").tag(Power.Mode.low) }
                 .pickerStyle(.segmented).labelsHidden().accessibilityLabel("Performance")
@@ -68,6 +74,7 @@ struct SettingsPanel: View {
         Card("General", "gearshape.fill") {
             Switch("Open at Login", login) { Login.set($0); login = Login.on }.onAppear { login = Login.on }
         }
+        if Updates.shared.offer == nil && Updates.shared.undone == nil { UpdateCard() }
         Card("Help", "questionmark.circle.fill") {
             Button("Report a Problem…") { s.report() }.foregroundStyle(Color(hex: "#64b5ff")).help("Opens as an issue on GitHub. You see everything before it is sent")
             Switch("Ask After a Crash", p.ask) { p.ask = $0 }
@@ -76,7 +83,6 @@ struct SettingsPanel: View {
                 Button("Show Log") { Outside.open(URL(fileURLWithPath: BASE + "/app.log")) }
                 Button("Show Data Folder") { Outside.open(URL(fileURLWithPath: BASE)) }.help("Your pages, photos and settings. Copy this folder to keep a backup")
             }.foregroundStyle(Color(hex: "#64b5ff"))
-            Note("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "of the tests")")
         }
     }
     static func span(_ m: Int) -> String { m == 1 ? "a minute" : m < 60 ? "\(m) minutes" : m == 60 ? "an hour" : "\(m / 60) hours" }

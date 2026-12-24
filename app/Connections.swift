@@ -27,11 +27,11 @@ final class Connections: ObservableObject {
 
     init(path: String) {
         self.path = path
-        file = FileManager.default.contents(atPath: path).flatMap { try? JSONDecoder().decode(File.self, from: $0) } ?? File()
+        file = Safe.read(path, File.self) ?? File()
     }
     private func change(_ f: (inout File) -> Void) {
         f(&file)
-        do { try JSONEncoder().encode(file).write(to: URL(fileURLWithPath: path), options: .atomic) } catch { log("connections.json: \(error.localizedDescription)") }
+        if let d = try? JSONEncoder().encode(file) { Safe.write(d, path) }
     }
     /// what the engine said last; kept, so the usage buttons don't show "Set Up" for a moment at every start
     var usage: Bool { file.usage }

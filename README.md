@@ -41,10 +41,18 @@ Liquid Glass for the Elgato Stream Deck Neo and XL, with beta support for the St
 
 1. Download the newest `Liquid-Deck` ZIP from the [releases page](https://github.com/antonzprl/liquid-deck/releases), open it and drag **Liquid Deck** into your Applications folder.
 2. Open it. macOS says it can't check the app, because it isn't notarized by Apple (that needs a paid developer account). Close that message.
-3. Open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to Liquid Deck. This is needed once for every new version.
+3. Open **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to Liquid Deck. This is needed only for the first download.
 4. Allow **Input Monitoring** when asked, then quit and reopen Liquid Deck.
 
 If you'd rather not open an app macOS can't check, build it yourself.
+
+### Updates
+
+**Check for Updates…** is in the menu bar and in the settings. If you allow it, Liquid Deck also asks GitHub once a day. Nothing about you or your Mac is sent, and nothing is installed before you click **Update**.
+
+Your pages and settings are not part of the app, so an update doesn't touch them. A copy of them is made first, in `backups` in the data folder (the last two are kept). An update is installed only if it is signed by this project, and if a new version doesn't start, the old one comes back with your pages and settings as they were.
+
+Coming from 2.15.1 or older? Those versions can't update themselves: download the new one once by hand and replace the old app. To macOS it is a new app this one time, so remove Liquid Deck from Input Monitoring and Accessibility in System Settings with the minus button, open it again and allow both.
 
 ### Build it yourself
 
@@ -135,7 +143,7 @@ Your icons are kept in one list, so you can use the same one on several buttons.
 
 ## Your data
 
-Everything stays on your Mac, in `~/Library/Application Support/Liquid Deck`. There is no tracking and no server. The app itself only connects to Spotify: album covers, and the login if you use it. The optional usage check goes through Claude Code. A button that sends a web request goes where you told it to. A problem report opens in your browser, and only you can send it. Plugins you install are programs of their own and connect wherever their makers chose.
+Everything stays on your Mac, in `~/Library/Application Support/Liquid Deck`. There is no tracking and no server. The app itself only connects to Spotify (album covers, and the login if you use it) and to GitHub when it looks for an update. The optional usage check goes through Claude Code. A button that sends a web request goes where you told it to. A problem report opens in your browser, and only you can send it. Plugins you install are programs of their own and connect wherever their makers chose.
 
 ## Remove it
 
@@ -145,7 +153,7 @@ Switch off both Claude connections, quit Liquid Deck, then delete the app and th
 
 - **The Stream Deck stays dark:** check Input Monitoring in System Settings, and that Elgato's app is closed. The top of the window says what is wrong.
 - **The brightness doesn't change:** unplug the Stream Deck for a few seconds and plug it in again. A Neo can get into a state in which it shows its buttons but refuses such commands.
-- **The buttons stopped reacting after an update:** to macOS, every downloaded version is a new app. Remove Liquid Deck from Input Monitoring and Accessibility in System Settings with the minus button, open it again and allow both.
+- **The buttons stopped reacting after an update from 2.15.1 or older:** to macOS, those versions were a different app. Remove Liquid Deck from Input Monitoring and Accessibility in System Settings with the minus button, open it again and allow both.
 - **macOS asks for permissions after every build:** without an Apple developer certificate, every build looks like a new app to macOS. A free Apple account is enough: add it in Xcode under Settings, Accounts, and create an "Apple Development" certificate.
 - **The glass looks simpler after a macOS update:** the live glass uses parts of macOS that Apple does not document. If they change, Liquid Deck falls back to calculated glass.
 - **Anything else:** see below.

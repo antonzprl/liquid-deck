@@ -31,6 +31,8 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Connections.swift` | Spotify, Claude, permissions |
 | `app/Power.swift` | Full or low power: what speaks for it, and measuring how fast this Mac draws |
 | `app/Report.swift` | Report a Problem: takes everything private out of the logs (`Tidy`), reads crash files, fits it into a link to a new GitHub issue |
+| `app/Updates.swift` | Looks for a new version, checks it, replaces the app and undoes that if it does not start; `Backup` copies what is yours, `Safe` reads small files |
+| `tools/keys.js` | The certificate and the key for releases, both only in the keychain |
 | `app/Settings.swift` | The settings and their file, and the parts panels are made of (`Card`, `Switch`, `Note`, `Dot`) |
 | `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window |
 | `app/Tilt.swift` | Try in 3D: the Neo in space, turned with the mouse, its keys go down |
@@ -57,7 +59,17 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 
 ## Releases
 
-`./neo release` builds the download into `build/release/`: Node inside (`Contents/Helpers/node`, version and checksum are in `neo`), signed ad hoc. Never put `./neo build`'s app online: its signature names the owner of the certificate. Everything is compiled for macOS 26 (`-target` in `neo`); without that it only starts on the macOS it was built on.
+`./neo release` builds the download into `build/release/`: Node inside (`Contents/Helpers/node`, version and checksum are in `neo`), signed with the project's own certificate "Liquid Deck". Never put `./neo build`'s app online: its signature names the owner of the certificate. Everything is compiled for macOS 26 (`-target` in `neo`); without that it only starts on the macOS it was built on.
+
+`docs/news.txt` (first line: the version) is what people read before they update. `./neo release` also writes `update.json`, the signed note about the ZIP. Both files belong into the release on GitHub, and it must not be marked as a beta: the app reads `releases/latest/download/update.json`, which skips betas.
+
+The certificate and the update key live in the keychain (`tools/keys.js make` creates them once, `backup FOLDER` saves them). Never make new ones while people use the app: without the old key no copy accepts an update any more, without the old certificate macOS asks everyone for the permissions again. macOS remembers an app by its ID and certificate; the ad hoc signature up to 2.25 was a new app every time.
+
+## Updates
+
+The app downloads the ZIP, checks the signed note, the size, the fingerprint, the version inside and the certificate, and starts itself a second time with `--swap`. That one waits until the app is gone, copies pages and settings (`Backup`), lets both apps change places in one step (`renamex_np`) and opens the new one. The new one writes `update/ok` after five seconds. If that doesn't come within a minute, everything is undone and `update/undone` tells the old version why. A version you built yourself only says that there is something new. `tests/update.js` plays all of it with made-up apps (`./neo updates`), `tests/past/` are files older versions wrote.
+
+A new file with something of the user in the data folder is copied by itself. What can be made again, or breaks when it is old, belongs into `Backup.skip`. Read and write small files with `Safe`.
 
 ## Trying things
 
@@ -156,7 +168,7 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 - The app's name must not start with "Claude": such processes count as dictation using the microphone.
 - Sign with the same certificate every time, or macOS asks for all permissions again.
 - macOS counts an app inside our app as ours: it asks for the microphone in the name of Liquid Deck, and reads the text for it from `app/Info.plist`, not from `engine/miclevel.plist`. While it was missing there (2.0.0 to 2.16.1), macOS stopped the microphone meter at every start and the waveform was only the made-up one (`nextLevel`). Nothing in our logs said so, only the crash reports `miclevel-*.ips`.
-- Two copies of the app with the same bundle ID: macOS may start the wrong one. The one `./neo release` makes is signed ad hoc and has no permissions, so Dictate, hotkeys and the waveform do nothing. That's why only the ZIP stays, and `./neo run` checks which copy started.
+- Two copies of the app with the same bundle ID: macOS may start the wrong one. The one `./neo release` makes has another signature and none of your permissions, so Dictate, hotkeys and the waveform do nothing. That's why only the ZIP stays, and `./neo run` checks which copy started.
 - Only one program can own the Neo, and only one can listen on port 47811. Two copies of the app get in each other's way.
 - Claude Code only runs a status line in the terminal, not in the Claude desktop app. That is why the optional usage check exists.
 - The Neo's touch lights are LED strips. A key picture (96 × 96) sent to index 8 or 9 lights them with a gradient, read from the top of the picture after the usual turn. A thin 96 × 16 picture is accepted but switches them off. One color is a picture of one color: Fill with Color (`0x06`) works too, but it is a plain command, see above.

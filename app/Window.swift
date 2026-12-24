@@ -147,7 +147,7 @@ struct TopRight: View {
     var body: some View {
         HStack(spacing: 14) {
             if let d = s.desk { IconButtons(s: s, d: d) } else { usual }
-        }.font(.system(size: 13)).foregroundStyle(.white).environment(\.colorScheme, .dark).padding(.trailing, 12).padding(.bottom, 14).frame(width: 620, height: 52, alignment: .trailing)
+        }.font(.system(size: 13)).foregroundStyle(.white).environment(\.colorScheme, .dark).padding(.trailing, 12).padding(.bottom, 14).frame(width: 740, height: 52, alignment: .trailing)
     }
     @ViewBuilder private var usual: some View {
             let quiet = s.connected || s.status == App.absent         // without one you can still set everything up
@@ -158,6 +158,7 @@ struct TopRight: View {
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
                 }.padding(.horizontal, 14).frame(height: 30).contentShape(Capsule())
             }.buttonStyle(.plain).glassEffect(.regular.tint(s.pick == .decks ? .white.opacity(0.18) : nil).interactive(), in: .capsule).help(s.connected ? "Connected. Click to choose or add a Stream Deck" : "\(s.status). Click to choose or add a Stream Deck")
+            UpdateChip(s: s)
             SaveChip(store: s.store)
             Button { s.pick = s.pick == .connections ? .page : .connections } label: { Label("Connections", systemImage: "link").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
                 .buttonStyle(.plain).glassEffect(.regular.tint(s.pick == .connections ? .white.opacity(0.18) : nil).interactive(), in: .capsule).help("Spotify, Claude and permissions")
