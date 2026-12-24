@@ -113,7 +113,7 @@ Both Claude switches add an entry to `~/.claude/settings.json` and remove it aga
 
 **Dictation.** Set a keyboard shortcut for dictation in the Claude app, then record the same one in the Dictate button's settings.
 
-**Dictation in any app.** Switch on Dictate anywhere in the Claude app (Settings, Desktop app). Then hold **Dictate Anywhere** and speak: Claude types your words where the cursor is. Hold **Ask Anywhere** and say what Claude should write or change. The buttons hold down Claude's own keys, right ⌘ and right ⌘ with right ⌥. If you chose others in Claude, choose the same ones in the button's settings. The button shakes if Claude didn't listen.
+**Dictation in any app.** Switch on Dictate anywhere in the Claude app (Settings, Desktop app). Then hold **Dictate Anywhere** and speak: Claude types your words where the cursor is. Hold **Ask Anywhere** and say what Claude should write or change. The buttons hold down Claude's own keys, right ⌘ and right ⌘ with right ⌥. If you chose others in Claude, choose the same ones in the button's settings. The button shakes if Claude didn't listen. Switch on **Insert Right Away** in Ask Anywhere's settings and Claude's text goes in without a preview. This needs the Claude app in English.
 
 ## Wallpapers
 
