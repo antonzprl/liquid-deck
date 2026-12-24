@@ -1,5 +1,5 @@
 // Buttons that open an app look like the app: its real icon is the whole key, as on a home screen, in the same outline as the glass.
-// A dot below it says that the app is open, as in the Dock, and a small badge that another device hands it over (Handoff).
+// A small badge says that another device hands it over (Handoff).
 import AppKit
 import SwiftUI
 
@@ -100,18 +100,10 @@ final class Apps {
         claudeAt = .some(p); return p
     }
 
-    // ---------- open apps ----------
-    private var open = Set<String>()
-    func isOpen(_ path: String) -> Bool { look(path).map { open.contains($0.id) } ?? false }
-    /// a simulated deck knows only the apps a test names, or its pictures would depend on the Mac
-    func test(open id: String, _ on: Bool) { if on { open.insert(id) } else { open.remove(id) }; onChange() }
+    /// light and dark can change the icons
     func start() {
         guard FAKE == nil else { return }
-        let c = NSWorkspace.shared.notificationCenter
-        func count() { let n = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)); if n != open { open = n; onChange() } }
-        for n in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] { c.addObserver(forName: n, object: nil, queue: .main) { _ in count() } }
         DistributedNotificationCenter.default().addObserver(forName: .init("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.recheck(all: true) } }
-        count()
     }
 
     // ---------- Handoff ----------
@@ -123,6 +115,7 @@ final class Apps {
     private var asking = false
     /// the badge for a key: the kind of device
     func badge(_ path: String) -> String? { handed.flatMap { h in id(path) == h.id ? h.symbol : nil } }
+    /// a simulated deck knows only what a test names, or its pictures would depend on the Mac
     func test(handed id: String?, _ symbol: String) { handed = id.map { Handed(id: $0, symbol: symbol, item: nil) }; onChange() }
     /// goes on where the other device is; false = nothing to take over, just open the app
     func takeOver(_ path: String) -> Bool {

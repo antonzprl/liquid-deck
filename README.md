@@ -10,7 +10,7 @@ Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream De
 - **Try before you plug in.** Add any supported model, set it up and press its buttons right in the window, even without owning it.
 - **Dials and touch strip.** On the + models every dial has its own piece of glass on the strip. Turn it and the glass grows into a big slider: volume, Spotify, focus timer, pages, brightness, and the channels of Elgato Wave Link.
 - **Drag and drop.** Pull buttons and Infobars from the library onto the Neo. Everything saves by itself and can be undone.
-- **Your own buttons.** Open apps and websites, run Apple Shortcuts, press hotkeys, type text, or do several things in a row. Each with its own icon, color and name, and different actions for press, hold and double press. A button that opens an app is the app's real icon, with a dot below it while the app is open, or a symbol on glass if you prefer. Under Style the icon can also be Dark, Clear or Tinted in any color, as on the home screen of an iPhone.
+- **Your own buttons.** Open apps and websites, run Apple Shortcuts, press hotkeys, type text, or do several things in a row. Each with its own icon, color and name, and different actions for press, hold and double press. A button that opens an app is the app's real icon, or a symbol on glass if you prefer. Under Style the icon can also be Dark, Clear or Tinted in any color, as on the home screen of an iPhone.
 - **Your own icons.** Build them from layers of Liquid Glass, like in Apple's Icon Composer: symbols, text, emoji, shapes and pictures, on live glass or as a proper app icon.
 - **Wallpapers.** Use the built-in ones or your own photos. A set of four can follow the sun through dawn, day, dusk and night.
 - **Screensavers.** A big clock of glass, floating drops, silk, or your own picture or video, across the whole deck while nobody uses it. The glass, colors and speed can be adjusted.
@@ -142,6 +142,7 @@ Switch off both Claude connections, quit Liquid Deck, then delete the app and th
 ## If something doesn't work
 
 - **The Stream Deck stays dark:** check Input Monitoring in System Settings, and that Elgato's app is closed. The top of the window says what is wrong.
+- **The brightness doesn't change:** unplug the Stream Deck for a few seconds and plug it in again. A Neo can get into a state in which it shows its buttons but refuses such commands.
 - **The buttons stopped reacting after an update:** to macOS, every downloaded version is a new app. Remove Liquid Deck from Input Monitoring and Accessibility in System Settings with the minus button, open it again and allow both.
 - **macOS asks for permissions after every build:** without an Apple developer certificate, every build looks like a new app to macOS. A free Apple account is enough: add it in Xcode under Settings, Accounts, and create an "Apple Development" certificate.
 - **The glass looks simpler after a macOS update:** the live glass uses parts of macOS that Apple does not document. If they change, Liquid Deck falls back to calculated glass.

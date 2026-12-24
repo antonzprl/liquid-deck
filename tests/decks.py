@@ -22,6 +22,7 @@ nap=re.findall(r'^NAP (\d+) bright=(\d+)',t,re.M); need([x[0] for x in nap]==['0
 # like the real Neo: it obeys a command but takes seconds to answer it. So few of them, and no key waits
 told=re.findall(r'^TOLD (\d+ \d+)',t,re.M); need(told[:2]==['3 8','3 13'] and set(told)=={'3 8','3 13'},'commands to a slow deck: %s'%told)
 need(nap and nap[-1][1]=='60','the brightness did not arrive: %s'%nap); need('900 s, could not be switched off, refused' in t,"a deck whose sleep timer cannot be written")
+need(re.findall(r'^NAP .*hint=(\w+)',t,re.M)==['false','false','false','true'] and st[-1]['stuck']=='false','the hint below the brightness must show only while the deck refuses it')
 need({3}<=s.get('mute',({},0))[0],'a key waited for an answer of the deck')
 need(re.findall(r'^LET GO nap=(.*)',t,re.M)[-1:]==['900'],'quitting did not give the deck its own sleep timer back')
 print('decks:','FAILED '+'; '.join(bad) if bad else 'ok')

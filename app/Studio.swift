@@ -82,6 +82,7 @@ final class Studio: ObservableObject {
     @Published var badSaver = false                        // the last file could not be read
     @Published var adjusting = false                       // the settings of a screensaver are open
     @Published var saving = false                       // the screensaver lies over the buttons
+    @Published var stuck = false                        // the deck refuses to change its brightness
     @Published var trying = false { didSet { if trying != oldValue { deck.releaseAll(); if trying && !pick.isPanel { pick = .page } } } }
     func press(_ i: Int, _ on: Bool) { deck.byMouse = true; deck.input(i, on) }
     /// key or touch point under a point of the window

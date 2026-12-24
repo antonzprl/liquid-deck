@@ -121,7 +121,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         deck.onPage = { [unowned self] in if FAKE == nil { store.set(deck.page, forKey: Board.now.pageKey) }; studio.pageMoved(); follow(); room?.refresh(); strip() }
         studio.restartEngine = { [unowned self] in restartEngine() }
-        studio.preview = { [unowned self] on in if on { endSaver(); startSaver(byHand: true) } else { rouse() } }
+        studio.preview = { [unowned self] on in if on { startSaver(byHand: true) } else { rouse() } }        // from one to the next without the buttons in between
         studio.report = { [unowned self] in report() }
         Report.shared.look = { [unowned self] in window.flatMap { $0.isVisible ? Shot.of($0) : nil } }
         Report.shared.tell = { [unowned self] k in facts(k) }
@@ -135,8 +135,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         Motion.shared.allowed = { [unowned self] in !sleeping && !resting && !saving && !quitting && !switching && room?.live == true && (link != nil || window?.isVisible == true) }
         Motion.shared.onFrame.append { [unowned self] f in room?.refresh(); if f.n % 4 == 0, Board.now.touch { deck.lights() } }
         follow()
-        Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [unowned self] _ in Apps.shared.recheck(); deck.sync(); moved(); strip() }       // the sun
+        Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [unowned self] _ in Apps.shared.recheck(); deck.sync(); painter.again(); moved(); strip() }       // the sun
         makeMainMenu()
+        painter.onStuck = { [weak self] v in DispatchQueue.main.async { if let s = self?.studio, s.stuck != v { s.stuck = v } } }
         painter.onWriteError = { [weak self] in DispatchQueue.main.async { self?.lost("write failed") } }
         if FAKE == nil {
             painter.brightness(store.object(forKey: "brightness") as? Int)
@@ -240,7 +241,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     /// byHand: from the settings. Then it stays while you use the Mac, until you press the deck or stop it
     func startSaver(byHand: Bool = false) {
         guard let s = Saver.shared, let kind = Prefs.shared.saver, !resting, !sleeping, !switching, link != nil || window?.isVisible == true else { return }
-        log("the screensaver starts"); trial = byHand; deck.releaseAll()
+        if !saving { log("the screensaver starts") }; trial = byHand; deck.releaseAll()
         if byHand { studio.trying = false }
         deck.connections.dark = true
         let t = deck.now.touch; deck.saving = true
@@ -304,7 +305,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if window == nil {
             let w = (FAKE == nil ? NSWindow.self : AwakeWindow.self).init(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 780), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "Liquid Deck"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
-            w.appearance = NSAppearance(named: .darkAqua); w.backgroundColor = .black; w.delegate = self; w.tabbingMode = .disallowed
+            w.appearance = NSAppearance(named: .darkAqua); w.backgroundColor = .black; w.colorSpace = .sRGB; w.delegate = self; w.tabbingMode = .disallowed
             w.toolbar = NSToolbar(); w.toolbarStyle = .unified           // puts the three buttons at the height of the top row
             let bar = NSTitlebarAccessoryViewController(); bar.layoutAttribute = .trailing
             bar.view = FirstClick(rootView: TopRight(s: studio)); bar.view.frame.size = NSSize(width: 620, height: 52)
@@ -620,7 +621,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                         default: Prefs.shared.saver = w[1] == "none" ? nil : w[1]; if w.count > 2 { Prefs.shared.saverAfter = Int(w[2])! }
                     }
                     case "bright": studio.brightness = Double(w[1])!; studio.setBrightness(Int(w[1])!)
-                    case "nap": print("NAP \(fake?.nap ?? -1) bright=\(fake?.bright ?? -1)")
+                    case "nap": print("NAP \(fake?.nap ?? -1) bright=\(fake?.bright ?? -1) hint=\(studio.stuck)")
                     case "mute": FakeDeck.mute = w[1] == "on"
                     case "try": studio.trying = w[1] == "on"
                     case "tilt": print("TILT \(String(format: "%.2f", Tilt.seen)) yaw=\(Int(Tilt.pose.yaw.rounded())) pitch=\(Int(Tilt.pose.pitch.rounded()))")
@@ -637,8 +638,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "over": let c = window!.contentView!; var v = c.superview!.hitTest(NSPoint(x: Double(w[1])!, y: c.superview!.bounds.height - Double(w[2])!)), l: [String] = []; while let x = v { l.append("\(type(of: x)) \(x.convert(x.bounds, to: nil))"); v = x.superview }; print("OVER " + l.joined(separator: " < "))
                     case "click", "drag": mouse(w.dropFirst().map { Double($0)! })
                     case "front": front(w[1])
-                    case "state": print("STATE page=\(deck.page) pick=\(studio.pick) slots=\(studio.page.slots.map { $0?.kind ?? "-" }.joined(separator: ",")) undo=\(layout.past.count) glass=\(layout.layout.glass.map { "bend \($0.bend) round \($0.round) frost \($0.frost) size \($0.size)" } ?? "standard") brightness=\(studio.brightness) wall=\(studio.page.wall) suns=\(layout.layout.suns?.count ?? 0) board=\(Board.now.id) linked=\(link != nil) mine=\(studio.boards.map(\.id).joined(separator: "+"))")
-                    case "scene": let i = layout.layout.scene(deck.now, Int(w[1])!, faces, alive); let r = SceneLayer.body(i); print("SCENE \(w[1]) hidden=\(i.hidden) near=\(i.near.count) lift=\(i.pane.lift) glass=\(i.glass) icon=\(i.icon != nil) side=\(String(format: "%.2f", r.width)) round=\(String(format: "%.4f", SceneLayer.radius(i, r) / r.width)) dot=\(i.dot) badge=\(i.badge)")
+                    case "state": print("STATE page=\(deck.page) pick=\(studio.pick) slots=\(studio.page.slots.map { $0?.kind ?? "-" }.joined(separator: ",")) undo=\(layout.past.count) glass=\(layout.layout.glass.map { "bend \($0.bend) round \($0.round) frost \($0.frost) size \($0.size)" } ?? "standard") brightness=\(studio.brightness) wall=\(studio.page.wall) suns=\(layout.layout.suns?.count ?? 0) board=\(Board.now.id) linked=\(link != nil) stuck=\(studio.stuck) mine=\(studio.boards.map(\.id).joined(separator: "+"))")
+                    case "scene": let i = layout.layout.scene(deck.now, Int(w[1])!, faces, alive); let r = SceneLayer.body(i); print("SCENE \(w[1]) hidden=\(i.hidden) near=\(i.near.count) lift=\(i.pane.lift) glass=\(i.glass) icon=\(i.icon != nil) side=\(String(format: "%.2f", r.width)) round=\(String(format: "%.4f", SceneLayer.radius(i, r) / r.width)) badge=\(i.badge)")
                     case "blind": GlassRoom.blind = w[1] == "1"
                     case "room": room?.photo("\(BASE)/\(w[1]).png")
                     case "type": for c in w[1] { for d in [NSEvent.EventType.keyDown, .keyUp] { if let e = NSEvent.keyEvent(with: d, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: c == "/" ? "\r" : String(c), charactersIgnoringModifiers: c == "/" ? "\r" : String(c), isARepeat: false, keyCode: c == "/" ? 36 : 0) { window?.sendEvent(e) } } }     // "/" = Return
@@ -663,7 +664,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "knob": if w[2] == "wave" { studio.setWaveDial(Int(w[1])!) } else { studio.setDial(Int(w[1])!, w[2], name: w.count > 3 ? w[3...].joined(separator: " ") : nil) }
                     case "connected": let c = deck.connections; print("CONNECTED spotify=\(c.spotify) usage=\(c.usage) messages=\(c.messages) error=\(c.error)")
                     case "opt": let i = Int(w[1])!; studio.editKey(i) { $0.opts = ($0.opts ?? [:]).merging([w[2]: w[3...].joined(separator: " ")]) { $1 } }
-                    case "open": Apps.shared.test(open: w[1], w[2] == "on")
                     case "handed": Apps.shared.test(handed: w[1] == "none" ? nil : w[1], w.count > 2 ? w[2] : "")
                     case "wall": studio.edit { $0.wall = w[1] }
                     case "ownsun": studio.ownSun()

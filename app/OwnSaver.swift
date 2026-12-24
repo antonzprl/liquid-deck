@@ -23,6 +23,7 @@ enum OwnSavers {
     /// A copy, so it stays when the original moves. nil: not a picture or video this Mac can read
     static func add(_ url: URL) async -> String? {
         let id = "saver-\(Int(Date().timeIntervalSince1970 * 10))", tmp = "\(dir)/new-\(UUID().uuidString)", fm = FileManager.default
+        for f in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] where f.hasPrefix("new-") { try? fm.removeItem(atPath: dir + "/" + f) }       // begun, but the app was quit
         do {
             try fm.createDirectory(atPath: tmp, withIntermediateDirectories: true)
             let out = URL(fileURLWithPath: tmp + "/video.mp4"), src = CGImageSourceCreateWithURL(url as CFURL, nil), still: CGImage?

@@ -1,5 +1,5 @@
 # Dials and mute buttons for Wave Link on a simulated Stream Deck +, with a simulated Wave Link
-import json,re,sys
+import json,re,struct,sys,zlib
 t,asked=(open(f).read() for f in sys.argv[1:3]); bad=[]
 def need(ok,what):
     if not ok: bad.append(what)
@@ -28,5 +28,23 @@ need([d.get('name') for d in l['dials'][:3]]==['Music','Microphone','Games and E
 p=re.findall(r'^SNAP \S+/(\w+)\.png pictures=(.*?) ?lights.*packetErrors=(\d+)',t,re.M)
 need([x[0] for x in p]==['setup','rest','turned','muted','mutedturn','app','here','off'] and all(x[2]=='0' for x in p),'pictures: %s'%[(x[0],x[2]) for x in p])
 for n in ('window','dial','button','app','connections'): need('SHOT %s 0'%n in t,'no picture of the window: '+n)
+def dots(f):
+    b=open(f,'rb').read(); w,h,deep,kind=struct.unpack('>IIBB',b[16:26]); i=8; z=b''
+    while i<len(b):
+        n=struct.unpack('>I',b[i:i+4])[0]
+        if b[i+4:i+8]==b'IDAT': z+=b[i+8:i+8+n]
+        i+=n+12
+    k=deep//8; s=k*{2:3,6:4}[kind]; row=w*s; z=zlib.decompress(z); old=bytearray(row); rows=[]
+    for y in range(h):
+        f=z[y*(row+1)]; c=bytearray(z[y*(row+1)+1:(y+1)*(row+1)])
+        for q in range(row if f else 0):
+            a=c[q-s] if q>=s else 0; u=old[q]; d=old[q-s] if q>=s else 0; e=a+u-d
+            c[q]=(c[q]+(a if f==1 else u if f==2 else (a+u)//2 if f==3 else a if abs(e-a)<=abs(e-u) and abs(e-a)<=abs(e-d) else u if abs(e-u)<=abs(e-d) else d))&255
+        rows.append(c); old=c
+    def at(x,y): p=rows[int(y*h)][int(x*w)*s:int(x*w)*s+s:k]; return tuple(p)+(() if len(p)==4 else (255,))
+    return at
+# the sound is a layer of its own (StripLayer.bars): is it in the picture the deck gets?
+px=dots(sys.argv[3]+'/rest.png'); green=lambda x0,x1: sum(1 for y in range(780,1000,2) for x in range(int(x0*1000),int(x1*1000),2) for c in [px(x/1000,y/1000)] if c[1]>170 and c[0]<90 and c[2]<120)
+need(green(0,.25)>30,'no green sound level in the first field: %d'%green(0,.25)); need(green(.5,.75)<3,'a silent channel is green: %d'%green(.5,.75))
 print('wave link:','FAILED '+'; '.join(bad) if bad else 'ok')
 sys.exit(bool(bad))

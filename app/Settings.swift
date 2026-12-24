@@ -60,6 +60,7 @@ struct SettingsPanel: View {
         }
         Card("Stream Deck", "square.grid.2x2.fill") {
             HStack { Text("Brightness"); Spacer(minLength: 6); BrightnessSlider(s: s).frame(width: 130) }
+            if s.stuck { Note(BrightnessSlider.hint) }
             HStack { Text("Turn Off When Away"); Spacer(minLength: 6); Menu1(options: [(0, "Never"), (5, "5 min"), (15, "15 min"), (30, "30 min"), (60, "1 hour"), (120, "2 hours")], value: Binding(get: { p.rest }, set: { p.rest = $0 })) }
             if p.rest > 0 { Note("The keys go dark when nobody has used the Mac or the Stream Deck for \(Self.span(p.rest)). The first press only turns them back on. They stay on while the focus timer runs.") }
         }
@@ -134,6 +135,7 @@ struct SaverCard: View {
     }
 }
 struct BrightnessSlider: View {
+    static let hint = "Does the brightness stay the same? Unplug the Stream Deck for a few seconds, then plug it in again."       // seen on a real Neo that refused every command
     @ObservedObject var s: Studio
     var body: some View { Slider(value: Binding(get: { s.brightness }, set: { let v = Dial.exact ? $0 : Dial.snap($0, 10...100, 10, nil); if v != s.brightness { s.brightness = v; s.setBrightness(Int(v)) } }), in: 10...100).accessibilityLabel("Brightness") }
 }

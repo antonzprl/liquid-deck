@@ -161,7 +161,6 @@ struct KeyPanel: View {
                     if let a = Apps.opens(key), Apps.shared.image(a) != nil {
                         VStack(spacing: 0) {
                             Row(name: "Show") { Menu1(options: (worn == nil ? [] : [("own", "My Icon")]) + [("app", "App Icon"), ("symbol", "Symbol on Glass")] + (key.kind == "claudeapp" ? [] : [("small", "Small Icon on Glass")]), value: Binding(get: { style }, set: { show($0, a) })) }
-                            Row(name: "Dot While Open") { Toggle("", isOn: Binding(get: { key.opts?["dot"] != "off" }, set: { v in s.editKey(i) { var o = $0.opts ?? [:]; o["dot"] = v ? nil : "off"; $0.opts = o.isEmpty ? nil : o } })).toggleStyle(.switch).labelsHidden().accessibilityLabel("Dot While Open") }
                         }
                         if isApp, Looks.work { LookPicker(s: s, i: i, key: key, app: a) }
                     }
@@ -558,6 +557,7 @@ struct PagePanel: View {
             }
             Row(name: "Brightness") { BrightnessSlider(s: s).frame(width: 150) }
         }
+        if s.stuck { Note(BrightnessSlider.hint) }
         if p.app != nil { Text("This page appears when you switch to \(p.appName ?? "the app"), and the last one comes back when you leave it.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true) }
         HStack(spacing: 16) {
             Button("Duplicate") { s.copyPage() }.foregroundStyle(Color(hex: "#64b5ff"))

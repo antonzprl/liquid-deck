@@ -13,12 +13,12 @@ struct SceneInput: Equatable {
     var strip: [KnobFace] = []              // the fields of the touch strip
     var below = ""                          // wallpaper under the glass
     var icon: CGImage?, named = 0           // an app's icon instead of glass, or your own one, which may lie on glass; its name: 1 below it, -1 above it
-    var dot = false, badge = ""             // the app is open; another device hands it over: which kind
+    var badge = ""                          // another device hands the app over: which kind
     static func == (a: SceneInput, b: SceneInput) -> Bool {
         guard a.strip == b.strip else { return false }
         return a.form == b.form && a.look == b.look && a.pane == b.pane && a.image === b.image && a.fill == b.fill && a.near == b.near && a.hidden == b.hidden
             && a.ripple == b.ripple && a.voice == b.voice && a.turn == b.turn && a.glass == b.glass && a.below == b.below
-            && a.icon === b.icon && a.named == b.named && a.dot == b.dot && a.badge == b.badge
+            && a.icon === b.icon && a.named == b.named && a.badge == b.badge
     }
 }
 
@@ -26,7 +26,7 @@ final class SceneLayer: CALayer {
     fileprivate let top = CALayer()
     private var glass = GlassLayer()
     private let shade = CALayer(), hole = CAShapeLayer(), clip = CALayer(), fill = CALayer(), glow = CAGradientLayer(), ring = CAGradientLayer(), edge = CAGradientLayer()
-    fileprivate let art = CALayer(), frame2 = CALayer(), dot = CALayer(), badge = CALayer()        // an app's icon, cut by frame2 when the glass is rounder
+    fileprivate let art = CALayer(), frame2 = CALayer(), badge = CALayer()        // an app's icon, cut by frame2 when the glass is rounder
     private var last: (SceneInput, CGFloat)?, strip: StripLayer?
     override init() {
         super.init()
@@ -35,11 +35,10 @@ final class SceneLayer: CALayer {
         for g in [glow, ring, edge] { g.type = .radial; g.startPoint = CGPoint(x: 0.5, y: 0.5); g.endPoint = CGPoint(x: 1, y: 1) }
         top.contentsGravity = .resize; top.minificationFilter = .trilinear; top.magnificationFilter = .linear
         art.contentsGravity = .resize; art.minificationFilter = .trilinear; badge.contentsGravity = .resize; badge.minificationFilter = .trilinear; frame2.cornerCurve = .continuous
-        dot.backgroundColor = CGColor(gray: 1, alpha: 0.92); dot.shadowColor = .black; dot.shadowOpacity = 0.35; dot.shadowOffset = .zero
         frame2.addSublayer(art)
-        for l in [shade, dot, glass, frame2, clip, top, badge] { addSublayer(l) }
+        for l in [shade, glass, frame2, clip, top, badge] { addSublayer(l) }
         for l in [fill, edge, glow, ring] { clip.addSublayer(l) }
-        for l in [shade, hole, clip, fill, glow, ring, edge, top, glass, art, frame2, dot, badge] { l.delegate = Still.shared }
+        for l in [shade, hole, clip, fill, glow, ring, edge, top, glass, art, frame2, badge] { l.delegate = Still.shared }
     }
     override init(layer: Any) { super.init(layer: layer) }
     required init?(coder: NSCoder) { fatalError() }
@@ -103,7 +102,6 @@ final class SceneLayer: CALayer {
             frame2.frame = round ? r : bounds; frame2.masksToBounds = round; frame2.cornerRadius = round ? min(rad, r.width / 2) : 0
             art.frame = CGRect(x: o.x - w / 2, y: o.y - w / 2, width: w, height: w)
         }
-        dot.isHidden = !i.dot; dot.frame = px(CGRect(x: 46, y: 89.8, width: 4, height: 4)); dot.cornerRadius = 2 * u; dot.shadowRadius = u
         badge.isHidden = i.badge.isEmpty; if !i.badge.isEmpty { badge.contents = Apps.shared.badge(drawn: i.badge); let s = r0.width * 0.29; badge.frame = px(CGRect(x: r0.maxX - s * 0.93, y: r0.maxY - s * 0.93, width: s, height: s)) }
         // light and level inside the glass
         clip.frame = r; clip.cornerRadius = min(rad, r.width / 2, r.height / 2)
@@ -188,10 +186,7 @@ extension Layout {
             i.icon = f.image; i.glass = f.glass
             i.named = (k.label ?? "").isEmpty ? 0 : k.labelAt == "top" ? -1 : 1
         } else if let k, let f = Icons.face(k) { wear(&i, f.icon, f.image, k) }
-        if let k, let app = Apps.opens(k) {
-            i.dot = k.opts?["dot"] != "off" && Apps.shared.isOpen(app)
-            if k.press != nil { i.badge = Apps.shared.badge(app) ?? "" }
-        }
+        if let k, k.press != nil, let app = Apps.opens(k) { i.badge = Apps.shared.badge(app) ?? "" }
         if i.look.album, i.look.tint == nil, let c = a.album { i.look.tint = c; i.look.tintAmount = 0.2 }
         if i.look.voice, slot == b.bar || k?.kind == "dictate" || k?.glass != nil { i.voice = (a.voice * 40).rounded() / 40 }
         if i.look.sun { i.turn = Alive.sun() }
@@ -248,7 +243,7 @@ final class GlassRoom {
         walls = n.map { _ in CALayer() }; old = n.map { _ in CALayer() }; scenes = n.map { _ in SceneLayer() }; bits = (0..<6).map { _ in CALayer() }
         window.isReleasedWhenClosed = false; window.ignoresMouseEvents = true; window.hasShadow = false; window.isExcludedFromWindowsMenu = true
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]; window.animationBehavior = .none; window.setAccessibilityElement(false)
-        window.backgroundColor = .black
+        window.backgroundColor = .black; window.colorSpace = .sRGB        // our pictures are sRGB: otherwise macOS converts every one of them for the monitor
         let v = FromTop(frame: window.contentView!.bounds); root.backgroundColor = .black; v.layer = root; v.wantsLayer = true; window.contentView = v
         for i in n {
             let p = board.place(i), m: CGFloat = i == board.bar ? 0 : 15

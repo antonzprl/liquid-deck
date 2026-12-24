@@ -167,7 +167,8 @@ extension Knobs {
 final class StripLayer: CALayer {
     private var glass = GlassLayer()
     private let shade = CALayer(), hole = CAShapeLayer(), top = CALayer()
-    private var last: (SceneInput, CGFloat)?
+    private var last: (SceneInput, CGFloat)?, drawn: ([KnobFace], CGFloat)?
+    private var bars: [CALayer] = []             // the sound inside the volume. It changes 20 times a second: layers of its own, or text and icons would be drawn anew each time
     override init() {
         super.init()
         shade.mask = hole; hole.fillRule = .evenOdd; shade.shadowColor = .black; top.contentsGravity = .resize
@@ -207,8 +208,21 @@ final class StripLayer: CALayer {
         let around = CGMutablePath(); around.addRect(out); around.addPath(path)
         hole.path = around; shade.isHidden = look.shadow <= 0 || on.isEmpty
         shade.shadowPath = path; shade.shadowOpacity = Float(min(1, look.shadow)); shade.shadowRadius = (4 + 5 * look.shadow) * z; shade.shadowOffset = CGSize(width: 0, height: (1.5 + 3 * look.shadow) * z)
-        top.frame = whole; top.contents = StripLayer.contents(i.strip, f, r, scale: 2.5)
+        // a field that rests shows its sound with a layer; one that changes its size has it in the picture, below its text
+        var still = i.strip; let rests = f.indices.map { still[$0].grow == 0 && StripLayer.narrow(f[$0]) == 0 }
+        for n in f.indices where rests[n] || StripLayer.narrow(f[n]) > 0.5 { still[n].loud = min(0, still[n].loud) }
+        top.frame = whole
+        if drawn?.0 != still || drawn?.1 != r { drawn = (still, r); top.contents = StripLayer.contents(still, f, r, scale: 2.5) }
+        while bars.count < f.count { let b = CALayer(), g = CALayer(); b.masksToBounds = true; g.backgroundColor = StripLayer.hex("#30d158"); for l in [b, g] { l.delegate = Still.shared }; b.addSublayer(g); addSublayer(b); bars.append(b) }
+        for (n, b) in bars.enumerated() {
+            guard f.indices.contains(n), rests[n], i.strip[n].loud > 0, i.strip[n].sub.isEmpty else { b.isHidden = true; continue }
+            let t = StripLayer.track(f[n]); b.isHidden = false; b.frame = px(t); b.cornerRadius = 3.5 * z
+            b.sublayers![0].frame = CGRect(x: 0, y: 0, width: t.width * z * max(0, min(1, i.strip[n].level)) * min(1, i.strip[n].loud), height: t.height * z)
+        }
     }
+    /// the bar in a field that rests, and how little room is left beside a big one: from 0.5 on there is no bar
+    private static func track(_ r: CGRect) -> CGRect { CGRect(x: r.minX + 16, y: r.minY + 43, width: r.width - 32, height: 7) }
+    private static func narrow(_ r: CGRect) -> CGFloat { 1 - soft((r.width - 116) / 22) }
 
     /// without live glass: the same strip with plain panes
     static func plain(_ i: SceneInput, _ back: CGImage?, unit u: CGFloat) -> CGImage? {
@@ -256,7 +270,7 @@ final class StripLayer: CALayer {
             g.addPath(edge); g.clip()
             if k.here { g.setFillColor(CGColor(gray: 1, alpha: 0.24)); g.fill(r) }
             if k.lit { g.setFillColor(CGColor(gray: 1, alpha: 0.18)); g.fill(r) }
-            let t = soft(CGFloat(k.grow)), c = (1 - soft((r.width - 116) / 22)) * (1 - t)       // t: big, c: too narrow for everything
+            let t = soft(CGFloat(k.grow)), c = narrow(r) * (1 - t)       // t: big, c: too narrow for everything
             if k.kind == "spotify" || k.kind == "pages" || !k.sub.isEmpty { media(g, k, r, t, c, scale) } else { slider(g, k, r, t, c, radius, scale) }
             g.restoreGState()
         }

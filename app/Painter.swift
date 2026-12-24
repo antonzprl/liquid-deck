@@ -21,6 +21,7 @@ final class Painter {
     var onFace: ((Int, Int, CGImage) -> Void)?           // for the window; set and cleared with watch()
     func watch(_ f: ((Int, Int, CGImage) -> Void)?) { q.async { self.onFace = f } }
     var onWriteError: (() -> Void)?
+    var onStuck: ((Bool) -> Void)?                               // whether the deck refuses to change its brightness
 
     // ---------- pictures ----------
     func picture(page: Int, slot: Int, uri: String = "", image: CGImage? = nil) {
@@ -117,7 +118,10 @@ final class Painter {
     func cover(_ on: Bool) { q.async { guard self.covered != on else { return }; self.covered = on; if !on { self.repaint() } } }
     /// a picture of the screensaver. Waits until it is on the deck, so there are never more of them than it can take
     func paint(_ ps: [[[UInt8]]]) { q.sync { guard let link, covered, !asleep else { return }; for p in ps where !link.write(p) { onWriteError?(); return } } }
-    func show(page p: Int) { q.async { self.page = p; self.repaint() } }
+    /// asked again and again, but only another page is news: its last known pictures at once
+    func show(page p: Int) { q.async { if self.page != p { self.page = p; self.repaint() } } }
+    /// everything once more, now and then: whatever made a deck lose its pictures, it has them back
+    func again() { q.async { self.repaint() } }
     func lights(_ l: [UInt8], _ r: [UInt8]) { q.async { if self.light != [l, r] || self.strip != nil { self.light = [l, r]; self.strip = nil; self.sendLight() } } }
     /// several colors along each touch light, left to right
     func strips(_ s: [[[UInt8]]]) { q.async { if self.strip != s { self.strip = s; self.sendLight() } } }
@@ -130,6 +134,7 @@ final class Painter {
             guard self.link === l else { return }
             self.dimming = false; let ms = Int(-t.timeIntervalSinceNow * 1000)
             if !self.slow, !ok || ms > 500 { self.slow = true; log("the deck's brightness took \(ms) ms\(ok ? "" : ", refused")") }
+            self.onStuck?(!ok)
             if self.brightness != v { self.sendBrightness() }
         } }
     }

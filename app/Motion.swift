@@ -7,7 +7,7 @@ import SwiftUI
 final class Motion {
     static let shared = Motion()
     /// one moment of a moving wallpaper, cut for one model
-    struct Frame { let wall: String, n: Int, board: Board, pieces: [String: CGImage], backdrops: [Int: CGImage] }
+    struct Frame { let wall: String, n: Int, board: Board, pieces: [String: CGImage], backdrops: [Int: CGImage], tall: [Int: CGImage] }       // tall: two keys with the gap between them, by the upper one
     private(set) var frame: Frame?
     /// called on the main thread after each new frame
     var onFrame: [(Frame) -> Void] = []
@@ -62,11 +62,13 @@ final class Motion {
         q.async { [self] in
             let t0 = Date()
             let im = sky.frame(b, k: Motion.k, at: t, state)
-            var pieces: [String: CGImage] = [:]
-            for (name, r) in Walls.pieces(b, Motion.k) { if let c = im.cropping(to: r) { pieces[name] = c } }
+            var pieces: [String: CGImage] = [:], tall: [Int: CGImage] = [:]
+            let cut = Walls.pieces(b, Motion.k), at = Dictionary(cut) { a, _ in a }
+            for (name, r) in cut { if let c = im.cropping(to: r) { pieces[name] = c } }
+            for i in 0..<b.keys { if let u = at[GlassRoom.piece(i)], let l = at[GlassRoom.piece(i + b.cols)], b.row(i) % 2 == 0 { tall[i] = im.cropping(to: u.union(l)) } }
             var backdrops: [Int: CGImage] = [:]
             for i in b.slots { if let p = pieces[GlassRoom.piece(i)] { backdrops[i] = GlassRoom.backdrop(piece: p, i) } }
-            let f = Frame(wall: w, n: num, board: b, pieces: pieces, backdrops: backdrops), dt = -t0.timeIntervalSinceNow * 1000
+            let f = Frame(wall: w, n: num, board: b, pieces: pieces, backdrops: backdrops, tall: tall), dt = -t0.timeIntervalSinceNow * 1000
             DispatchQueue.main.async { [self] in
                 busy = false
                 guard wall == w, b === Board.now else { return }
@@ -94,12 +96,8 @@ struct MotionPiece: NSViewRepresentable {
         override func hitTest(_ p: NSPoint) -> NSView? { nil }
         @objc func show() {
             guard let f = Motion.shared.frame, f.board === Board.now else { return }
-            let b = Board.now
             CATransaction.begin(); CATransaction.setDisableActions(true)
-            if backdrop { layer!.contents = f.backdrops[slot] }
-            else if tall, let a = f.pieces["c\(b.col(slot))r\(b.row(slot))"], let c = f.pieces["c\(b.col(slot))r\(b.row(slot) + 1)"] {
-                layer!.contents = Walls.column(a, f.pieces["c\(b.col(slot))gap\(b.row(slot) / 2 == 0 ? "" : "b\(b.row(slot) / 2)")"], c)
-            } else { layer!.contents = f.pieces[GlassRoom.piece(slot)] }
+            layer!.contents = backdrop ? f.backdrops[slot] : tall ? f.tall[slot] : f.pieces[GlassRoom.piece(slot)]
             CATransaction.commit()
         }
     }

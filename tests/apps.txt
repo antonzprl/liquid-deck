@@ -1,12 +1,16 @@
-wait 1
+wait 1.5
+key 5 {"kind":"web","icon":"star.fill"}
+wait .7
+snap before
+key 5 {"kind":"web","icon":"heart.fill"}
+wait .7
+snap only
 key 1 {"kind":"app","press":{"kind":"app","value":"/Applications/Safari.app","name":"Safari","code":0,"mods":0}}
 key 2 {"kind":"app","label":"Calendar","press":{"kind":"app","value":"/System/Applications/Calendar.app","name":"Calendar","code":0,"mods":0}}
 key 3 {"kind":"app","icon":"envelope.fill","press":{"kind":"app","value":"/System/Applications/Mail.app","name":"Mail","code":0,"mods":0}}
 key 5 {"kind":"app","original":false,"press":{"kind":"app","value":"/System/Applications/Notes.app","name":"Notes","code":0,"mods":0}}
 key 6 {"kind":"app","press":{"kind":"app","value":"/Applications/Not There.app","name":"Not There","code":0,"mods":0}}
 key 7 {"kind":"app","press":{"kind":"app","value":"/System/Applications/Music.app","name":"Music","code":0,"mods":0}}
-open com.apple.Safari on
-open com.apple.mail on
 handed com.apple.Music iphone
 wait 1
 scene 1
@@ -25,7 +29,6 @@ down 7
 up 7
 wait .3
 handed none
-open com.apple.Safari off
 down 7
 up 7
 wait .5

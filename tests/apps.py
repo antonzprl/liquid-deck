@@ -1,4 +1,4 @@
-# Checks buttons that open an app: the real icon in the outline of the glass, the dot, Handoff, and what stays on glass, and its other looks
+# Checks buttons that open an app: the real icon in the outline of the glass, Handoff, and what stays on glass, and its other looks
 import os,re,struct,sys,zlib
 t=open(sys.argv[1]).read(); bad=[]
 def need(ok,what):
@@ -11,11 +11,11 @@ if len(s)==8:
     need(all((x['icon']=='true')!=(x['glass']=='true') for x in s),'glass and icon at once, or neither')
     a,g=s[0],s[2]; need(a['side']==g['side'] and a['round']==g['round']=='0.2600','icon and glass differ in outline: %s %s / %s %s'%(a['side'],a['round'],g['side'],g['round']))
     need(float(s[1]['side'])<float(a['side'])*0.8,'no room for the name')
-    need([x['dot'] for x in s]==['true','false','true','false','false','false','false','false'],'dots: %s'%[x['dot'] for x in s])
     need([x['badge'] for x in s]==['']*5+['iphone','',''],'Handoff badge: %s'%[x['badge'] for x in s])
 need(re.findall(r'^WOULD (.*)',t,re.M)==['open Safari.app','take over Music.app','open Music.app'],'presses: %s'%re.findall(r'^WOULD (.*)',t,re.M))
 need('round 0.52 ' in t,'the old standard roundness is not brought to the outline of an icon')
-p=re.findall(r'^SNAP .*packetErrors=(\d+)',t,re.M); need(p==['0']*3,'pictures: %s'%p); need('SHOT window 0' in t,'no picture of the window')
+only=re.findall(r'^SNAP \S+/only\.png pictures=(.*?) ?lights',t,re.M); need(len(only)==1 and {x.split(':')[0] for x in only[0].split()}<={'5','8'} and '5:' in only[0],'one changed key, but the deck got: %s'%only)
+p=re.findall(r'^SNAP .*packetErrors=(\d+)',t,re.M); need(p==['0']*5,'pictures: %s'%p); need('SHOT window 0' in t,'no picture of the window')
 def dots(f):
     b=open(f,'rb').read(); w,h,deep,kind=struct.unpack('>IIBB',b[16:26]); i=8; z=b''
     while i<len(b):
