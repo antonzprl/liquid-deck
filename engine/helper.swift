@@ -4,6 +4,7 @@ import Foundation
 import CoreAudio
 import CoreGraphics
 import AppKit
+import SwiftUI
 import ApplicationServices
 import CoreImage
 import CoreMediaIO
@@ -144,6 +145,9 @@ func smoothRect(_ r: NSRect, _ radius: CGFloat) -> NSBezierPath {
     return path
 }
 
+/// the glass of a key has the outline of Apple's app icons: continuous corners of 0.26 of its side, like GlassLook.round in the app
+func appleRect(_ r: NSRect, _ radius: CGFloat? = nil) -> NSBezierPath { NSBezierPath(cgPath: Path(roundedRect: r, cornerRadius: max(0, radius ?? min(r.width, r.height) * 0.26), style: .continuous).cgPath) }
+
 // layers use top-left coordinates
 // Liquid Deck asks for keys in the Neo's own 96 pixels: shapes drawn at that size are sharper than a shrunk 144 px picture
 let KEY_PX = Int(ProcessInfo.processInfo.environment["NEO_PX"] ?? "") ?? 144
@@ -250,12 +254,12 @@ func renderSpec(_ json: String, _ W: Int, _ H: Int, px: Int? = nil, clear: Bool 
             let whole = NSRect(x: 0, y: 0, width: W, height: H)
             if let b = L["bg"] as? String, let w = cachedImage(b) { w.draw(in: whole, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil) }
             let s = num(L, "s", 128), r = NSRect(x: (CGFloat(W) - s) / 2, y: (CGFloat(H) - s) / 2, width: s, height: s)
-            let shape = smoothRect(r, s * 60 / 256), q = max(0, min(1, num(L, "q")))
+            let shape = appleRect(r), q = max(0, min(1, num(L, "q")))
             if q > 0.02 {
                 NSGraphicsContext.saveGraphicsState()
                 let sh = NSShadow(); sh.shadowColor = NSColor(white: 0, alpha: 0.45 * q)
                 sh.shadowBlurRadius = 9 * q * k; sh.shadowOffset = NSSize(width: 0, height: -2.5 * q * k)
-                sh.set(); NSColor.black.setFill(); smoothRect(r.insetBy(dx: 1, dy: 1), s * 60 / 256).fill()
+                sh.set(); NSColor.black.setFill(); appleRect(r.insetBy(dx: 1, dy: 1)).fill()
                 NSGraphicsContext.restoreGraphicsState()
             }
             NSGraphicsContext.saveGraphicsState()
@@ -273,8 +277,8 @@ func renderSpec(_ json: String, _ W: Int, _ H: Int, px: Int? = nil, clear: Bool 
                 let tn = hexColor(L["tn"])
                 tn.withAlphaComponent(0.84).setFill(); r.fill(using: .sourceOver)
                 NSGradient(colors: [NSColor(white: 1, alpha: 0.16), NSColor(white: 1, alpha: 0)])?.draw(in: r, angle: 90)
-                let hw = s * 2 / 256, ring = smoothRect(r, s * 60 / 256)
-                ring.append(smoothRect(r.insetBy(dx: hw, dy: hw), s * 60 / 256 - hw)); ring.windingRule = .evenOdd
+                let hw = s * 2 / 256, ring = appleRect(r)
+                ring.append(appleRect(r.insetBy(dx: hw, dy: hw), s * 0.26 - hw)); ring.windingRule = .evenOdd
                 NSGradient(colorsAndLocations: (NSColor(white: 1, alpha: 0.62), 0), (NSColor(white: 1, alpha: 0.22), 0.5), (NSColor(white: 1, alpha: 0.5), 1))?.draw(in: ring, angle: 45)
             }
             let gl = max(0, min(1, num(L, "glow")))
@@ -318,7 +322,7 @@ func renderSpec(_ json: String, _ W: Int, _ H: Int, px: Int? = nil, clear: Bool 
             guard let p = L["p"] as? String, let g = glowImage(p) else { continue }
             NSGraphicsContext.saveGraphicsState()
             let clip = NSRect(x: num(L, "cx", 8), y: num(L, "cy", 8), width: num(L, "cw", 128), height: num(L, "ch", 128))
-            NSBezierPath(roundedRect: clip, xRadius: num(L, "cr", 30), yRadius: num(L, "cr", 30)).addClip()
+            appleRect(clip, num(L, "cr", 33)).addClip()
             let r = NSRect(x: num(L, "x"), y: num(L, "y"), width: num(L, "w"), height: num(L, "h"))
             g.draw(in: r, from: .zero, operation: .screen, fraction: num(L, "a", 0.45), respectFlipped: true, hints: nil)
             NSGraphicsContext.restoreGraphicsState()

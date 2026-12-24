@@ -71,7 +71,7 @@ enum Glass {
         g.translateBy(x: 0, y: Double(H)); g.scaleBy(x: s, y: -s)          // points, top-left origin
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: g, flipped: true)
-        func path(_ r: CGRect, _ rad: Double) -> NSBezierPath { capsule ? NSBezierPath(roundedRect: r, xRadius: rad, yRadius: rad) : smoothRect(r, rad) }
+        func path(_ r: CGRect, _ rad: Double) -> NSBezierPath { NSBezierPath(cgPath: outline(r, rad)) }
         g.saveGState()
         path(f, radius).addClip()
         g.saveGState(); g.translateBy(x: 0, y: Double(H) / s); g.scaleBy(x: 1, y: -1)
@@ -87,20 +87,6 @@ enum Glass {
         NSGraphicsContext.restoreGraphicsState()
         return g.makeImage()!
     }
-    /// continuous corners, the same curve the renderer uses to cut the tile out
-    static func smoothRect(_ r: CGRect, _ radius: Double) -> NSBezierPath {
-        let k = min(radius * 1.28, min(r.width, r.height) / 2), n = 4.2, p = NSBezierPath()
-        func corner(_ cx: Double, _ cy: Double, _ sx: Double, _ sy: Double, _ from: Double, _ to: Double) {
-            for i in 0...14 {
-                let t = from + (to - from) * Double(i) / 14, x = pow(abs(cos(t)), 2 / n), y = pow(abs(sin(t)), 2 / n), q = NSPoint(x: cx + sx * x * k, y: cy + sy * y * k)
-                if p.isEmpty { p.move(to: q) } else { p.line(to: q) }
-            }
-        }
-        corner(r.maxX - k, r.minY + k, 1, -1, 0, .pi / 2); corner(r.minX + k, r.minY + k, -1, -1, .pi / 2, 0)
-        corner(r.minX + k, r.maxY - k, -1, 1, 0, .pi / 2); corner(r.maxX - k, r.maxY - k, 1, 1, .pi / 2, 0)
-        p.close()
-        return p
-    }
     static func load(_ p: String) -> CGImage? {
         guard let s = CGImageSourceCreateWithURL(URL(fileURLWithPath: p) as CFURL, nil) else { return nil }
         return CGImageSourceCreateImageAtIndex(s, 0, nil)
@@ -115,7 +101,7 @@ enum Glass {
     // ---------- the three kinds of glass on the deck ----------
     static func tile(_ slice: CGImage, white: Double = 0.04, hair: Double = 0.62, grow: Double = 1) -> CGImage {
         let w = 256 * grow
-        return scaled(pane(scaled(slice, 576, 576), s: 2, frame: CGRect(x: 144 - w / 2, y: 144 - w / 2, width: w, height: w), radius: 60 * grow, capsule: false, edge: 36, mag: 0.06, blur: 1.0, white: white, light: tileLight, hair: hair), 288, 288)
+        return scaled(pane(scaled(slice, 576, 576), s: 2, frame: CGRect(x: 144 - w / 2, y: 144 - w / 2, width: w, height: w), radius: w * GlassLook().round / 2, capsule: false, edge: 36, mag: 0.06, blur: 1.0, white: white, light: tileLight, hair: hair), 288, 288)
     }
     /// empty volume pill over a whole column (288 x 676: key, gap, key)
     static func pill(_ column: CGImage, hair: Double = 0.62) -> CGImage {

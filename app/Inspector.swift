@@ -112,17 +112,23 @@ struct KeyPanel: View {
                 VStack(spacing: 9) {
                     HStack { Text("Icon").title()
                         Button("Picture…") { Studio.choosePicture { p in s.editKey(i) { $0.icon = p; $0.original = nil } } }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).padding(.trailing, 8).help("Your own picture, PNG, SVG, GIF or JPEG")
-                        Button("All Icons…") { more = true }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).popover(isPresented: $more, arrowEdge: .leading) { IconPicker(key: key) { v in s.editKey(i) { $0.icon = v } } } }
+                        Button("All Icons…") { more = true }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).popover(isPresented: $more, arrowEdge: .leading) { IconPicker(key: key) { symbol($0) } } }
+                    if let a = Apps.opens(key), Apps.shared.image(a) != nil {
+                        VStack(spacing: 0) {
+                            Row(name: "Show") { Menu1(options: [("app", "App Icon"), ("symbol", "Symbol on Glass")] + (key.kind == "claudeapp" ? [] : [("small", "Small Icon on Glass")]), value: Binding(get: { style }, set: { show($0, a) })) }
+                            Row(name: "Dot While Open") { Toggle("", isOn: Binding(get: { key.opts?["dot"] != "off" }, set: { v in s.editKey(i) { var o = $0.opts ?? [:]; o["dot"] = v ? nil : "off"; $0.opts = o.isEmpty ? nil : o } })).toggleStyle(.switch).labelsHidden().accessibilityLabel("Dot While Open") }
+                        }
+                    }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 5) {
-                        ForEach(icons(kind), id: \.self) { n in IconCell(name: n, on: (key.icon ?? kind.icon) == n, size: 37) { s.editKey(i) { $0.icon = n == kind.icon ? nil : n } } }
+                        ForEach(icons(kind), id: \.self) { n in IconCell(name: n, on: !isApp && (key.icon ?? kind.icon) == n, size: 37) { symbol(n) } }
                     }
                 }
                 if key.kind == "plugin" || (key.icon.map(Pictures.isOwn) ?? false) {
                     Row(name: "Picture") { Menu1(options: [(false, key.icon.map { Pictures.isOwn($0) && Pictures.glass($0) == nil } == true ? "Small, on Glass" : "Symbol on Glass"), (true, "Fill the Key")], value: Binding(get: { key.original == true }, set: { v in s.editKey(i) { $0.original = v ? true : nil } })) }
                 }
-                if !(key.icon?.hasPrefix("/") ?? false) { VStack(spacing: 9) { Text("Icon Color").title(); Swatches(first: "White", clear: false, value: key.color) { c in s.editKey(i, "color") { $0.color = c } } } }
+                if !isApp && !(key.icon?.hasPrefix("/") ?? false) && style != "small" { VStack(spacing: 9) { Text("Icon Color").title(); Swatches(first: "White", clear: false, value: key.color) { c in s.editKey(i, "color") { $0.color = c } } } }
             }
-            VStack(spacing: 9) { Text("Glass Tint").title(); Swatches(first: "Clear", clear: true, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } }
+            if !isApp { VStack(spacing: 9) { Text("Glass Tint").title(); Swatches(first: "Clear", clear: true, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } } }
             if kind.engine.hasPrefix("usage") == false {
                 VStack(spacing: 9) { Text("Name on the Key").title(); Field(hint: "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(24)) } })) }
                 if key.label?.isEmpty == false {
@@ -137,13 +143,22 @@ struct KeyPanel: View {
         } else {
             VStack(spacing: 9) { Text("Level Color").title(); Swatches(first: "White", clear: false, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } }
         }
-        if key.icon != nil || key.color != nil || key.tint != nil || key.label != nil {
+        if key.icon != nil || key.color != nil || key.tint != nil || key.label != nil || key.original != nil {
             Button("Reset Look") { s.editKey(i) { $0.icon = nil; $0.color = nil; $0.tint = nil; $0.label = nil; $0.labelAt = nil; $0.labelSize = nil; $0.labelColor = nil; $0.original = nil } }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff"))
         }
     }
+    // ---------- a button that opens an app ----------
+    var isApp: Bool { Apps.path(key) != nil }
+    var style: String { isApp ? "app" : key.kind != "claudeapp" && key.original == false ? "small" : "symbol" }
+    func show(_ v: String, _ app: String) { s.editKey(i) { k in
+        k.icon = v == "symbol" ? Apps.symbol(app) : k.kind == "app" || k.kind == "claudeapp" ? nil : Apps.shared.file(app); k.original = v == "small" ? false : nil
+        if v == "app", k.labelAt == "middle" { k.labelAt = nil }
+    } }
+    /// nil = the standard icon, which for an app is its own
+    func symbol(_ n: String) { let k = Kind.of(key), std = n == k.icon && Apps.opens(key) == nil; s.editKey(i) { $0.icon = std ? nil : n; $0.original = nil } }
     func icons(_ kind: Kind) -> [String] {
         var l = Symbols.common
-        for n in [key.icon, kind.icon].compactMap({ $0 }) where !l.contains(n) { l.insert(n, at: 0) }
+        for n in [key.icon.flatMap { Apps.made($0) ? nil : $0 }, kind.icon].compactMap({ $0 }) where !l.contains(n) { l.insert(n, at: 0) }
         return Array(l.prefix(36))
     }
     @ViewBuilder func actions(_ kind: Kind) -> some View {
@@ -177,7 +192,7 @@ struct KeyPanel: View {
         }
     }
     /// choosing an app also gives the button the app's icon, unless you picked one yourself
-    func icon(_ path: String) { if key.icon == nil || key.icon!.hasPrefix("/"), Kind.of(key).engine == "custom", let p = Walls.icon(ofApp: path) { s.editKey(i, "press") { $0.icon = p } } }
+    func icon(_ path: String) { if key.icon.map(Apps.made) ?? true, Kind.of(key).engine == "custom", let p = Walls.icon(ofApp: path) { s.editKey(i, "press") { $0.icon = $0.kind == "app" ? nil : p } } }
     func opt(_ n: String) -> Binding<String> { Binding(get: { key.opts?[n] ?? "" }, set: { v in s.editKey(i) { var o = $0.opts ?? [:]; o[n] = v.isEmpty ? nil : v; $0.opts = o.isEmpty ? nil : o } }) }
 }
 /// the channel of Wave Link a button mutes

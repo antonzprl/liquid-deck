@@ -22,7 +22,7 @@ enum Actions {
         switch a.kind {
         case "app":
             guard !a.value.isEmpty, FileManager.default.fileExists(atPath: a.value) else { return failed("no app chosen, or it was moved") }
-            Outside.app(a.value, failed: failed)
+            if !Apps.shared.takeOver(a.value) { Outside.app(a.value, failed: failed) }
         case "shortcut": a.value.isEmpty ? failed("no shortcut chosen") : shortcut(a.value)
         case "web":
             guard let u = url(a.value) else { return failed("no valid address") }

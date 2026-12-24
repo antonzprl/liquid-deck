@@ -15,6 +15,7 @@ struct Tidy {
         (#"playing on .+ \((\w+)\), volume"#, "playing on <device> ($1), volume"),          // lines of versions before 2.17
         (#"(mic users besides meter \d+): \[.*\]"#, "$1: <apps>"),
         (#"^spotify token: (\d+) .*"error":"([a-z_]{1,40})".*$"#, "spotify token: $1 $2"),
+        (#"^handoff: (?!from |gone$)\S+ \((\w+)\)$"#, "handoff: <app> ($1)"),               // lines of 2.17.0
         (#"Command failed: (?:\S*/)?([\w.-]+).*$"#, "Command failed: $1"),
         (#"[a-z][a-z0-9+.-]*://\S+"#, "<address>"),
         (#"[^\s"“”„«»<>()]+@[^\s"“”„«»<>()]+\.\w+"#, "<email>"),
@@ -222,7 +223,7 @@ struct ReportPanel: View {
             Switch("Window Picture", r.picture) { r.picture = $0; if $0 { r.takePicture() } }
             if r.picture, let p = r.photo {
                 Image(decorative: p, scale: 1).resizable().aspectRatio(contentMode: .fit).clipShape(.rect(cornerRadius: 9, style: .continuous))
-                Note("It shows the names of your pages and buttons. Saved as a file for you to add.")
+                Note("It shows your pages, buttons and apps. Saved as a file for you to add.")
             }
         }
         Card("Exact Text", "eye.fill") {

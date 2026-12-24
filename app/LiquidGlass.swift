@@ -13,7 +13,7 @@ struct GlassLook: Codable, Equatable {
     var color = 1.0, bright = 0.0                       // colour richness, brightness -1...1
     var tint: String?, tintAmount = 0.6
     var shadow = 0.3, glow = 0.0
-    var round = 0.54, size = 1.0                        // 0 square ... 1 circle; 1 = as before
+    var round = 0.52, size = 1.0                        // 0 square ... 1 circle, 0.52 = the outline of Apple's app icons (measured); 1 = as before
     var grow = 1.0, bounce = 0.5, ripple = 0.5          // how it reacts to a press
     var sun = false, album = false, voice = false, merge = false
 
@@ -28,7 +28,8 @@ struct GlassLook: Codable, Equatable {
         bend = n(.bend, bend); edge = n(.edge, edge); frost = n(.frost, frost); sharp = n(.sharp, sharp)
         light = n(.light, light); lightWidth = n(.lightWidth, lightWidth); lightAngle = n(.lightAngle, lightAngle); prism = n(.prism, prism)
         color = n(.color, color); bright = n(.bright, bright); tintAmount = n(.tintAmount, tintAmount); shadow = n(.shadow, shadow); glow = n(.glow, glow)
-        round = n(.round, round); size = n(.size, size); grow = n(.grow, grow); bounce = n(.bounce, bounce); ripple = n(.ripple, ripple)
+        round = n(.round, round); if abs(round - 0.54) < 1e-6 { round = 0.52 }        // the standard before 2.17, a hair rounder than an app icon
+        size = n(.size, size); grow = n(.grow, grow); bounce = n(.bounce, bounce); ripple = n(.ripple, ripple)
         sun = b(.sun); album = b(.album); voice = b(.voice); merge = b(.merge)
     }
     /// corner radius for a side length

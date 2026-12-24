@@ -176,7 +176,7 @@ final class StripLayer: CALayer {
         var x: CGFloat = 8
         return w.map { let r = CGRect(x: x, y: 8, width: room * $0 / all, height: 64); x = r.maxX + gap; return r }
     }
-    static func radius(_ l: GlassLook) -> CGFloat { 32 * max(0.02, min(1, l.round * 1.5)) }
+    static func radius(_ l: GlassLook) -> CGFloat { 32 * max(0.02, min(1, l.round * 1.56)) }
 
     /// u: points per key unit
     func show(_ i: SceneInput, unit u: CGFloat) {

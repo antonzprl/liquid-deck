@@ -53,13 +53,22 @@ struct Chip: View {
             Glyph(name: key.icon ?? kind.icon, size: size * (label.isEmpty ? 0.36 : 0.28), color: key.color.map(Color.init(hex:)) ?? .white)
             if !label.isEmpty { Text(label).font(.system(size: size * 0.13, weight: .semibold)).lineLimit(1).padding(.horizontal, size * 0.08) }
         }
-        if GlassLayer.works {
+        if let a = Apps.path(key) { AppKey(path: a, name: label, top: key.labelAt == "top", size: size) }
+        else if GlassLayer.works {
             ZStack { Sample(look: tinted, size: size); face }.frame(width: size, height: size)
         } else {
             face.frame(width: size, height: size).liquid(.rect(cornerRadius: size * 0.27, style: .continuous), tint: key.tint.map { Color(hex: $0).opacity(0.8) })
         }
     }
     var tinted: GlassLook { var g = look ?? key.glass ?? standard; if let t = key.tint { g.tint = t; g.tintAmount = 0.8 }; return g }
+}
+/// a key that is an app's icon, with or without a name
+struct AppKey: View {
+    let path, name: String, top: Bool, size: CGFloat
+    var body: some View {
+        let t = Text(name).font(.system(size: size * 0.14, weight: .semibold)).lineLimit(1).fixedSize()
+        VStack(spacing: size * 0.04) { if !name.isEmpty && top { t }; AppFace(path: path, size: size * (name.isEmpty ? 1 : 0.74)); if !name.isEmpty && !top { t } }.frame(width: size, height: size)
+    }
 }
 /// the volume, one piece of glass across both keys, for library and settings
 struct Tall: View {
@@ -525,7 +534,8 @@ struct Thumb: View {
                     } else if page.top(i) == i {
                         ZStack {
                             Slice(wall: page.wall, i: i)
-                            if let k = page.own(i) { RoundedRectangle(cornerRadius: 4 * q, style: .continuous).fill(k.tint.map(Color.init(hex:)) ?? .white.opacity(0.3)).frame(width: 15 * q, height: 15 * q); Glyph(name: k.icon ?? Kind.of(k).icon, size: 7 * q) }
+                            if let k = page.own(i), let a = Apps.path(k) { AppFace(path: a, size: 15 * q) }
+                            else if let k = page.own(i) { RoundedRectangle(cornerRadius: 4 * q, style: .continuous).fill(k.tint.map(Color.init(hex:)) ?? .white.opacity(0.3)).frame(width: 15 * q, height: 15 * q); Glyph(name: k.icon ?? Kind.of(k).icon, size: 7 * q) }
                         }.frame(width: z, height: z).clipShape(.rect(cornerRadius: 3 * q))
                     }
                 }
