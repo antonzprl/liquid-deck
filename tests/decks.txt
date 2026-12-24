@@ -44,6 +44,14 @@ down 3
 wait .3
 snap press
 up 3
+try on
+wait 2
+down 1
+wait .5
+shot classic-down
+up 1
+try off
+wait 1
 sleep
 wait .3
 nap

@@ -148,7 +148,12 @@ fragment float4 shellF(V in [[stage_in]], constant U& u [[buffer(1)]], constant 
 
 // ---------- clear keys ----------
 vertex K blockV(uint id [[vertex_id]], uint i [[instance_id]], const device Corner* c [[buffer(0)]], constant U& u [[buffer(1)]], constant float4* keys [[buffer(2)]]) {
-    K o; o.p = c[id].at; o.n = c[id].normal; float3 w = o.p + float3(keys[i].xy, keys[i].z); o.view = (u.turn * float4(w - u.pivot.xyz, 0)).xyz; o.i = i; o.at = u.clip * float4(o.view, 1); return o;
+    K o; o.p = c[id].at; o.n = c[id].normal; float3 w = o.p + float3(keys[i].xy, keys[i].z); o.view = (u.turn * float4(w - u.pivot.xyz, 0)).xyz; o.i = i; o.at = u.clip * float4(o.view, 1);
+    // the hole is only painted on the case, and the hollow top of a flat key goes below it when pressed. So it stays where it is on the screen, but counts as higher:
+    // moved towards the eye until it would be 0.5 mm above the case. Straight up would not be enough, seen from the side
+    float lift = max(0.0, 0.5 - u.key.w - keys[i].z);
+    if (lift > 0) { float3 e = eye(o.view, u) * float3x3(u.turn[0].xyz, u.turn[1].xyz, u.turn[2].xyz); w += e * lift / max(0.15, e.z); float4 a = u.clip * float4((u.turn * float4(w - u.pivot.xyz, 0)).xyz, 1); o.at.z = a.z / a.w * o.at.w; }
+    return o;
 }
 /// what a ray inside the clear block gets to see: rgb of the display, a = how much of it came straight through
 static float4 inside(constant U& u, float3 p, float3 d, float down, float half_, float round_, texture2d<float> show, float blur) {
