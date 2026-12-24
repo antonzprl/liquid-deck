@@ -116,6 +116,7 @@ A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`,
 - Globals in `main.swift` start in file order.
 - The app's name must not start with "Claude": such processes count as dictation using the microphone.
 - Sign with the same certificate every time, or macOS asks for all permissions again.
+- macOS counts an app inside our app as ours: it asks for the microphone in the name of Liquid Deck, and reads the text for it from `app/Info.plist`, not from `engine/miclevel.plist`. While it was missing there (2.0.0 to 2.16.1), macOS stopped the microphone meter at every start and the waveform was only the made-up one (`nextLevel`). Nothing in our logs said so, only the crash reports `miclevel-*.ips`.
 - Two copies of the app with the same bundle ID: macOS may start the wrong one. The one `./neo release` makes is signed ad hoc and has no permissions, so Dictate, hotkeys and the waveform do nothing. That's why only the ZIP stays, and `./neo run` checks which copy started.
 - Only one program can own the Neo, and only one can listen on port 47811. Two copies of the app get in each other's way.
 - Claude Code only runs a status line in the terminal, not in the Claude desktop app. That is why the optional usage check exists.

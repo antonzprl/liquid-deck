@@ -514,8 +514,8 @@ function nextLevel() {
   return Math.max(0.06, Math.min(1, env + jitter));
 }
 // ---- real microphone level for the waveform ----
-// The meter is its own little background app next to this file, so macOS asks for the microphone only for it;
-// it talks to us over UDP on localhost, and the dictation detector ignores its process.
+// The meter is its own little background app next to this file. macOS counts it as part of Liquid Deck when it asks for the microphone.
+// It talks to us over UDP on localhost, and the dictation detector ignores its process.
 const dgram = require("dgram");
 const METER_APP = path.join(__dirname, "Liquid Deck Mic Level.app");
 let meterSock = null, meterPid = 0, meterPort = 0, meterPeak = -1, meterOk = false, meterWanted = false, meterPing = null;
@@ -532,7 +532,7 @@ function startMeter() {
       if (parseInt(pid, 10) !== meterPid) { meterPid = parseInt(pid, 10); if (helper) helper.stdin.write(`exclude ${meterPid}\n`); }
       return;
     }
-    if (t === "denied") { log("meter: microphone access denied (System Settings > Privacy & Security > Microphone > Liquid Deck Mic Level)"); stopMeter(); return; }
+    if (t === "denied") { log("meter: microphone access denied (System Settings > Privacy & Security > Microphone > Liquid Deck)"); stopMeter(); return; }
     const v = parseFloat(t);
     if (!isNaN(v)) meterPeak = Math.max(meterPeak, v);
   });

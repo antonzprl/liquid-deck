@@ -1,9 +1,12 @@
 # Checks the first start of a new user on the simulated Neo: what is there, what asks to be set up, switching Claude on and off
-import json,os,re,struct,sys,zlib
+import json,os,plistlib,re,struct,sys,zlib
 t=open(sys.argv[1]).read(); bad=[]
 def need(ok,what):
     if not ok: bad.append(what)
 need('glass room: ready' in t,'live glass did not start'); need('engine connected' in t,'engine did not connect')
+# macOS counts the microphone meter as part of the app: a permission text that is missing there stops the meter
+plist=lambda p: plistlib.load(open(p,'rb'))
+need(not [k for k in plist('engine/miclevel.plist') if k.endswith('UsageDescription') and not plist('app/Info.plist').get(k)],'permission texts of the microphone meter are missing in app/Info.plist')
 need('slots=vol,play,skip,focus,-,app,keys,folder' in t,'not the standard page')
 s=re.findall(r'^SNAP \S+/(\w+)\.png pictures=(.*?) lights.*packetErrors=(\d+)',t,re.M)
 need([x[0] for x in s]==['rest','press','setup','usage','ready','second'],'pictures missing: %s'%[x[0] for x in s])
