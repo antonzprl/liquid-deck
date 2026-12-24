@@ -58,7 +58,10 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - The app never sends a report itself. It opens the browser with exactly the text the window shows.
 - No pictures by others in this project. Built-in wallpapers are drawn by `Scenery.swift`.
 - Look like Apple made it: dark, SF Symbols semibold, SF Pro, Apple's system colors.
-- Run `./neo test` before every commit, and look at the pictures in `.test/`.
+- Tests, as much as the change needs:
+  - Only docs (`README.md`, `docs/`, `CLAUDE.md`): none.
+  - Code: one full `./neo test` per commit, when the change is finished, and look at the pictures in `.test/` it affects. While working, try only the part you change (`./neo try`). After a failure, fix it and run all of it again.
+  - A release: a full `./neo test` on exactly the commit that goes out, even if only the version changed, and look at all the pictures. It includes the tests of updating (`./neo updates`).
 
 ## Releases
 
