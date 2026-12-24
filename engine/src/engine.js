@@ -1575,7 +1575,7 @@ function holdKeys(ctx) {
 function letGo() {
   if (!keysOf) return;
   const c = keysOf; keysOf = null; if (helper) helper.stdin.write("letgo\n");
-  if (!sawMic && Date.now() - heldAt > 1500) { log("the keys were held, but nothing listened"); showError(c); }      // most likely Dictate anywhere is off in Claude
+  if (!sawMic && Date.now() - heldAt > 1500) { log(`the keys ${(holds.get(c) || {}).keys} were held, but nothing listened`); showError(c); }      // most likely Dictate anywhere is off in Claude
   // Claude is done with the microphone right away. If something else still uses it, this button must not go on listening
   clearTimeout(armTimer); armTimer = setTimeout(() => { if (armed && talking) { noSend = false; disarm(); } }, 1000);
 }

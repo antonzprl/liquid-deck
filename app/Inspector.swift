@@ -218,9 +218,9 @@ struct KeyPanel: View {
             }
             if key.opts?["out"] != "mac" { Text("Automatic also controls the speaker or phone Spotify is playing on.").foregroundStyle(.white.opacity(0.6)) }
         } else if let std = kind.held {
-            Row(name: "Claude’s Keys") { Menu1(options: [("", KeyPanel.held(std))] + ["54", "61", "62", "60", "63", "54,61", "54,62", "61,62"].filter { $0 != std }.map { ($0, KeyPanel.held($0)) }, value: opt("keys")) }
+            Row(name: "Claude’s Keys") { Menu1(options: [("", KeyPanel.held(std))] + ["54", "61", "62", "60", "63", "54,61", "62,60"].filter { $0 != std }.map { ($0, KeyPanel.held($0)) }, value: opt("keys")) }
             Text(kind.id == "ask" ? "Hold the button and say what you want, for example “reply that Thursday works”. Claude writes it where the cursor is." : "Hold the button and speak. Claude types your words where the cursor is, in nearly any app.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
-            Text("First switch on Dictate anywhere in the Claude app, under Settings, Desktop app. If you use other keys there, choose the same ones here.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
+            Text("First switch on Dictate anywhere in the Claude app, under Settings, Desktop app. Change the keys here only if you changed them there.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 if kind.id == "lamp" {
