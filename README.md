@@ -1,4 +1,9 @@
-# Liquid Deck
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.png">
+    <img src="docs/logo/logo-light.png" alt="Liquid Deck" height="80">
+  </picture>
+</h1>
 
 **Live Liquid Glass for your Elgato Stream Deck.** A free Mac app that talks to the Stream Deck directly, so you don't need Elgato's.
 

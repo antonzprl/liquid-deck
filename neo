@@ -61,7 +61,7 @@ build)         # a running copy keeps working until it is restarted
   need; C="$APP/Contents"; mkdir -p "$C/MacOS" "$C/Resources"
   engine "$C/Resources/engine" & a=$!; compile "$C/MacOS/LiquidDeck" app/*.swift & b=$!
   wait $a; wait $b
-  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns "$C/Resources/"; node -p 'process.execPath' > "$C/Resources/node.txt"
+  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns app/Assets.car "$C/Resources/"; node -p 'process.execPath' > "$C/Resources/node.txt"
   [[ -x /opt/homebrew/bin/node && $(node -p 'process.execPath') == /opt/homebrew/Cellar/* ]] && echo /opt/homebrew/bin/node > "$C/Resources/node.txt"      # survives an update of Node
   walls "$C/MacOS/LiquidDeck" "$C/Resources/walls"
   # the same certificate every time keeps the macOS permissions after a rebuild
@@ -82,7 +82,7 @@ release)       # the download for others: Node inside, signed with the project's
   rm -rf "$APP" $R/*.zip $R/update.json; mkdir -p "$C/MacOS" "$C/Helpers" "$C/Resources/licenses"
   engine "$C/Resources/engine" & a=$!; compile "$C/MacOS/LiquidDeck" app/*.swift & b=$!
   wait $a; wait $b
-  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns "$C/Resources/"; cp $N/bin/node "$C/Helpers/node"      # keeps the signature of the Node.js Foundation
+  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns app/Assets.car "$C/Resources/"; cp $N/bin/node "$C/Helpers/node"      # keeps the signature of the Node.js Foundation
   cp LICENSE "$C/Resources/licenses/Liquid Deck.txt"; cp $N/LICENSE "$C/Resources/licenses/Node.js.txt"; cp node_modules/ws/LICENSE "$C/Resources/licenses/ws.txt"
   walls "$C/MacOS/LiquidDeck" "$C/Resources/walls"
   node tools/keys.js sign "$C/Resources/engine/helper" "$C/Resources/engine/Liquid Deck Mic Level.app" "$APP"      # always the same one, or macOS forgets the permissions with every update

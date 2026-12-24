@@ -34,6 +34,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Updates.swift` | Looks for a new version, checks it, replaces the app and undoes that if it does not start; `Backup` copies what is yours, `Safe` reads small files |
 | `tools/stats.js` | Downloads and visitors as GitHub counts them (`./neo stats`), saved in a folder of its own, not in the app's data |
 | `tools/clip.sh`, `app/Record.swift` | Films the window for the moving picture in the README |
+| `docs/logo/` | The logo: `shape.py` draws its outline and writes `LiquidDeck.icon`, `name.swift` the logo with the name, `banner.py` (Blender) and `title.swift` the big glass one |
 | `tools/keys.js` | The certificate and the key for releases, both only in the keychain |
 | `app/Settings.swift` | The settings and their file, and the parts panels are made of (`Card`, `Switch`, `Note`, `Dot`) |
 | `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window |
@@ -100,6 +101,7 @@ A new file with something of the user in the data folder is copied by itself. Wh
 - **New model:** an entry in `Board.swift` with its measures, and what is different about its case in `Solid.init`. `LiquidDeck --solid FOLDER [MODEL [YAW PITCH]]` draws the solid decks alone, which is the fastest way to see a change. If it speaks another USB protocol or wants other pictures, also `packets`, `DeckDevice` and `Painter`. Add it to `tests/`.
 - **The shape of the other models:** only in `Board.swift` and `Solid.swift`. `--solid` also writes them as `MODEL.json`, and `neo.py` builds them from that.
 - **The shape of the Neo:** `Solid.swift` for the app and `docs/render/neo.py` for Blender have the same numbers, measured on photos of a real one. Change both. In the app it floats, so its stand is folded in: a plate on the back (`Solid.plate`), above it the slot for the cable, which the shader draws with depth (`SLOT`). In Blender it stands and has no slot. One Blender at a time: several at once corrupt each other's pictures.
+- **The app's own icon:** `docs/logo/LiquidDeck.icon`. `app/Assets.car` (all styles) and `app/LiquidDeck.icns` are made from it and part of the project, because only full Xcode can make them: `xcrun actool docs/logo/LiquidDeck.icon --compile app --platform macosx --minimum-deployment-target 26.0 --app-icon LiquidDeck --output-partial-info-plist /tmp/icon.plist`. The pictures of it for the logos come from `ictool`.
 - **New Swift file:** put it in `app/`, it is included automatically.
 - **Another Elgato action in the import:** `act` in `ElgatoImport.swift`, and a case in `tests/elgato/` (made-up profile, never a real one).
 - **Another message of the plugin protocol:** `fromPlugin` or `fromPI` in `Plugins.swift`; `tests/plugin/` is a small plugin of our own that tests the host.
