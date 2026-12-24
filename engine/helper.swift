@@ -522,6 +522,23 @@ func pressShortcut(_ key: CGKeyCode, _ mods: UInt) {
     }
 }
 
+// Claude's Quick Write listens as long as a key is held, by default the one on the right marked with command. Only modifier keys: they type nothing.
+// The lower bits tell left from right, as a real keyboard does
+let holdable: [CGKeyCode: UInt64] = [54: CGEventFlags.maskCommand.rawValue | 0x10, 61: CGEventFlags.maskAlternate.rawValue | 0x40, 62: CGEventFlags.maskControl.rawValue | 0x2000,
+                                     60: CGEventFlags.maskShift.rawValue | 0x04, 63: CGEventFlags.maskSecondaryFn.rawValue]
+var heldKeys: [CGKeyCode] = [], heldSince = 0
+func holdKeys(_ keys: [CGKeyCode]) {
+    letGoKeys(); heldSince += 1; let n = heldSince
+    for k in keys where holdable[k] != nil { heldKeys.append(k); postHeld(k, true) }
+    // Claude stops by itself after two minutes. A key must never stay down because something went wrong
+    DispatchQueue.main.asyncAfter(deadline: .now() + 125) { if heldSince == n { letGoKeys() } }
+}
+func letGoKeys() { while let k = heldKeys.popLast() { postHeld(k, false) } }
+private func postHeld(_ k: CGKeyCode, _ down: Bool) {
+    guard let e = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: k, keyDown: down) else { return }
+    e.flags = CGEventFlags(rawValue: heldKeys.reduce(0x100) { $0 | holdable[$1]! }); e.post(tap: .cghidEventTap)
+}
+
 // Return key (virtual key 36), no modifiers
 func pressReturn() {
     let src = CGEventSource(stateID: .hidSystemState)
@@ -826,6 +843,12 @@ DispatchQueue.global().async {
                     ensureComposer(attempt: 0) { pressShortcut(key, mods) }
                 }
             }
+        } else if line.hasPrefix("hold ") {
+            // hold <key codes>: down until "letgo"
+            let keys = line.dropFirst(5).split(separator: ",").compactMap { CGKeyCode($0) }
+            DispatchQueue.main.async { holdKeys(keys) }
+        } else if line == "letgo" {
+            DispatchQueue.main.async { letGoKeys() }
         } else if line.hasPrefix("mirror ") || line.hasPrefix("mirrorclear ") {
             // mirror <seq> <w> <h> <json>: the same picture at twice the size, for Liquid Deck's window
             let parts = line.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
@@ -844,7 +867,13 @@ DispatchQueue.global().async {
             DispatchQueue.main.async { sendWhenReady() }
         }
     }
-    exit(0) // parent closed stdin
+    DispatchQueue.main.async { letGoKeys(); exit(0) } // parent closed stdin
 }
+
+// stopped by the engine: nothing stays down
+signal(SIGTERM, SIG_IGN)
+let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+term.setEventHandler { letGoKeys(); exit(0) }
+term.resume()
 
 RunLoop.main.run()

@@ -115,7 +115,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if room != nil {
             deck.onMirror = { [unowned self] p, i, pay in face(p, i, pay) }
             deck.onAlive = { [unowned self] e, d in
-                if e == "neoVoice" { alive.voice = (d["v"] as? NSNumber)?.doubleValue ?? 0 } else { alive.album = Alive.color(d["art"] as? String ?? "") }
+                if e == "neoVoice" { alive.voice = (d["v"] as? NSNumber)?.doubleValue ?? 0; alive.voiceAt = d["at"] as? String ?? "" } else { alive.album = Alive.color(d["art"] as? String ?? "") }
                 moved()
             }
         }

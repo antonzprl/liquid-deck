@@ -4,15 +4,15 @@ const ORANGE = "#ff9f0a", GREEN = "#30d158", BLUE = "#0a84ff", INDIGO = "#5e5ce6
 const W = "#ffffff", DIM = "#ffffff99", FAINT = "#ffffff2e", RED = "#ff453a", YEL = "#ffd60a";
 const a = (hex, alpha) => hex.slice(0, 7) + Math.round(Math.max(0, Math.min(1, alpha)) * 255).toString(16).padStart(2, "0");
 
-const dictateIdle = () => [{ t: "sym", n: "mic", s: 48, w: "semibold", c: W, x: 72, y: 72 }];   // outline when idle (like timer / pencil), filled red while recording
+const dictateIdle = (icon = "mic") => [{ t: "sym", n: icon, s: 48, w: "semibold", c: W, x: 72, y: 72 }];   // outline when idle (like timer / pencil), filled red while recording
 // idle <-> recording in one continuous move: the mic slides up and fills with red while the waveform grows out from under it.
 // p: 0 idle ... 1 recording (a spring, may overshoot a little), lv: 7 bar levels 0...1
-function dictateMorph(p, lv) {
+function dictateMorph(p, lv, icon = "mic") {
   const q = Math.max(0, Math.min(1, p)), hex = (v) => Math.round(255 * v).toString(16).padStart(2, "0");
   const s = 1 + (42 / 48 - 1) * p, L = [{ t: "push", cx: 72, cy: 72, dx: 0, dy: -18 * p, sx: s, sy: s }];
   // red arrives first, white leaves after: the mic never turns see-through in the middle
   const fill = Math.min(1, q / 0.6), line = Math.max(0, Math.min(1, (1 - q) / 0.6));
-  if (line > 0.01) L.push({ t: "sym", n: "mic", s: 48, w: "semibold", c: W + hex(line), x: 72, y: 72 });
+  if (line > 0.01) L.push({ t: "sym", n: icon, s: 48, w: "semibold", c: W + hex(line), x: 72, y: 72 });
   if (fill > 0.01) L.push({ t: "sym", n: "mic.fill", s: 48, w: "semibold", c: RED + hex(fill), x: 72, y: 72, ...(line > 0.01 ? { sd: false } : {}) });
   L.push({ t: "pop" });
   lv.forEach((v, i) => {

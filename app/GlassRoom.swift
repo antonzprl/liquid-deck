@@ -136,7 +136,7 @@ final class SceneLayer: CALayer {
 final class Alive: ObservableObject {
     @Published var owner = ""            // pressed key that flows into its neighbours
     var knobs = Knobs()
-    var voice = 0.0, album: String?, ripples: [String: Date] = [:]
+    var voice = 0.0, voiceAt = "", album: String?, ripples: [String: Date] = [:]
     static let rippleTime = 0.55
     func ripple(_ k: String) -> Double { ripples[k].map { -$0.timeIntervalSinceNow / Alive.rippleTime }.flatMap { $0 < 1 ? $0 : nil } ?? -1 }
     var moving: Bool { ripples.values.contains { -$0.timeIntervalSinceNow < Alive.rippleTime + 0.05 } }
@@ -188,7 +188,7 @@ extension Layout {
         } else if let k, let f = Icons.face(k) { wear(&i, f.icon, f.image, k) }
         if let k, k.press != nil, let app = Apps.opens(k) { i.badge = Apps.shared.badge(app) ?? "" }
         if i.look.album, i.look.tint == nil, let c = a.album { i.look.tint = c; i.look.tintAmount = 0.2 }
-        if i.look.voice, slot == b.bar || k?.kind == "dictate" || k?.glass != nil { i.voice = (a.voice * 40).rounded() / 40 }
+        if i.look.voice, slot == b.bar || (a.voiceAt.isEmpty ? k?.kind == "dictate" : a.voiceAt == "p\(p.id)-\(slot)") || k?.glass != nil { i.voice = (a.voice * 40).rounded() / 40 }
         if i.look.sun { i.turn = Alive.sun() }
         if i.look.ripple > 0 { i.ripple = a.ripple("\(p.id)-\(slot)") }
         guard i.look.merge, slot < b.keys, drop(k) else { return i }

@@ -1,0 +1,47 @@
+key 1 {"kind":"anywhere"}
+key 2 {"kind":"ask"}
+key 3 {"kind":"dictate","opts":{"hotkey":"2,1835008"}}
+key 6 {"kind":"anywhere","opts":{"keys":"60"}}
+wait 1
+snap idle
+down 1
+wait 1.2
+snap talk
+up 1
+wait 1.2
+snap after
+down 2
+wait 1.2
+snap ask
+page 1
+wait 1.2
+page 0
+wait .6
+down 1
+wait .6
+unplug
+wait .6
+plug
+wait 1.5
+down 6
+wait 1.8
+up 6
+wait .6
+down 3
+wait .2
+up 3
+wait 1
+down 3
+wait .2
+up 3
+wait 1
+down 1
+wait .8
+window
+wait 1
+pick 1 1
+wait .6
+shot actions
+pick 2 1
+wait .6
+shot ask

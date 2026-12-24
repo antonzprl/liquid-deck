@@ -101,6 +101,7 @@ struct Layout: Codable, Equatable {
 struct Kind: Identifiable {
     let id, name, icon, detail: String
     var engine = "custom", press: String?, hold: String?, first: Act?, tall = false, many = false
+    var held: String?                                         // the keys Claude listens to, held down as long as the button: their codes
     var opts: [String: String]?                               // an action of an installed plugin: which one
     static let list: [(String, [Kind])] = [
         ("Make Your Own", [
@@ -112,6 +113,8 @@ struct Kind: Identifiable {
             Kind(id: "folder", name: "Page Link", icon: "folder.fill", detail: "Jumps to another page", first: Act(kind: "page", value: "next"), many: true)]),
         ("Claude", [
             Kind(id: "dictate", name: "Dictate", icon: "mic", detail: "Starts and stops Claude voice", engine: "dictate", press: "Start or Stop Dictation", hold: "Dictate Without Sending"),
+            Kind(id: "anywhere", name: "Dictate Anywhere", icon: "character.cursor.ibeam", detail: "Hold it and speak: Claude types your words in any app", engine: "dictate", held: "54"),
+            Kind(id: "ask", name: "Ask Anywhere", icon: "wand.and.sparkles", detail: "Hold it and say what Claude should write or change, in any app", engine: "dictate", held: "54,61"),
             Kind(id: "newchat", name: "New Chat", icon: "square.and.pencil", detail: "Opens a new Claude chat", engine: "newchat", press: "New Claude Chat"),
             Kind(id: "claudeapp", name: "Open Claude", icon: "claude", detail: "Brings Claude to the front", engine: "claudeapp", press: "Open Claude"),
             Kind(id: "u5", name: "5-Hour Usage", icon: "clock", detail: "How much of the 5-hour limit is used", engine: "usage5h", press: "Refresh"),

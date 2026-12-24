@@ -83,6 +83,7 @@ final class Deck {
         if k.kind == "lamp" { s["shortcut"] = k.opts?["shortcut"]; s["status"] = k.opts?["status"] }
         if k.ofWave { s["channel"] = k.opts?["channel"] }
         if k.kind == "dictate" { s["hotkey"] = k.opts?["hotkey"] }
+        if let h = kind.held { s["held"] = k.opts?["keys"] ?? h; s["heldIcon"] = kind.icon }
         if kind.tall { s["volStep"] = k.opts?["step"] == "fine" ? 3.125 : 6.25; if k.opts?["out"] == "mac" { s["volTarget"] = "mac" } }
         return Live(ctx: ctx, action: kind.tall ? (p.top(slot) == slot ? "volup" : "voldown") : kind.engine, settings: s, place: p.wall)
     }
@@ -217,6 +218,16 @@ final class Deck {
         let kind = Kind.of(k)
         if needsSetup(k) { if k.press == nil { onSetup?(i) }; tell("neoPress", l.ctx, ["down": true]); pressed[i] = Press(ctx: l.ctx, hold: nil, used: k.press == nil); return }
         if k.kind == "plugin" && k.press == nil && k.hold == nil && k.double == nil { pluginDown[i] = "p\(now.id)-\(i)"; tell("neoPress", l.ctx, ["down": true]); plugins?.key(pluginDown[i]!, true); return }
+        if kind.held != nil {                   // the engine holds Claude's keys down until the button is let go
+            if FAKE == nil, !AXIsProcessTrusted() { log("Accessibility is not allowed yet"); tell("neoError", l.ctx); return }
+            down[i] = l.ctx
+            // Claude types into the app in front: the one you came from, not our own window
+            if byMouse, NSApp.isActive, let app = lastApp, !app.isTerminated {
+                NSApp.yieldActivation(to: app); app.activate()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in if self?.down[i] == l.ctx { self?.send("keyDown", l, i) } }
+            } else { send("keyDown", l, i) }
+            return
+        }
         // buttons left as they are go straight to the engine
         if kind.tall || (kind.engine != "custom" && k.press == nil && k.hold == nil && k.double == nil) { down[i] = l.ctx; send("keyDown", l, i); return }
         var p = Press(ctx: l.ctx, hold: nil)

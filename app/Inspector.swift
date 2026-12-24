@@ -208,6 +208,8 @@ struct KeyPanel: View {
         for n in [key.icon.flatMap { Apps.made($0) || $0.hasPrefix(Icons.mark) ? nil : $0 }, kind.icon].compactMap({ $0 }) where !l.contains(n) { l.insert(n, at: 0) }
         return Array(l.prefix(36))
     }
+    /// "54,61" as people say it
+    static func held(_ codes: String) -> String { let n = ["54": "⌘", "61": "⌥", "62": "⌃", "60": "⇧", "63": "fn"]; return (codes == "63" ? "" : "Right ") + codes.split(separator: ",").map { n[String($0)] ?? "?" }.joined(separator: " and ") }
     @ViewBuilder func actions(_ kind: Kind) -> some View {
         if kind.tall {
             VStack(spacing: 0) {
@@ -215,6 +217,10 @@ struct KeyPanel: View {
                 Row(name: "Step") { Menu1(options: [("", "Like Mac Keys"), ("fine", "Fine")], value: opt("step")) }
             }
             if key.opts?["out"] != "mac" { Text("Automatic also controls the speaker or phone Spotify is playing on.").foregroundStyle(.white.opacity(0.6)) }
+        } else if let std = kind.held {
+            Row(name: "Claude’s Keys") { Menu1(options: [("", KeyPanel.held(std))] + ["54", "61", "62", "60", "63", "54,61", "54,62", "61,62"].filter { $0 != std }.map { ($0, KeyPanel.held($0)) }, value: opt("keys")) }
+            Text(kind.id == "ask" ? "Hold the button and say what you want, for example “reply that Thursday works”. Claude writes it where the cursor is." : "Hold the button and speak. Claude types your words where the cursor is, in nearly any app.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
+            Text("First switch on Dictate anywhere in the Claude app, under Settings, Desktop app. If you use other keys there, choose the same ones here.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 if kind.id == "lamp" {

@@ -22,6 +22,11 @@ let sawMic = false;
 let armTimer = null;
 let noSend = false, noSendTimer = null;   // held the mic key: dictate only, you send yourself
 const shown = () => armed && mic;
+// Claude's Quick Write (Dictate Anywhere, Ask Anywhere): it listens while a key is held and types the words itself, so nothing is sent afterwards
+const holds = new Map();        // button -> { keys, icon }
+let keysOf = null, heldAt = 0, talking = null;      // the button whose keys are down; the one that was used last, only it shows the waveform. null: Dictate
+const talks = (c) => talking ? c === talking : !holds.has(c);
+const idleFace = (c) => LOOK.dictateIdle((holds.get(c) || {}).icon);
 function disarm() { armed = false; sawMic = false; clearTimeout(armTimer); contexts.forEach(sync); unduckSpotify(); }
 // ---- duck Spotify while dictating: down to ~20 % of its own volume, faded; back up afterwards ----
 let duckedFrom = null, duckBusy = false;
@@ -100,7 +105,7 @@ const log = (m) => {
     fs.appendFileSync(LOG_FILE, new Date().toISOString() + " " + m + "\n");
   } catch {}
 };
-const sync = (ctx) => { send({ event: "setState", context: ctx, payload: { state: shown() ? 1 : 0 } }); if (!recTimer && !(shown() && helper)) face(ctx, recP > 0 ? LOOK.dictateMorph(recP, recLv) : LOOK.dictateIdle()); if (typeof drawAllBars === "function") drawAllBars(); if (typeof recAnimate === "function") recAnimate(); };
+const sync = (ctx) => { send({ event: "setState", context: ctx, payload: { state: shown() ? 1 : 0 } }); if (!talks(ctx)) face(ctx, idleFace(ctx)); else if (!recTimer && !(shown() && helper)) face(ctx, recP > 0 ? LOOK.dictateMorph(recP, recLv, (holds.get(ctx) || {}).icon) : idleFace(ctx)); if (typeof drawAllBars === "function") drawAllBars(); if (typeof recAnimate === "function") recAnimate(); };
 const LOOK = require("./look");
 const ACTION_EMPTY = "empty", ACTION_CUSTOM = "custom";   // only sent by Liquid Deck
 const ACTION_CLAUDE = "claudeapp";
@@ -125,7 +130,7 @@ function wallTheme(dir) {
 // what you changed about a button (icon, icon color, glass tint, name)
 const hotkeys = new Map();      // dictation keys: "key code,modifiers" of Claude's own voice hotkey
 const looks = new Map(), barOpt = new Map(), customCtx = new Map(), blankCtx = new Set();
-const IDLE_ICONS = new Set(["mic", "lightbulb", "lightbulb.fill", "timer", "square.and.pencil", "music.note"]);
+const IDLE_ICONS = new Set(["mic", "lightbulb", "lightbulb.fill", "timer", "square.and.pencil", "music.note", "character.cursor.ibeam", "wand.and.sparkles"]);
 function iconLayer(icon, c, k = {}) {
   if (icon === "claude") return { t: "claude", x: 72, y: 72, s: 88, c, bold: 0.5 };
   if (icon.startsWith("/") && k.full) return { t: "img", p: icon, x: 0, y: 0, w: 144, h: 144, sd: false };          // your picture as it is
@@ -181,6 +186,7 @@ function applySettings(ctx, st) {
   ctxTheme.set(ctx, st.theme || "");
   if (st.feel) feel.set(ctx, st.feel); else feel.delete(ctx);
   if (st.hotkey) hotkeys.set(ctx, st.hotkey); else hotkeys.delete(ctx);
+  if (st.held) holds.set(ctx, { keys: st.held, icon: st.heldIcon }); else holds.delete(ctx);
   if (st.look) looks.set(ctx, st.look); else looks.delete(ctx);
   if (st.bar) barOpt.set(ctx, st.bar); else barOpt.delete(ctx);
   if (st.volStep) { volStep = st.volStep; volTarget = st.volTarget || ""; }
@@ -402,7 +408,7 @@ function runHelper() {
   helper.stderr.on("data", (d) => log("helper: " + d));
   helper.on("exit", (code) => {
     log("helper exited " + code);
-    helper = null;
+    helper = null; keysOf = null;
     setTimeout(runHelper, 2000);
   });
 }
@@ -453,7 +459,7 @@ const clock = (d) => { const s = d.toLocaleTimeString(conf.h12 ? "en-US" : "de-D
 function drawBar(ctx) {
   const now = new Date();
   const time = clock(now);
-  const draft = noSend;
+  const draft = noSend && !talking;
   const o = { draft, time, five: usage && usage.five_hour, week: usage && usage.seven_day, listening: armed && mic, err: claudeState.usage ? "No numbers yet" : "Not connected", levels, timer: claudeFront && claudeState.usage ? null : timerPill(), song: claudeFront && claudeState.usage ? null : songInfo(), music: claudeFront && claudeState.usage ? null : nowPlaying(), limits: claudeFront && claudeState.usage,
     flash: barFlash && Date.now() < barFlash.until ? barFlash : null,
     date: now.toLocaleDateString("en-GB", { weekday: "long" }) + "\u0000" + now.toLocaleDateString(conf.monthFirst ? "en-US" : "en-GB", { day: "numeric", month: "long" }) };   // look.js: "Saturday 12 December" like the lock screen
@@ -715,11 +721,11 @@ function recTick() {
   const still = Math.abs(on - recP) < 0.004 && Math.abs(recV) < 0.05;
   if (still) { recP = on; recV = 0; }
   if (still && on && !conf.calm && ++recFrames % 2) return;       // only the waveform moves now: 30 pictures a second are enough
-  if (still && !on) { if (GLASS) send({ event: "neoVoice", payload: { v: 0 } }); clearInterval(recTimer); recTimer = null; contexts.forEach((c) => face(c, LOOK.dictateIdle())); return; }
+  if (still && !on) { if (GLASS) send({ event: "neoVoice", payload: { v: 0 } }); clearInterval(recTimer); recTimer = null; contexts.forEach((c) => face(c, idleFace(c))); return; }
   // the press spring may be drawing this key right now: it then takes the newest layers along instead of repainting old ones
-  if (GLASS) send({ event: "neoVoice", payload: { v: still && !on ? 0 : +(recP * recLv.reduce((a, b) => a + b, 0) / 7).toFixed(3) } });
-  const L = LOOK.dictateMorph(recP, recLv);
-  contexts.forEach((c) => { if (canFrame(c)) face(c, L); else baseLayers.set(c, L); });
+  if (GLASS) send({ event: "neoVoice", payload: { v: still && !on ? 0 : +(recP * recLv.reduce((a, b) => a + b, 0) / 7).toFixed(3), at: talking || "" } });
+  const L = LOOK.dictateMorph(recP, recLv, (holds.get(talking) || {}).icon);
+  contexts.forEach((c) => { if (!talks(c)) return; if (canFrame(c)) face(c, L); else baseLayers.set(c, L); });
 }
 
 // ---------- Apple-style volume slider (top key = up, bottom key = down) ----------
@@ -1544,6 +1550,7 @@ function dictatePress(ctx, only) {          // only: dictate without sending (wh
   if (!helper) { send({ event: "showAlert", context: ctx }); return; }
   const hk = (hotkeys.get(ctx) || "").split(",");
   if (hk.length !== 2) { showError(ctx); return; }
+  letGo(); talking = null;
   helper.stdin.write(`press ${hk[0]} ${hk[1]}\n`);
   if (armed && mic) return; // this press stops dictation; mic-off will disarm
   armed = true;
@@ -1556,6 +1563,21 @@ function dictatePress(ctx, only) {          // only: dictate without sending (wh
   clearTimeout(armTimer);
   // if the mic never comes on, forget the press
   armTimer = setTimeout(() => { if (armed && !sawMic) disarm(); }, 5000);
+}
+function holdKeys(ctx) {
+  if (!helper) { send({ event: "showAlert", context: ctx }); return; }
+  letGo();
+  helper.stdin.write(`hold ${holds.get(ctx).keys}\n`);
+  keysOf = talking = ctx; heldAt = Date.now(); armed = true; sawMic = mic; noSend = true;
+  clearTimeout(noSendTimer); clearTimeout(armTimer);
+  contexts.forEach(sync); duckSpotify();
+}
+function letGo() {
+  if (!keysOf) return;
+  const c = keysOf; keysOf = null; if (helper) helper.stdin.write("letgo\n");
+  if (!sawMic && Date.now() - heldAt > 1500) { log("the keys were held, but nothing listened"); showError(c); }      // most likely Dictate anywhere is off in Claude
+  // Claude is done with the microphone right away. If something else still uses it, this button must not go on listening
+  clearTimeout(armTimer); armTimer = setTimeout(() => { if (armed && talking) { noSend = false; disarm(); } }, 1000);
 }
 // what a button does by itself, when Liquid Deck handles press / hold / double press
 function defaultAction(ctx, what) {
@@ -1630,7 +1652,7 @@ ws.on("message", (raw) => {
       lampCtx.delete(m.context); waveCtx.delete(m.context); waveApp.delete(m.context); waveWas.delete(m.context); waveListen();
       barCtx.delete(m.context);
       usageCtx.delete(m.context); hotkeys.delete(m.context);
-      contexts.delete(m.context);
+      contexts.delete(m.context); if (keysOf === m.context) letGo(); holds.delete(m.context); if (talking === m.context) talking = null;
       looks.delete(m.context); barOpt.delete(m.context); customCtx.delete(m.context); blankCtx.delete(m.context); held.delete(m.context); mirrorSent.delete(m.context); lastSpec.delete(m.context);
       break;
     case "neoConfig": configure(m.payload); break;
@@ -1679,7 +1701,7 @@ ws.on("message", (raw) => {
       if (usageCtx.has(m.context)) { readUsage(); break; }
       if (lampCtx.has(m.context)) { lampPress(m.context); break; }
       if (waveCtx.has(m.context)) { wavePress(m.context); break; }
-      dictatePress(m.context);
+      if (holds.has(m.context)) holdKeys(m.context); else dictatePress(m.context);
       break;
     case "didReceiveSettings":
       applySettings(m.context, (m.payload && m.payload.settings) || {});
@@ -1698,7 +1720,7 @@ ws.on("message", (raw) => {
       }
       break;
     case "keyUp": {
-      held.delete(m.context);
+      held.delete(m.context); if (keysOf === m.context) letGo();
       if (volCtx.has(m.context)) setTimeout(drawVol, 0);
       bubUp(m.context);
       if (staticCtx.has(m.context)) {

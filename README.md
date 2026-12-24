@@ -1,6 +1,6 @@
 # Liquid Deck
 
-Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream Deck +, + XL, Classic, XL and Mini. A Mac app that talks to the Stream Deck directly, so Elgato's app is not needed.
+Liquid Glass for the Elgato Stream Deck Neo and XL, with beta support for the Stream Deck +, + XL, Classic and Mini. A Mac app that talks to the Stream Deck directly, so Elgato's app is not needed.
 
 ![A black Stream Deck Neo running Liquid Deck](docs/neo-black.jpg)
 
@@ -15,7 +15,7 @@ Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream De
 - **Wallpapers.** Use the built-in ones or your own photos. A set of four can follow the sun through dawn, day, dusk and night.
 - **Screensavers.** A big clock of glass, floating drops, silk, or your own picture or video, across the whole deck while nobody uses it. The glass, colors and speed can be adjusted.
 - **Volume, music, timer.** A volume slider across two keys, Spotify with album covers, a focus timer.
-- **Claude, if you use it.** Dictation, new chat, your usage limits, and a note when Claude Code is done.
+- **Claude, if you use it.** Dictation, also into any other app, new chat, your usage limits, and a note when Claude Code is done.
 
 ![Close-up of the glass on the keys](docs/neo-black-close.jpg)
 
@@ -33,7 +33,7 @@ Liquid Glass for the Elgato Stream Deck Neo, with beta support for the Stream De
 
 ## What you need
 
-- A Stream Deck Neo. The +, + XL, Classic (MK.2, 2019), XL, Mini and the Modules with 6, 15 and 32 keys are in beta: tested only on simulated ones, so please report how it goes. The first Stream Deck, the Studio and the Pedal don't work
+- A Stream Deck Neo or XL. I build and test on a Neo, and an owner of an XL reports that everything works there. The +, + XL, Classic (MK.2, 2019), Mini and the Modules with 6, 15 and 32 keys are in beta: tested only on simulated ones, so please report how it goes. The first Stream Deck, the Studio and the Pedal don't work
 - macOS 26 or newer
 - For the download, a Mac with Apple silicon (M1 or newer). On an Intel Mac, build it yourself
 
@@ -67,7 +67,7 @@ macOS asks for two permissions:
 | Input Monitoring | To read the Neo's keys. Nothing works without it. Quit and reopen Liquid Deck after allowing it. |
 | Accessibility | For media keys, hotkeys, typed text and dictation |
 
-It also asks before it controls Spotify or Shortcuts for the first time, for Bluetooth to show when headphones or a speaker connect, and for the microphone only if you use the Dictate button.
+It also asks before it controls Spotify or Shortcuts for the first time, for Bluetooth to show when headphones or a speaker connect, and for the microphone only if you use a button for dictation.
 
 Quit Elgato's app if it runs. Liquid Deck steps aside while it is open, because only one program can use the Neo.
 
@@ -104,6 +104,8 @@ Both Claude switches add an entry to `~/.claude/settings.json` and remove it aga
 **Light.** Make a Shortcut that switches your light in Apple's Shortcuts app, and choose it in the Light button's settings. A second Shortcut that returns On or Off is optional.
 
 **Dictation.** Set a keyboard shortcut for dictation in the Claude app, then record the same one in the Dictate button's settings.
+
+**Dictation in any app.** Switch on Dictate anywhere in the Claude app (Settings, Desktop app). Then hold **Dictate Anywhere** and speak: Claude types your words where the cursor is. Hold **Ask Anywhere** and say what Claude should write or change. The buttons hold down Claude's own keys, right ⌘ and right ⌘ with right ⌥. If you chose others in Claude, choose the same ones in the button's settings. The button shakes if Claude didn't listen.
 
 ## Wallpapers
 
