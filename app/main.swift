@@ -367,7 +367,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         guard let l = link else { return }
         deck.releaseAll(); painter.detach(logo: true); link = nil; l.close()
     }
-    func sleep() { log("Mac goes to sleep"); deck.releaseAll(); painter.sleep(); sleeping = true }
+    func sleep() { log("Mac goes to sleep"); deck.releaseAll(); painter.sleep(mac: true); sleeping = true }
     func wake() { log("Mac woke up"); sleeping = false; resting = false; used = Date(); Power.shared.signs.sky = 0; painter.wake(); plugins.wake(); tick() }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
@@ -479,6 +479,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "measure": Power.most = Double(w[1])!; measure()
                     case "powered": print("POWER \(Power.shared.why?.rawValue ?? "full") solid=\(Tilt.works) frames=\(Motion.shared.frames) dark=\(resting) rest=\(Prefs.shared.rest)")
                     case "away": idle = Double(w[1])!; used = Date(timeIntervalSinceNow: -idle!); tick()
+                    case "nap": print("NAP \(fake?.nap ?? -1)")
                     case "try": studio.trying = w[1] == "on"
                     case "tilt": print("TILT \(String(format: "%.2f", Tilt.seen)) yaw=\(Int(Tilt.pose.yaw.rounded())) pitch=\(Int(Tilt.pose.pitch.rounded()))")
                     case "at": let i = Int(w[1])!, b = Board.now, k = studio.neo.width / b.face.width, r = i < b.keys ? Studio.rect(i) : CGRect(x: b.pad.x + (i == b.keys ? 51 : 429), y: b.pad.y + 291, width: 0, height: 0), p = Tilt.shown(CGPoint(x: r.midX, y: r.midY), b.face); mouse([studio.neo.minX + p.x * k, studio.neo.minY + p.y * k])       // click a key where it is in space

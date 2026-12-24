@@ -75,7 +75,7 @@ Click the gear at the top of the window, or press ⌘,.
 
 **Performance.** Low Power is for Macs that struggle with the 3D view and moving wallpapers. The glass on the keys stays, but moving wallpapers hold still, the Neo in Try is drawn more simply, and animations are less smooth. **Automatic** switches it on while your Mac is in Low Power Mode, gets hot or can't keep up, and if you like, whenever it runs on battery. You can also always use Full or Low Power, or switch off the 3D view.
 
-**Turn Off When Away.** The keys go dark after 5 minutes to an hour without anyone using the Mac or the Stream Deck. The first press turns them back on and does nothing else. They stay on while the focus timer runs.
+**Turn Off When Away.** The keys go dark after 5 minutes to an hour without anyone using the Mac or the Stream Deck. The first press turns them back on and does nothing else. They stay on while the focus timer runs. A Stream Deck also has a sleep timer of its own, which Elgato's app sets. Liquid Deck switches it off while it runs, so only this setting counts.
 
 ## Connections
 

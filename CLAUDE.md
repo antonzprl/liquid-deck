@@ -87,6 +87,8 @@ A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`,
 
 "Turn Off When Away" uses the same black as when the Mac sleeps (`Painter.sleep`). The first press only wakes the deck. The focus timer and dictation count as someone being there.
 
+Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's USB documentation) and probably keeps what Elgato's app set (not seen on a real one yet, the log says what it was: "the deck's own sleep timer"). `Painter.stayAwake` switches it off while the deck is ours, or it could go dark in the middle of work. `Painter.mayNap` gives the old time back when the Mac sleeps or the app lets go.
+
 ## Learned the hard way
 
 - The Neo in Try shows the pictures `GlassRoom` takes for the real one (`Studio.photosNow`), because live glass cannot be turned in space. SwiftUI makes a second, invisible `TiltView` for VoiceOver: only the one with a window may listen for pictures.
