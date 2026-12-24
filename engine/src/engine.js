@@ -642,9 +642,9 @@ function lampDraw(ctx) {
   send({ event: "setState", context: ctx, payload: { state: l.on ? 1 : 0 } });
   const turnedOn = l.on && l.drawnOn === false;
   l.drawnOn = l.on;
-  face(ctx, LOOK.lamp(l.on));
+  face(ctx, LOOK.lamp(l.on, (looks.get(ctx) || {}).icon));
   if (turnedOn) bounce(ctx);
-  if (l.flashOn !== undefined && l.flashOn !== l.on) flash("lamp", { on: l.on, name: (looks.get(ctx) || {}).label || l.name });
+  if (l.flashOn !== undefined && l.flashOn !== l.on) flash("lamp", { on: l.on, icon: (looks.get(ctx) || {}).icon, name: (looks.get(ctx) || {}).label || l.name });
   l.flashOn = l.on;
 }
 async function lampStatus(ctx) {
@@ -1712,7 +1712,7 @@ ws.on("message", (raw) => {
       if (volCtx.has(m.context)) { drawVol(); break; }
       if (customCtx.has(m.context)) { customCtx.set(m.context, m.payload.settings.icon || "sparkles"); face(m.context, customFace(m.context)); break; }
       if (waveCtx.has(m.context)) { waveSet(m.context, m); break; }
-      if (baseLayers.has(m.context)) face(m.context, baseLayers.get(m.context));
+      if (baseLayers.has(m.context)) face(m.context, lampCtx.has(m.context) ? LOOK.lamp(lampCtx.get(m.context).on, (looks.get(m.context) || {}).icon) : baseLayers.get(m.context));      // a lamp that is on looks different with another icon
       if (lampCtx.has(m.context)) {
         const st = (m.payload && m.payload.settings) || {};
         const l = lampCtx.get(m.context);

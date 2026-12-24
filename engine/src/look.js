@@ -24,8 +24,13 @@ function dictateMorph(p, lv, icon = "mic") {
   });
   return L;
 }
-const lamp = (on) => on
-  ? [{ t: "tilelit" }, { t: "sym", n: "lightbulb.fill", s: 48, w: "semibold", c: YEL, m: "pal", pal: [YEL, "#d1d1d6"], x: 72, y: 72 }]
+// a desk lamp shines out of its bulb: the lamp itself stays white, or it would look like a yellow lamp. The symbol has only one color, so the bulb is cut out of it.
+const BULB = [0.99, 0.16, 0.99, 0.571, 0.52, 0.571], BEAM = [0.5, 0.5, 1, 0.24, 1, 1, 0.24, 1];      // the light falls out of the open side of the shade
+const isDesk = (icon) => /^lamp\.desk(\.fill)?$/.test(icon || "");
+const lamp = (on, icon) => on && isDesk(icon)
+  ? [{ t: "tilelit" }, { t: "glow", x: 82, y: 62, r: 46, c: a(YEL, 0.9), cut: BEAM }, { t: "sym", n: "lamp.desk.fill", s: 48, w: "semibold", c: W, x: 72, y: 72 },
+     { t: "sym", n: "lamp.desk.fill", s: 48, w: "semibold", c: YEL, cut: BULB, x: 72, y: 72, sd: false }]
+  : on ? [{ t: "tilelit" }, { t: "sym", n: "lightbulb.fill", s: 48, w: "semibold", c: YEL, m: "pal", pal: [YEL, "#d1d1d6"], x: 72, y: 72 }]
   : [{ t: "sym", n: "lightbulb", s: 48, w: "semibold", c: W, x: 72, y: 72 }];     // off: white outline, like the other icons
 // a channel of Wave Link: its symbol, red and crossed out while muted, faint while Wave Link isn't open. Its glass is lit while the app in front plays there.
 // loud: how many of the waves are lit, 0 to 1; -1 shows no level
@@ -157,7 +162,7 @@ function infobar({ time, five, week, listening, err, levels, timer, song, limits
       }
     } else if (flash.kind === "lamp") {
       if (flash.on) P.push({ t: "glow", x: 26, y: 25, r: 22, c: a(YEL, 0.35) });
-      P.push({ t: "sym", n: flash.on ? "lightbulb.fill" : "lightbulb", s: 17, w: "semibold", c: flash.on ? YEL : DIM, x: 26, y: 25 });
+      P.push({ t: "sym", n: (isDesk(flash.icon) ? "lamp.desk" : "lightbulb") + (flash.on ? ".fill" : ""), s: 17, w: "semibold", c: flash.on ? YEL : DIM, x: 26, y: 25 });
       P.push({ t: "text", s: flash.name || "Light", z: 14, w: "semibold", c: W, x: 48, y: 18, a: "l" });
       P.push({ t: "text", s: flash.on ? "On" : "Off", z: 12, w: "regular", c: DIM, x: 48, y: 34, a: "l" });
     }

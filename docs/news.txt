@@ -1,2 +1,2 @@
-2.27.1
+2.27.2
 Every Stream Deck is now there in 3D, also the +, + XL, XL, Classic and Mini: turn it with the mouse in Try, press its keys and turn its dials.

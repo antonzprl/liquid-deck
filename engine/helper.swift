@@ -346,8 +346,10 @@ func renderSpec(_ json: String, _ W: Int, _ H: Int, px: Int? = nil, clear: Bool 
                 return c.withAlphaComponent(a0 * f)
             }
             if let g = NSGradient(colors: cols, atLocations: stops, colorSpace: .sRGB) {
-                g.draw(in: NSBezierPath(ovalIn: NSRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r)),
-                       relativeCenterPosition: .zero)
+                let box = NSRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r)
+                NSGraphicsContext.saveGraphicsState(); cut(L, box)
+                g.draw(in: NSBezierPath(ovalIn: box), relativeCenterPosition: .zero)
+                NSGraphicsContext.restoreGraphicsState()
             }
         case "ring":
             let cx = num(L, "x"), cy = num(L, "y"), r = num(L, "r"), lw = num(L, "lw", 8), f = num(L, "f")
@@ -378,9 +380,10 @@ func renderSpec(_ json: String, _ W: Int, _ H: Int, px: Int? = nil, clear: Bool 
             if let v = L["v"] as? NSNumber, #available(macOS 13.0, *) { im = NSImage(systemSymbolName: name, variableValue: v.doubleValue, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) }
             else { im = base0.withSymbolConfiguration(cfg) }
             guard let img = im else { continue }
-            let sz = img.size
-            img.draw(in: NSRect(x: num(L, "x") - sz.width / 2, y: num(L, "y") - sz.height / 2, width: sz.width, height: sz.height),
-                     from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            let sz = img.size, box = NSRect(x: num(L, "x") - sz.width / 2, y: num(L, "y") - sz.height / 2, width: sz.width, height: sz.height)
+            NSGraphicsContext.saveGraphicsState(); cut(L, box)
+            img.draw(in: box, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            NSGraphicsContext.restoreGraphicsState()
         case "text":
             let str = L["s"] as? String ?? ""
             let size = num(L, "z", 16)
@@ -478,6 +481,14 @@ func renderSpec(_ json: String, _ W: Int, _ H: Int, px: Int? = nil, clear: Bool 
 }
 
 
+
+/// only a part of a layer is drawn: the corners x, y from 0 to 1, from its top left
+func cut(_ L: [String: Any], _ box: NSRect) {
+    guard let q = (L["cut"] as? [NSNumber])?.map({ CGFloat(truncating: $0) }), q.count >= 6 else { return }
+    let p = NSBezierPath()
+    for i in stride(from: 0, to: q.count - 1, by: 2) { let c = NSPoint(x: box.minX + q[i] * box.width, y: box.minY + q[i + 1] * box.height); if i == 0 { p.move(to: c) } else { p.line(to: c) } }
+    p.close(); p.addClip()
+}
 
 func defaultInputDevice() -> AudioObjectID {
     var id = AudioObjectID(0)
