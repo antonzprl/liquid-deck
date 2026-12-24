@@ -30,7 +30,7 @@ enum IconFile {
     private static func layer(_ l: [String: Any], _ file: String, _ u: URL) -> IconLayer? {
         // only a file inside the icon's own folder
         let at = u.appendingPathComponent("Assets").appendingPathComponent((file as NSString).lastPathComponent), ext = at.pathExtension.lowercased()
-        guard ["svg", "png", "jpg", "jpeg", "heic", "pdf", "webp"].contains(ext), let d = FileManager.default.contents(atPath: at.path), let kept = Icons.keep(d, ext) else { log("icon: can't read the layer \(file)"); return nil }
+        guard ["svg", "png", "jpg", "jpeg", "heic", "pdf", "webp"].contains(ext), let d = FileManager.default.contents(atPath: at.path), let kept = Icons.keep(d, ext) else { log("icon import: can't read the picture of a layer (\(["svg", "png", "jpg", "jpeg", "heic", "pdf", "webp"].contains(ext) ? ext : "another kind"))"); return nil }
         var x = IconLayer("picture", kept, l["name"] as? String ?? at.deletingPathExtension().lastPathComponent)
         x.fill = fill(value(l, "fill")) ?? Fill("own"); x.dark = value(l, "fill", "dark").flatMap { fill($0) }
         x.glass = value(l, "glass") as? Bool ?? true; x.opacity = number(value(l, "opacity")) ?? 1; x.hidden = value(l, "hidden") as? Bool ?? false; x.blend = blend(value(l, "blend-mode"))
@@ -77,6 +77,8 @@ enum IconFile {
     }
     private static func code(_ c: [Double], _ a: Double) -> String { IconRender.hex(c) + (a < 0.998 ? String(format: "%02x", Int((max(0, a) * 255).rounded())) : "") }
 
+    /// for the log, which can end up in a public report: never what a file is called
+    static func why(_ e: Error) -> String { e is Failed ? "not an icon this version can read" : "\((e as NSError).domain) \((e as NSError).code)" }
     static func compare(_ a: [String]) -> Int32 {
         for k in stride(from: 0, to: a.count - 3, by: 4) {
             do {

@@ -2,8 +2,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum Pick: Equatable { case page, key(Int), bar, touch, dial(Int), connections, decks, settings
-    var isPanel: Bool { self == .connections || self == .decks || self == .settings }        // has nothing to do with the page
+enum Pick: Equatable { case page, key(Int), bar, touch, dial(Int), connections, decks, settings, report
+    var isPanel: Bool { self == .connections || self == .decks || self == .settings || self == .report }        // has nothing to do with the page
 }
 struct Drag { var key: Key, from: Int?, at: CGPoint }
 extension Animation { static let pop = Animation.spring(response: 0.34, dampingFraction: 0.68) }
@@ -28,7 +28,7 @@ extension Page {
         return slots.enumerated().compactMap { i, k in k.map { Item(id: "\(id)/\(name($0, &n))", slot: i, key: $0) } }
     }
     private func name(_ k: Key, _ n: inout [String: Int]) -> String {
-        var s = k.kind; if Kind.of(k).many { s += "\(k.icon ?? "")\(k.label ?? "")\(k.press?.value ?? "")\(k.press?.name ?? "")\(k.kind == "wave" ? k.opts?["channel"] ?? "" : "")" }
+        var s = k.kind; if Kind.of(k).many { s += "\(k.icon ?? "")\(k.label ?? "")\(k.press?.value ?? "")\(k.press?.name ?? "")\(k.ofWave ? k.opts?["channel"] ?? "" : "")" }
         n[s, default: 0] += 1; return "\(s)#\(n[s]!)"
     }
 }
@@ -36,11 +36,11 @@ extension Page {
 struct Face { var image: CGImage?, glass: Pane? }
 /// size and light of the glass, in the engine's units: s in 144ths of a key; the volume's w, h, cy in 288ths, level 0...1
 struct Pane: Equatable {
-    var s = 118.08, lit = 0.0, tint = "", k = 1.0, lift = 0.0, w = 154.9, h = 510.4, cy = 338.0, level = 0.5
+    var s = 118.08, lit = 0.0, on = false, tint = "", k = 1.0, lift = 0.0, w = 154.9, h = 510.4, cy = 338.0, level = 0.5
     init() {}
     init(_ d: [String: Any]) {
         func n(_ k: String, _ v: Double) -> Double { (d[k] as? NSNumber)?.doubleValue ?? v }
-        s = n("s", s); lit = n("lit", 0); k = n("k", 1); lift = n("p", 0); tint = d["tn"] as? String ?? ""; w = n("w", w); h = n("h", h); cy = n("cy", cy); level = n("lv", level)
+        s = n("s", s); lit = n("lit", 0); on = n("on", 0) > 0; k = n("k", 1); lift = n("p", 0); tint = d["tn"] as? String ?? ""; w = n("w", w); h = n("h", h); cy = n("cy", cy); level = n("lv", level)
     }
 }
 
@@ -68,7 +68,7 @@ final class Studio: ObservableObject {
     @Published var settling: Int?                        // and stays above the case until it is there
     @Published var landed: (slot: Int, at: CGPoint)? { didSet { if let l = landed { settling = l.slot; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if self.landed == nil { self.settling = nil } } } } }     // button that was just let go: it springs from there into its slot
     var neo = CGRect.zero                                // the deck inside the window
-    var setBrightness: (Int) -> Void = { _ in }, restartEngine: () -> Void = {}
+    var setBrightness: (Int) -> Void = { _ in }, restartEngine: () -> Void = {}, report: () -> Void = {}
 
     // ---------- which Stream Deck ----------
     @Published var boards: [Board] = [.now]              // the ones you added or connected once
@@ -142,7 +142,7 @@ final class Studio: ObservableObject {
     /// opens the place where this button can be set up
     func setUp(_ i: Int) {
         guard let k = page.slots[page.top(i)] else { return }
-        if k.kind == "u5" || k.kind == "u7" || k.kind == "wave" && !deck.connections.useWave { pick = .connections } else { pick = .key(page.top(i)); tab = 1 }
+        if k.kind == "u5" || k.kind == "u7" || k.ofWave && !deck.connections.useWave { pick = .connections } else { pick = .key(page.top(i)); tab = 1 }
     }
     func refresh() {
         trusted = AXIsProcessTrusted()
@@ -311,7 +311,7 @@ final class Studio: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async {
             let r = ElgatoImport.read(u, firstId: first)
             DispatchQueue.main.async { [self] in
-                guard let r else { log("import: nothing found in \(u.lastPathComponent)"); if FAKE != nil { print("IMPORT none") } else { say("No Stream Deck profile found", "Choose an exported .streamDeckProfile file, a Stream Deck backup, or an .sdProfile folder.") }; return }
+                guard let r else { log("import: nothing found"); if FAKE != nil { print("IMPORT none") } else { say("No Stream Deck profile found", "Choose an exported .streamDeckProfile file, a Stream Deck backup, or an .sdProfile folder.") }; return }
                 let at = store.layout.pages.count
                 store.edit { $0.pages += r.pages }
                 deck.go(to: at); pick = .page
@@ -321,7 +321,7 @@ final class Studio: ObservableObject {
                     let more = r.dials.count - 8
                     lines.insert("Dials can’t be imported yet. Left out:\n" + r.dials.prefix(8).joined(separator: "\n") + (more > 0 ? "\nand on \(more) more page\(more == 1 ? "" : "s")" : ""), at: 0)
                 }
-                log("import: \(r.pages.count) pages from \(u.lastPathComponent); " + lines.joined(separator: "; "))
+                log("import: \(r.pages.count) pages, \(r.notes.count) notes, \(r.plugins.count) plugins, \(r.dials.count) dials left out")
                 if FAKE != nil { print("IMPORT pages=\(r.pages.count) plugins=\(r.plugins.keys.sorted().joined(separator: ",")) notes=\(r.notes.count) dials=\(r.dials.joined(separator: "; "))"); return }
                 say("Imported \(r.pages.count) page\(r.pages.count == 1 ? "" : "s")", lines.isEmpty ? "Everything came across." : lines.prefix(8).joined(separator: "\n\n"))
             }

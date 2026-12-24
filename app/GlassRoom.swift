@@ -111,7 +111,7 @@ final class SceneLayer: CALayer {
         if i.form == .tall { let h = r.height * max(0, min(1, i.pane.level)); fill.frame = CGRect(x: 0, y: r.height - h, width: r.width, height: h); fill.backgroundColor = glass.hexColor(i.fill, 1) }
         let lit = max(0, min(1, i.pane.lit))
         glow.isHidden = lit <= 0; glow.frame = clip.bounds
-        glow.colors = i.icon != nil && !i.glass ? [CGColor(gray: 0, alpha: 0.24 * lit), CGColor(gray: 0, alpha: 0.24 * lit)] : [CGColor(gray: 1, alpha: 0.24 * lit), CGColor(gray: 1, alpha: 0.05 * lit)]      // a pressed icon gets darker, as on the home screen
+        glow.colors = i.icon != nil && !i.glass ? [CGColor(gray: 0, alpha: 0.24 * lit), CGColor(gray: 0, alpha: 0.24 * lit)] : [CGColor(gray: 1, alpha: 0.24 * lit), CGColor(gray: 1, alpha: (i.pane.on ? 0.24 : 0.05) * lit)]      // on: chosen, lit right to its edge. A pressed icon gets darker, as on the home screen
         edge.isHidden = look.glow <= 0 || i.hidden || !i.glass; edge.frame = clip.bounds.insetBy(dx: -r.width * 0.12, dy: -r.height * 0.12)
         edge.colors = [0, 0, 0.3 * look.glow, 0.75 * look.glow].map { CGColor(gray: 1, alpha: $0) }; edge.locations = [0, 0.4, 0.75, 1]
         ring.isHidden = i.ripple < 0 || i.ripple >= 1

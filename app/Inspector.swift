@@ -14,6 +14,7 @@ struct Inspector: View {
                 case .connections: ConnectionsPanel(s: s, c: s.deck.connections)
                 case .decks: DecksPanel(s: s)
                 case .settings: SettingsPanel(s: s)
+                case .report: ReportPanel(s: s)
                 case .page: PagePanel(s: s).id(s.page.id)
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -148,7 +149,7 @@ struct KeyPanel: View {
                 VStack(spacing: 9) { Text("Name on the Key").title(); Field(hint: "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(24)) } })) }
                 if key.label?.isEmpty == false {
                     VStack(spacing: 0) {
-                        Row(name: "Place") { Menu1(options: [("", "Below the Icon"), ("top", "Above the Icon")] + (kind.id == "wave" ? [] : [("middle", "Only the Name")]), value: Binding(get: { key.labelAt ?? "" }, set: { v in s.editKey(i) { $0.labelAt = v.isEmpty ? nil : v } })) }
+                        Row(name: "Place") { Menu1(options: [("", "Below the Icon"), ("top", "Above the Icon")] + (key.ofWave ? [] : [("middle", "Only the Name")]), value: Binding(get: { key.labelAt ?? "" }, set: { v in s.editKey(i) { $0.labelAt = v.isEmpty ? nil : v } })) }
                         Row(name: "Size") { Menu1(options: [(0.0, "Standard"), (13, "Small"), (22, "Large"), (30, "Very Large")], value: Binding(get: { key.labelSize ?? 0 }, set: { v in s.editKey(i) { $0.labelSize = v == 0 ? nil : v } })) }
                     }
                     VStack(spacing: 9) { Text("Name Color").title(); Swatches(first: "White", clear: false, value: key.labelColor) { c in s.editKey(i, "labelColor") { $0.labelColor = c } } }
@@ -192,7 +193,7 @@ struct KeyPanel: View {
                     Row(name: "Shows If It’s On") { ShortcutMenu(s: s, value: opt("status"), none: true) }
                     Text("Make a Shortcut in Apple’s Shortcuts app that switches your light. The second one is optional: it should return On or Off.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
                 }
-                if kind.id == "wave" { WaveSection(s: s, c: s.deck.connections, i: i, key: key) }
+                if key.ofWave { WaveSection(s: s, c: s.deck.connections, i: i, key: key) }
                 if kind.id == "dictate" {
                     Row(name: "Claude’s Hotkey") { Recorder(name: key.opts?["hotkeyName"] ?? "") { e in s.editKey(i) { $0.opts = ($0.opts ?? [:]).merging(["hotkey": "\(e.keyCode),\(e.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue)", "hotkeyName": Actions.hotkeyName(e)]) { $1 } } } }
                     Text("The keyboard shortcut for dictation from the Claude app’s settings. This button presses it, waits until you are done and sends the text.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
@@ -212,7 +213,7 @@ struct KeyPanel: View {
     func icon(_ path: String) { if key.icon.map(Apps.made) ?? true, Kind.of(key).engine == "custom", let p = Walls.icon(ofApp: path) { s.editKey(i, "press") { $0.icon = $0.kind == "app" ? nil : p } } }
     func opt(_ n: String) -> Binding<String> { Binding(get: { key.opts?[n] ?? "" }, set: { v in s.editKey(i) { var o = $0.opts ?? [:]; o[n] = v.isEmpty ? nil : v; $0.opts = o.isEmpty ? nil : o } }) }
 }
-/// the channel of Wave Link a button mutes
+/// the channel of Wave Link a button mutes or puts apps into
 struct WaveSection: View {
     let s: Studio
     @ObservedObject var c: Connections

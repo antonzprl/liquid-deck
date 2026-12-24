@@ -79,7 +79,7 @@ run) [[ -d $APP ]] || ./neo build
   echo "Liquid Deck $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") is running";;
 update) ./neo build && ./neo run;;
 test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1 shows them); nothing reaches Spotify, Wave Link, your light, Claude, the volume or the real Neo
-  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/apps $T/icons; jobs=()
+  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/icons; jobs=()
   for mode in live simple; do mkdir -p $T/home-$mode
     ( [[ $mode == live ]] && { export NEO_GLASS=live; p=28301 } || p=28302
       HOME=$T/home-$mode NEO_DATA=$T/home-$mode/data NEO_PX=96 NODE_OPTIONS="--require=\"$ROOT/tests/safe-nodraw.js\"" node tests/engine.js $p $T/walls/std-violet > $T/engine-$mode.txt 2>&1; c=$?; echo "engine, $mode glass: $(tail -1 $T/engine-$mode.txt)"; exit $c ) & jobs+=$!
@@ -98,11 +98,12 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
     printf 'touch red\nundo\nwait 1\n' | sim restart > /dev/null; cp $T/restart/layout.json $T/layout-2.json      # restarted, loaded, saved again
     echo broken > $T/restart/layout.json; printf 'touch red\nundo\nwait 1\n' | sim restart > /dev/null; cp $T/restart/layout.json $T/layout-3.json
     r=0; python3 -I tests/restart.py $T || r=1
-    node tests/wavelink.js 28312 < /dev/null > $T/wave-asked.txt & w=$!      # a simulated Wave Link
+    node tests/wavelink.js 28312 play < /dev/null > $T/wave-asked.txt & w=$!      # a simulated Wave Link
     NEO_WAVE_PORT=28312 NEO_BOARD=plus sim wave < tests/wave.txt > $T/wave.txt; kill $w; python3 -I tests/wave.py $T/wave.txt $T/wave-asked.txt $T/wave || r=1; exit $r ) & jobs+=$!
   bad=0; for j in $jobs; do wait $j || bad=1; done
   # alone afterwards: its window and plugin would slow down the timing of the others
   ditto -c -k --keepParent tests/elgato/Studio.sdProfile $T/Studio.streamDeckProfile; sim elgato < tests/elgato.txt > $T/elgato.txt; python3 -I tests/elgato.py $T/elgato.txt || bad=1
+  python3 -I tests/report.py seed $T/report; NEO_PEOPLE="Anna Exampleton,annae,Annas-Mac.local" sim report < tests/report.txt > $T/report.txt; python3 -I tests/report.py check $T/report.txt $T/report || bad=1
   sim motion < tests/motion.txt > $T/motion.txt; python3 -I tests/motion.py $T/motion.txt || bad=1
   [[ $bad == 0 ]] && echo "ALL TESTS PASSED" || { echo "SOMETHING FAILED, details in .test/"; exit 1; };;
 try) prepare; sim ${2:-try}; echo "Pictures: .test/${2:-try}/";;

@@ -286,7 +286,7 @@ extension Studio {
         do {
             let i = try IconFile.read(u); Icons.shared.save(i)
             openIcon(i, slot: desk?.slot)
-        } catch { log("icon import: \(error)"); if FAKE == nil { say("This icon can’t be opened", (error as? IconFile.Failed)?.text ?? error.localizedDescription) } }
+        } catch { log("icon import: \(IconFile.why(error))"); if FAKE == nil { say("This icon can’t be opened", (error as? IconFile.Failed)?.text ?? error.localizedDescription) } }
     }
     func exportIcon(picture: Bool) {
         guard let d = desk else { return }
@@ -297,6 +297,6 @@ extension Studio {
     func exportIcon(_ u: URL, picture: Bool) {
         guard let d = desk else { return }
         if picture { if let im = IconRender.shared.framed(d.icon, 1024) { Glass.save(im, u.path) }; return }
-        do { try IconFile.write(d.icon, u.pathExtension == "icon" ? u : u.appendingPathExtension("icon")) } catch { log("icon export: \(error)"); if FAKE == nil { say("The icon could not be exported", (error as? IconFile.Failed)?.text ?? error.localizedDescription) } }
+        do { try IconFile.write(d.icon, u.pathExtension == "icon" ? u : u.appendingPathExtension("icon")) } catch { log("icon export: \(IconFile.why(error))"); if FAKE == nil { say("The icon could not be exported", (error as? IconFile.Failed)?.text ?? error.localizedDescription) } }
     }
 }

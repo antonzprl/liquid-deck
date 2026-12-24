@@ -76,7 +76,7 @@ Click the gear at the top of the window, or press ⌘,.
 
 **Performance.** Low Power is for Macs that struggle with the 3D view and moving wallpapers. The glass on the keys stays, but moving wallpapers hold still, the Neo in Try is drawn more simply, and animations are less smooth. **Automatic** switches it on while your Mac is in Low Power Mode, gets hot or can't keep up, and if you like, whenever it runs on battery. You can also always use Full or Low Power, or switch off the 3D view.
 
-**Turn Off When Away.** The keys go dark after 5 minutes to an hour without anyone using the Mac or the Stream Deck. The first press turns them back on and does nothing else. They stay on while the focus timer runs.
+**Turn Off When Away.** The keys go dark after 5 minutes to an hour without anyone using the Mac or the Stream Deck. The first press turns them back on and does nothing else. They stay on while the focus timer runs. A Stream Deck also has a sleep timer of its own, which Elgato's app sets. Liquid Deck switches it off while it runs, so only this setting counts.
 
 ## Connections
 
@@ -96,7 +96,7 @@ The Claude desktop app doesn't run status lines. For it, you can switch on **Als
 
 Both Claude switches add an entry to `~/.claude/settings.json` and remove it again when switched off. The file as it was before is kept next to it.
 
-**Wave Link.** Dials for the volume of [Elgato Wave Link](https://www.elgato.com/us/en/s/wave-link-app) 3 channels on the + models, and buttons that mute a channel on every model. A muted channel stays muted when you turn its dial. Elgato offers this connection only to its own Stream Deck app, so an update of Wave Link can break it. Everything stays on your Mac.
+**Wave Link.** Dials for the volume of [Elgato Wave Link](https://www.elgato.com/us/en/s/wave-link-app) 3 channels on the + models, and buttons that mute a channel on every model. A muted channel stays muted when you turn its dial. Green in the bar shows how loud a channel is right now, on buttons the waves of the speaker do. The channel of the app in front is lit, and an **App to Channel** button puts that app into the channel you chose. Elgato offers this connection only to its own Stream Deck app, so an update of Wave Link can break it. Everything stays on your Mac.
 
 **Light.** Make a Shortcut that switches your light in Apple's Shortcuts app, and choose it in the Light button's settings. A second Shortcut that returns On or Off is optional.
 
@@ -130,7 +130,7 @@ Your icons are kept in one list, so you can use the same one on several buttons.
 
 ## Your data
 
-Everything stays on your Mac, in `~/Library/Application Support/Liquid Deck`. There is no tracking and no server. The app itself only connects to Spotify: album covers, and the login if you use it. The optional usage check goes through Claude Code. A button that sends a web request goes where you told it to. Plugins you install are programs of their own and connect wherever their makers chose.
+Everything stays on your Mac, in `~/Library/Application Support/Liquid Deck`. There is no tracking and no server. The app itself only connects to Spotify: album covers, and the login if you use it. The optional usage check goes through Claude Code. A button that sends a web request goes where you told it to. A problem report opens in your browser, and only you can send it. Plugins you install are programs of their own and connect wherever their makers chose.
 
 ## Remove it
 
@@ -142,7 +142,15 @@ Switch off both Claude connections, quit Liquid Deck, then delete the app and th
 - **The buttons stopped reacting after an update:** to macOS, every downloaded version is a new app. Remove Liquid Deck from Input Monitoring and Accessibility in System Settings with the minus button, open it again and allow both.
 - **macOS asks for permissions after every build:** without an Apple developer certificate, every build looks like a new app to macOS. A free Apple account is enough: add it in Xcode under Settings, Accounts, and create an "Apple Development" certificate.
 - **The glass looks simpler after a macOS update:** the live glass uses parts of macOS that Apple does not document. If they change, Liquid Deck falls back to calculated glass.
-- **Anything else:** `./neo log` shows what happened.
+- **Anything else:** see below.
+
+## Report a problem
+
+Choose **Report a Problem…** in the menu bar, in the Help menu or in the settings, and describe what happened. Liquid Deck adds the versions of the app and macOS, your Mac's and Stream Deck's model, which permissions and connections are on, the newest lines of its log, and what macOS noted if a part of it crashed. If you like, also which kinds of buttons are on the page and a picture of the window.
+
+You see the exact text first. Then your browser opens it as a new issue on GitHub, and nothing is sent until you create the issue there. **Issues are public**, and you need a free GitHub account. Names, folders, addresses and logins are taken out of the log, but have a look before you send it. A longer version is saved as a file on your Mac, in case you want to add it.
+
+After a crash, Liquid Deck asks once whether you want to report it. You can switch that off in the settings.
 
 ## Changing it
 

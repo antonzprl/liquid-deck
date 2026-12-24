@@ -36,7 +36,8 @@ need(len({(x['side'],x['round']) for x in s[:3]})==1 and s and s[0]['round']=='0
 n=dict((a,(b,int(c))) for a,b,c in re.findall(r'^SNAP \S+/(\w+)\.png pictures=(.*?) ?lights.*packetErrors=(\d+)',t,re.M))
 need(list(n)==['rest','press','gone'] and not any(e for _,e in n.values()),'pictures: %s'%n); need('5:' in n.get('press',('',0))[0],'the pressed icon does not move')
 for w in ('editor','bulb','key'): need(f'SHOT {w} 0' in t,'no picture of the window: '+w)
-need("can't read the layer" in t and 'icon import:' in t,'files that are not right are not mentioned in the log')
+need(t.count("icon import: can't read the picture of a layer (svg)")==2 and 'icon import: not an icon' in t,'files that are not right are not mentioned in the log')
+need('missing' not in t,'the log says what a file is called: it can end up in a public report')
 def dots(path):
     """size of a picture and a function for its pixels, as 8 bit RGBA"""
     b=open(path,'rb').read(); w,h,deep,kind=struct.unpack('>IIBB',b[16:26]); i=8; z=b''

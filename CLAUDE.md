@@ -26,6 +26,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Motion.swift` | Wallpapers that move: draws frames, cuts them for the glass room, the window and the touch lights |
 | `app/Connections.swift` | Spotify, Claude, permissions |
 | `app/Power.swift` | Full or low power: what speaks for it, and measuring how fast this Mac draws |
+| `app/Report.swift` | Report a Problem: takes everything private out of the logs (`Tidy`), reads crash files, fits it into a link to a new GitHub issue |
 | `app/Settings.swift` | The settings and their file, and the parts panels are made of (`Card`, `Switch`, `Note`, `Dot`) |
 | `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window |
 | `app/Tilt.swift` | Try in 3D: the Neo in space, turned with the mouse, its keys go down |
@@ -34,7 +35,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `engine/src/engine.js` | Logic of all buttons and the Infobar |
 | `engine/src/look.js` | What lies on the glass, as layers for the helper |
 | `engine/src/spotify.js`, `volume.js` | The Spotify app on this Mac (works without a login), the Mac's volume |
-| `engine/src/wavelink.js` | Elgato Wave Link: volume and mute of its channels, over its local WebSocket |
+| `engine/src/wavelink.js` | Elgato Wave Link: volume, mute and sound level of its channels, and the app in front, over its local WebSocket |
 | `engine/miclevel.swift` | Small app of its own that measures the microphone level for the waveform |
 | `engine/src/claude.js` | Status line and hooks for Claude Code |
 
@@ -43,7 +44,9 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - New fields in `Layout`, `Page` and `Key` must be optional, or old layout files can't be read.
 - Never read or store a Claude login. Usage comes only from Claude Code itself: the status line, or the optional check in `claude.js`.
 - Change `~/.claude/settings.json` only when the user flips a switch, and restore it exactly.
-- Nothing personal in the code: no names, places or paths of one person. User data belongs in the data folder.
+- Nothing personal in the code: no names, places or paths of one person. User data belongs in the data folder. The one exception is the address of this repository in `Report.home`.
+- Never write names of apps, devices, files or people into a log, and never an answer that can hold a login. What a report contains is public: `Tidy` takes private things out, but it is the second line of defence.
+- The app never sends a report itself. It opens the browser with exactly the text the window shows.
 - No pictures by others in this project. Built-in wallpapers are drawn by `Scenery.swift`.
 - Look like Apple made it: dark, SF Symbols semibold, SF Pro, Apple's system colors.
 - Run `./neo test` before every commit, and look at the pictures in `.test/`.
@@ -66,6 +69,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - **New glass setting:** a property in `GlassLook`, read it in `init(from:)`, use it in `GlassLayer.show` or `SceneLayer.show`, add a `Dial` in `GlassPanel.swift` and a value in `tests/restart.txt`.
 - **New kind of layer in an icon:** its picture in `IconArt.piece`, a tile in `LayerList`, its settings in `LayerSettings`. `IconFile.write` turns everything that is not a picture into a PNG.
 - **Something changes how icons are drawn:** raise `IconRender.version`, or the saved pictures stay the old ones.
+- **New line in a log, or a new field someone can type into:** think of the report. Add an example with a made-up name to `tests/report.py` (`SECRET` lists what must never come out), and the field's key to `Tidy.typed`.
 - **New setting:** an optional field in `File` in `Settings.swift`, a property in `Prefs`, a row in `SettingsPanel`. Only what belongs to this Mac: what belongs to pages goes into `Layout`.
 - **Something new that moves or costs time:** ask `Power.low` (the engine: `conf.calm`) and do less there. The glass itself never changes.
 - **New Infobar:** `BarKind.all` and its preview in `Infobars.swift`, the face in `infobarExtra` (`look.js`), the choice in `drawBar` (`engine.js`).
@@ -93,8 +97,11 @@ A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`,
 
 "Turn Off When Away" uses the same black as when the Mac sleeps (`Painter.sleep`). The first press only wakes the deck. The focus timer and dictation count as someone being there.
 
+Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's USB documentation) and probably keeps what Elgato's app set (not seen on a real one yet, the log says what it was: "the deck's own sleep timer"). `Painter.stayAwake` switches it off while the deck is ours, or it could go dark in the middle of work. `Painter.mayNap` gives the old time back when the Mac sleeps or the app lets go.
+
 ## Learned the hard way
 
+- A link to a new GitHub issue may be about 7,500 characters long, then GitHub refuses it. From about 6,000 on, people who have to log in first lose the text (measured on 2026-12-23). `Report.room` stays below that. `labels=` in the link gives strangers a 404.
 - The Neo in Try shows the pictures `GlassRoom` takes for the real one (`Studio.photosNow`), because live glass cannot be turned in space. SwiftUI makes a second, invisible `TiltView` for VoiceOver: only the one with a window may listen for pictures.
 - Screenshots in tests fail while the display is off: `caffeinate -d ./neo try NAME`.
 - In Edit the case is a picture `Render.front` makes once. It lies on top of the keys (`zIndex` 5) and is clear where the displays are. Whatever is dragged or lands has to be above it, whatever belongs in a key below it. Never lay a tint over the clear parts, it changes the colors of the glass.
@@ -129,11 +136,14 @@ A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`,
 - Globals in `main.swift` start in file order.
 - The app's name must not start with "Claude": such processes count as dictation using the microphone.
 - Sign with the same certificate every time, or macOS asks for all permissions again.
+- macOS counts an app inside our app as ours: it asks for the microphone in the name of Liquid Deck, and reads the text for it from `app/Info.plist`, not from `engine/miclevel.plist`. While it was missing there (2.0.0 to 2.16.1), macOS stopped the microphone meter at every start and the waveform was only the made-up one (`nextLevel`). Nothing in our logs said so, only the crash reports `miclevel-*.ips`.
 - Two copies of the app with the same bundle ID: macOS may start the wrong one. The one `./neo release` makes is signed ad hoc and has no permissions, so Dictate, hotkeys and the waveform do nothing. That's why only the ZIP stays, and `./neo run` checks which copy started.
 - Only one program can own the Neo, and only one can listen on port 47811. Two copies of the app get in each other's way.
 - Claude Code only runs a status line in the terminal, not in the Claude desktop app. That is why the optional usage check exists.
 - The Neo's touch lights are LED strips. A key picture (96 × 96) sent to index 8 or 9 lights them with a gradient, read from the top of the picture after the usual turn. A thin 96 × 16 picture is accepted but switches them off. Fill with Color (`0x06`) gives one color again.
 - Wave Link 3 (tested with 3.5 on a Mac) listens on 127.0.0.1:1884 and up, refuses everyone whose Origin is not `streamdeck://`, and wants `params` to be an object, never null. It is not an official interface. A mute is only shown once Wave Link confirms it: a button must never say muted while the microphone is live. Tests use `tests/wavelink.js`, `tests/safe.js` keeps them away from the real one.
+- What the real Wave Link 3 does differently from the notes on the net (seen on 2026-12-24): sound levels come only for a channel asked for by its own id (`"id": "all"` is accepted and silent), about 20 times a second, from 0 to 1 and already smooth. `focusedAppChanged` comes once right after subscribing, without `channel` if the app has none. An app is only ever in one channel: `addToChannel` takes it out of the old one, which stays there empty. There is no call that takes an app out again. App ids are bundle ids.
+- The sound levels cost 27 % of a core in the app and 5 % in the helper on an M5 while something plays (simulated +, three dials and a button), 7 % in low power, nothing in silence. `conf.dark` stops them while nobody sees the deck.
 - A dial for Wave Link is saved as `wave:` and the channel's id, with the name beside it. `Knob.of` knows the prefix, `Knob.standard` is what a page without own dials gets.
 - Spotify renews its login with a new token each time, so two programs can't share one.
 - Plugins from Elgato's Marketplace are encrypted (the manifest starts with `ELGATO`). Never try to open them: we only say so. Open plugins work.

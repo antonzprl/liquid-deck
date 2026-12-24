@@ -32,6 +32,7 @@ extension Page {
 struct KnobFace: Equatable {
     var kind = "none", icon = "", tint = "#ffffff", text = "", title = "", sub = "", art = ""
     var level = 0.0, grow = 0.0, lit = false, dim = false
+    var here = false, loud = -1.0                 // Wave Link: the app in front plays there; how loud it is right now, -1: not shown
 }
 
 /// the state of all dials. Main thread only
@@ -41,6 +42,7 @@ final class Knobs: ObservableObject {
     private(set) var kinds: [String] = [], angle: [Double] = []
     private var info: [String: [String: Any]] = [:]
     private var grow: [Double] = [], speed: [Double] = [], until: [Date] = [], level: [Double] = [], down: [Bool] = []
+    private var loud: [String: Double] = [:]        // channel of Wave Link -> how loud it is
     private var timer: Timer?, last = Date()
     static let stay = 1.0                       // seconds a field stays big after the last turn
 
@@ -55,6 +57,10 @@ final class Knobs: ObservableObject {
         kinds = k; changed()
     }
     func heard(_ p: [String: Any]) {
+        if let l = p["loud"] as? [String: Any] {
+            loud = l.compactMapValues { ($0 as? NSNumber)?.doubleValue }
+            if p.count == 1 { changed(); return }            // Wave Link sends them smoothly, nothing to animate
+        }
         for (k, v) in p { if let d = v as? [String: Any] { info[k] = d } }
         run(); changed()
     }
@@ -118,6 +124,9 @@ final class Knobs: ObservableObject {
                 f.art = f.dim ? "" : Knobs.icon(c?["app"] as? String ?? "")
                 f.text = c != nil ? (f.dim ? "Muted" : "\(Int((target(w) * 100).rounded()))%") : state == "off" || w == Knob.wave ? "Set Up" : state == "on" ? "Gone" : "Not Open"
                 if c == nil { f.sub = f.text }                   // says why there is no volume
+                let id = String(w.dropFirst(Knob.wave.count))
+                f.here = c != nil && info["wave"]?["here"] as? String == id
+                if c != nil, !f.dim, yes("wave", "levels") { f.loud = loud[id] ?? 0 }
             case "vol":
                 let muted = yes("vol", "muted"), out = info["vol"]?["out"] as? String ?? ""
                 f.icon = !out.isEmpty ? out : muted || num("vol", "level") == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill"
@@ -245,6 +254,7 @@ final class StripLayer: CALayer {
             g.saveGState()
             let edge = CGPath(roundedRect: r, cornerWidth: min(radius, r.width / 2), cornerHeight: radius, transform: nil)
             g.addPath(edge); g.clip()
+            if k.here { g.setFillColor(CGColor(gray: 1, alpha: 0.24)); g.fill(r) }
             if k.lit { g.setFillColor(CGColor(gray: 1, alpha: 0.18)); g.fill(r) }
             let t = soft(CGFloat(k.grow)), c = (1 - soft((r.width - 116) / 22)) * (1 - t)       // t: big, c: too narrow for everything
             if k.kind == "spotify" || k.kind == "pages" || !k.sub.isEmpty { media(g, k, r, t, c, scale) } else { slider(g, k, r, t, c, radius, scale) }
@@ -263,7 +273,9 @@ final class StripLayer: CALayer {
         if show > 0.01 {
             let p = CGPath(roundedRect: track, cornerWidth: rad, cornerHeight: rad, transform: nil)
             g.saveGState(); g.setAlpha(show); g.addPath(p); g.setFillColor(CGColor(gray: 1, alpha: 0.22 * (1 - t))); g.fillPath()
-            g.addPath(p); g.clip(); g.setFillColor(orange ? hex(k.tint) : CGColor(gray: 1, alpha: full)); g.fill(fill); g.restoreGState()
+            g.addPath(p); g.clip(); g.setFillColor(orange ? hex(k.tint) : CGColor(gray: 1, alpha: full)); g.fill(fill)
+            if k.loud > 0, t < 1 { var now = fill; now.size.width *= min(1, k.loud); g.setAlpha(show * (1 - t)); g.setFillColor(hex("#30d158")); g.fill(now) }        // the sound, inside its volume
+            g.restoreGState()
         }
         let text = words(k.text, at(17, 14, 24), .white).size()
         func draw(_ icon: NSColor, _ ink: NSColor) {

@@ -50,6 +50,11 @@ extension Board {
         return slot == bar && infobar ? jpegPackets(cmd: Cmd.bar, index: 0, Painter.jpeg(Painter.barPicture(im))) : jpegPackets(cmd: Cmd.key, index: UInt8(slot), Painter.jpeg(Painter.keyPicture(im), 1))
     }
     var logo: [UInt8] { mini ? [0x0b, 0x63] : [0x03, 0x02] }
+    /// the deck's own sleep timer: seconds until it goes dark by itself, 0 never. It lives in the deck and stays what another program made it
+    func nap(_ s: Int) -> [UInt8] { (mini ? [0x0b, 0xa2] : [0x03, 0x0d]) + (0..<4).map { UInt8(s >> (8 * $0) & 255) } }
+    var napID: UInt8 { mini ? 0xa3 : 0x0a }
+    /// what the deck answers when asked for it: ID, length, seconds
+    static func nap(_ p: [UInt8]) -> Int? { p.count >= 6 && p[1] == 4 ? (0..<4).reduce(0) { $0 | Int(p[2 + $1]) << (8 * $1) } : nil }
     func light(_ v: Int) -> [UInt8] { let b = UInt8(max(5, min(100, v))); return mini ? [0x05, 0x55, 0xaa, 0xd1, 0x01, b] : [0x03, 0x08, b] }
 }
 
@@ -85,6 +90,8 @@ protocol Link: AnyObject {
     var onGone: (() -> Void)? { get set }
     func write(_ ps: [[UInt8]]) -> Bool
     func feature(_ head: [UInt8]) -> Bool
+    /// asks the deck for something, nil: no answer
+    func ask(_ id: UInt8) -> [UInt8]?
     func close()
 }
 
@@ -159,6 +166,10 @@ final class DeckDevice: Link {
         let p = head + [UInt8](repeating: 0, count: 32 - head.count)
         return !isClosed && IOHIDDeviceSetReport(dev, kIOHIDReportTypeFeature, CFIndex(p[0]), p, p.count) == kIOReturnSuccess
     }
+    func ask(_ id: UInt8) -> [UInt8]? {
+        var p = [UInt8](repeating: 0, count: 32), n = CFIndex(p.count); p[0] = id
+        return !isClosed && IOHIDDeviceGetReport(dev, kIOHIDReportTypeFeature, CFIndex(id), &p, &n) == kIOReturnSuccess ? Array(p.prefix(max(0, n))) : nil
+    }
     /// returns once the deck is really free for another program
     func close() {
         lock.lock(); let was = closed; closed = true; lock.unlock()
@@ -180,6 +191,7 @@ final class FakeDeck: Link {
     private var parts: [Int: [UInt8]] = [:], next: [Int: Int] = [:]
     private(set) var pics: [Int: CGImage] = [:], lights: [Int: [UInt8]] = [:], count: [Int: Int] = [:], errors = 0
     private var strips: [Int: CGImage] = [:]                  // touch lights lit by a picture (gradients)
+    private(set) var nap = 900                                // its own sleep timer, as another program left it
     private let lock = NSLock()
     private var closed = false
 
@@ -220,11 +232,13 @@ final class FakeDeck: Link {
     func feature(_ h: [UInt8]) -> Bool {
         lock.lock(); defer { lock.unlock() }
         if closed { return false }
+        if Array(h.prefix(2)) == Array(board.nap(0).prefix(2)) { nap = Board.nap([0, 4] + h[2...]) ?? -1; return true }
         if board.mini { if h[0] == 0x0b { pics = [:] }; return true }
         if h[1] == 0x06 { lights[Int(h[2])] = Array(h[3...5]); strips[Int(h[2])] = nil }
         if h[1] == 0x05 || h[1] == 0x02 { pics = [:] }
         return true
     }
+    func ask(_ id: UInt8) -> [UInt8]? { lock.lock(); defer { lock.unlock() }; return closed || id != board.napID ? nil : [id, 4] + board.nap(nap)[2...] }
     /// rows and columns swapped back
     private static func swapped(_ im: CGImage) -> CGImage? {
         let (n, p) = Mini.pixels(im), g = Glass.context(n, n), out = g.data!.bindMemory(to: UInt8.self, capacity: n * n * 4)
@@ -236,7 +250,7 @@ final class FakeDeck: Link {
         let g = Glass.context(im.height, im.width); g.translateBy(x: 0, y: CGFloat(im.width)); g.rotate(by: -.pi / 2)
         g.draw(im, in: CGRect(x: 0, y: 0, width: im.width, height: im.height)); return g.makeImage()!
     }
-    func close() { lock.lock(); closed = true; lock.unlock() }
+    func close() { lock.lock(); closed = true; lock.unlock(); print("LET GO nap=\(nap)") }
     func snap(_ path: String) {
         lock.lock(); let p = pics, l = lights, c = count, e = errors, st = strips; count = [:]; lock.unlock()
         let W = board.panel.width, H = board.panel.height

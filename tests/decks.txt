@@ -23,6 +23,7 @@ board mini
 wait 2.5
 state
 snap mini
+nap
 choose classic
 wait 2.5
 state
@@ -37,8 +38,10 @@ snap press
 up 3
 sleep
 wait .3
+nap
 wake
 wait .5
+nap
 snap awake
 board neo
 wait 2.5
