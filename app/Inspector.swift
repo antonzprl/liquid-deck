@@ -219,6 +219,10 @@ struct KeyPanel: View {
             if key.opts?["out"] != "mac" { Text("Automatic also controls the speaker or phone Spotify is playing on.").foregroundStyle(.white.opacity(0.6)) }
         } else if let std = kind.held {
             Row(name: "Claude’s Keys") { Menu1(options: [("", KeyPanel.held(std))] + ["54", "61", "62", "60", "63", "54,61", "62,60"].filter { $0 != std }.map { ($0, KeyPanel.held($0)) }, value: opt("keys")) }
+            if kind.id == "ask" {
+                Row(name: "Insert Right Away") { Toggle("", isOn: Binding(get: { key.opts?["insert"] != nil }, set: { opt("insert").wrappedValue = $0 ? "1" : "" })).toggleStyle(.switch).labelsHidden().accessibilityLabel("Insert Right Away") }
+                Text("Claude shows longer texts and changes before it inserts them. This inserts them without asking. ⌘Z undoes it in most apps.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
+            }
             Text(kind.id == "ask" ? "Hold the button and say what you want, for example “reply that Thursday works”. Claude writes it where the cursor is." : "Hold the button and speak. Claude types your words where the cursor is, in nearly any app.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
             Text("First switch on Dictate anywhere in the Claude app, under Settings, Desktop app. Change the keys here only if you changed them there.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
         } else {
