@@ -5,7 +5,7 @@ import IOKit.hid
 import SwiftUI
 
 final class Connections: ObservableObject {
-    private struct File: Codable { var spotifyId = "", focusMusic = false, usage = false, check: Bool?, wave: Bool? }
+    private struct File: Codable { var spotifyId = "", focusMusic = false, usage = false, check: Bool?, wave: Bool?, levels: Bool? }
     struct Channel: Equatable { let id, name: String }
     static let redirect = "http://127.0.0.1:47812/callback"
     private static func template(_ t: String) -> String { DateFormatter.dateFormat(fromTemplate: t, options: 0, locale: .current) ?? "" }
@@ -39,7 +39,9 @@ final class Connections: ObservableObject {
     var focusMusic: Bool { get { file.focusMusic } set { change { $0.focusMusic = newValue }; tellEngine() } }
     var check: Bool { get { file.check == true } set { change { $0.check = newValue }; tellEngine() } }
     var useWave: Bool { get { file.wave == true } set { change { $0.wave = newValue }; tellEngine(); onChange() } }
-    func tellEngine() { send("neoConfig", ["h12": Connections.h12, "monthFirst": Connections.monthFirst, "spotifyId": file.spotifyId, "focusMusic": file.focusMusic, "check": check, "wave": useWave, "calm": Power.low]) }
+    var levels: Bool { get { file.levels != false } set { change { $0.levels = newValue ? nil : false }; tellEngine() } }       // how loud its channels are
+    var dark = false { didSet { if dark != oldValue { tellEngine() } } }                                                      // nobody sees the deck
+    func tellEngine() { send("neoConfig", ["levels": levels, "dark": dark, "h12": Connections.h12, "monthFirst": Connections.monthFirst, "spotifyId": file.spotifyId, "focusMusic": file.focusMusic, "check": check, "wave": useWave, "calm": Power.low]) }
     func login(_ on: Bool) { send("neoSpotify", ["do": on ? "login" : "logout"]) }
     func claude(_ what: String, _ on: Bool) { send("neoClaude", [what: on]) }
 
@@ -101,9 +103,13 @@ struct ConnectionsPanel: View {
             if !c.error.isEmpty { Dot(c.error, "#ff453a") }
         }
         Card("Wave Link", "slider.vertical.3") {
-            Note("Dials for the volume of Elgato Wave Link’s channels, and buttons that mute them.")
+            Note("Dials for the volume of Elgato Wave Link’s channels, and buttons that mute them or put the app in front into one. The channel of the app in front is lit.")
             Switch("Control Wave Link", c.useWave) { c.useWave = $0 }
             if c.useWave { if c.wave == "on" { Dot("Connected", "#30d158") } else { Dot("Open Wave Link on this Mac.", "#ff9f0a") } }
+            if c.useWave {
+                Switch("Show Sound Levels", c.levels) { c.levels = $0 }
+                Note("Uses some power while something plays. Low Power slows them down.")
+            }
             Note("Elgato offers this connection only to its own app. It stays on this Mac, and an update of Wave Link can break it.")
         }
         Card("Permissions", "hand.raised.fill") {

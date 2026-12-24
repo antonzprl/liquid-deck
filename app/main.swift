@@ -206,10 +206,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         let after = Double(Prefs.shared.rest) * 60
         if deck.busy { used = Date() }                    // the focus timer or dictation: someone looks at it without touching anything
         let mac = idle ?? (FAKE != nil ? 0 : CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)), away = min(mac, -used.timeIntervalSinceNow)
-        if !resting, after > 0, link != nil, away > after { log("nobody there, the deck goes dark"); deck.releaseAll(); painter.sleep(); resting = true }
+        if !resting, after > 0, link != nil, away > after { log("nobody there, the deck goes dark"); deck.releaseAll(); painter.sleep(); resting = true; deck.connections.dark = true }
         else if resting, after == 0 || away < 3 { rouse() }
     }
-    func rouse() { used = Date(); if FAKE != nil { idle = nil }; guard resting else { return }; resting = false; log("back on"); painter.wake(); Motion.shared.poke(); room?.refresh() }
+    func rouse() { used = Date(); if FAKE != nil { idle = nil }; guard resting else { return }; resting = false; deck.connections.dark = false; log("back on"); painter.wake(); Motion.shared.poke(); room?.refresh() }
     /// the deck was touched. false: it was dark, so this only turned it on
     private func woken(_ on: Bool = true) -> Bool { let was = resting; if on { rouse() }; return !was }
     /// pages that open with an app; leaving the app brings the page before back
@@ -352,7 +352,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         l.onGone = { [weak self, weak l] in DispatchQueue.main.async { if let self, let l, self.link === l { self.lost("unplugged") } } }
         l.onDial = { [weak self] e in DispatchQueue.main.async { guard let self, self.woken() else { return }; self.deck.byMouse = false; self.deck.dial(e) } }
         (l as? DeckDevice)?.start()
-        link = l; resting = false; used = Date()
+        link = l; resting = false; deck.connections.dark = false; used = Date()
         painter.attach(l)
         host.start()
         status = "Connected"
@@ -367,8 +367,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         guard let l = link else { return }
         deck.releaseAll(); painter.detach(logo: true); link = nil; l.close()
     }
-    func sleep() { log("Mac goes to sleep"); deck.releaseAll(); painter.sleep(mac: true); sleeping = true }
-    func wake() { log("Mac woke up"); sleeping = false; resting = false; used = Date(); Power.shared.signs.sky = 0; painter.wake(); plugins.wake(); tick() }
+    func sleep() { log("Mac goes to sleep"); deck.releaseAll(); painter.sleep(mac: true); sleeping = true; deck.connections.dark = true }
+    func wake() { log("Mac woke up"); sleeping = false; resting = false; deck.connections.dark = false; used = Date(); Power.shared.signs.sky = 0; painter.wake(); plugins.wake(); tick() }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
         if !quitting { quitting = true; layout.save(); letGo(); host.stop(); plugins.stopAll(); log("quit"); logQ.sync {} }
@@ -465,7 +465,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "tap": fake?.report([1, 2, 10, 0, 1, 0] + le(Int(w[1])!) + le(50))
                     case "flick": fake?.report([1, 2, 14, 0, 3, 0] + le(Int(w[1])!) + le(50) + le(Int(w[2])!) + le(50))
                     case "heard": deck.knobs.heard((try? JSONSerialization.jsonObject(with: Data(w[1...].joined(separator: " ").utf8))) as? [String: Any] ?? [:])
-                    case "strip": print("STRIP " + deck.knobs.faces(layout.layout, deck.now).map { "\($0.kind)|\($0.text)|\($0.title)|\($0.sub)|\(String(format: "%.2f", $0.grow))" }.joined(separator: ";"))
+                    case "strip": print("STRIP " + deck.knobs.faces(layout.layout, deck.now).map { "\($0.kind)|\($0.text)|\($0.title)|\($0.sub)|\(String(format: "%.2f", $0.grow))|\($0.here ? "here" : "")|\(String(format: "%.2f", $0.loud))" }.joined(separator: ";"))
                     case "unplug": unplugged = true; fake?.onGone?()
                     case "plug": unplugged = false; tick()
                     case "board": plugged = .of(w[1]); fake?.onGone?(); tick()         // unplug this one, plug in another model
@@ -515,6 +515,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "claude": deck.connections.claude(w[1], w[2] == "on")
                     case "check": deck.connections.check = w[1] == "on"
                     case "wave": deck.connections.useWave = w[1] == "on"
+                    case "levels": deck.connections.levels = w[1] == "on"
                     case "channels": let c = deck.connections; print("CHANNELS \(c.wave) " + c.channels.map(\.name).joined(separator: ","))
                     case "knob": if w[2] == "wave" { studio.setWaveDial(Int(w[1])!) } else { studio.setDial(Int(w[1])!, w[2], name: w.count > 3 ? w[3...].joined(separator: " ") : nil) }
                     case "connected": let c = deck.connections; print("CONNECTED spotify=\(c.spotify) usage=\(c.usage) messages=\(c.messages) error=\(c.error)")

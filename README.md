@@ -95,7 +95,7 @@ The Claude desktop app doesn't run status lines. For it, you can switch on **Als
 
 Both Claude switches add an entry to `~/.claude/settings.json` and remove it again when switched off. The file as it was before is kept next to it.
 
-**Wave Link.** Dials for the volume of [Elgato Wave Link](https://www.elgato.com/us/en/s/wave-link-app) 3 channels on the + models, and buttons that mute a channel on every model. A muted channel stays muted when you turn its dial. Elgato offers this connection only to its own Stream Deck app, so an update of Wave Link can break it. Everything stays on your Mac.
+**Wave Link.** Dials for the volume of [Elgato Wave Link](https://www.elgato.com/us/en/s/wave-link-app) 3 channels on the + models, and buttons that mute a channel on every model. A muted channel stays muted when you turn its dial. Green in the bar shows how loud a channel is right now, on buttons the waves of the speaker do. The channel of the app in front is lit, and an **App to Channel** button puts that app into the channel you chose. Elgato offers this connection only to its own Stream Deck app, so an update of Wave Link can break it. Everything stays on your Mac.
 
 **Light.** Make a Shortcut that switches your light in Apple's Shortcuts app, and choose it in the Light button's settings. A second Shortcut that returns On or Off is optional.
 

@@ -36,6 +36,26 @@ strip
 push 0
 pull 0
 wait .5
+key 3 {"kind": "waveapp", "opts": {"channel": "GAME-3", "channelName": "Games"}}
+wait .5
+snap app
+down 3
+up 3
+wait .8
+strip
+snap here
+levels off
+wait .4
+strip
+levels on
+wait .3
+prefer rest 5
+away 400
+wait .4
+away 0
+wait .4
+prefer rest 0
+strip
 window
 wait 1
 shot window
@@ -45,6 +65,9 @@ shot dial
 pick 1 1
 wait .3
 shot button
+pick 3 1
+wait .3
+shot app
 size 1240 1240
 connections
 wait .5

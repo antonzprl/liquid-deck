@@ -28,7 +28,7 @@ extension Page {
         return slots.enumerated().compactMap { i, k in k.map { Item(id: "\(id)/\(name($0, &n))", slot: i, key: $0) } }
     }
     private func name(_ k: Key, _ n: inout [String: Int]) -> String {
-        var s = k.kind; if Kind.of(k).many { s += "\(k.icon ?? "")\(k.label ?? "")\(k.press?.value ?? "")\(k.press?.name ?? "")\(k.kind == "wave" ? k.opts?["channel"] ?? "" : "")" }
+        var s = k.kind; if Kind.of(k).many { s += "\(k.icon ?? "")\(k.label ?? "")\(k.press?.value ?? "")\(k.press?.name ?? "")\(k.ofWave ? k.opts?["channel"] ?? "" : "")" }
         n[s, default: 0] += 1; return "\(s)#\(n[s]!)"
     }
 }
@@ -36,11 +36,11 @@ extension Page {
 struct Face { var image: CGImage?, glass: Pane? }
 /// size and light of the glass, in the engine's units: s in 144ths of a key; the volume's w, h, cy in 288ths, level 0...1
 struct Pane: Equatable {
-    var s = 118.08, lit = 0.0, tint = "", k = 1.0, lift = 0.0, w = 154.9, h = 510.4, cy = 338.0, level = 0.5
+    var s = 118.08, lit = 0.0, on = false, tint = "", k = 1.0, lift = 0.0, w = 154.9, h = 510.4, cy = 338.0, level = 0.5
     init() {}
     init(_ d: [String: Any]) {
         func n(_ k: String, _ v: Double) -> Double { (d[k] as? NSNumber)?.doubleValue ?? v }
-        s = n("s", s); lit = n("lit", 0); k = n("k", 1); lift = n("p", 0); tint = d["tn"] as? String ?? ""; w = n("w", w); h = n("h", h); cy = n("cy", cy); level = n("lv", level)
+        s = n("s", s); lit = n("lit", 0); on = n("on", 0) > 0; k = n("k", 1); lift = n("p", 0); tint = d["tn"] as? String ?? ""; w = n("w", w); h = n("h", h); cy = n("cy", cy); level = n("lv", level)
     }
 }
 
@@ -140,7 +140,7 @@ final class Studio: ObservableObject {
     /// opens the place where this button can be set up
     func setUp(_ i: Int) {
         guard let k = page.slots[page.top(i)] else { return }
-        if k.kind == "u5" || k.kind == "u7" || k.kind == "wave" && !deck.connections.useWave { pick = .connections } else { pick = .key(page.top(i)); tab = 1 }
+        if k.kind == "u5" || k.kind == "u7" || k.ofWave && !deck.connections.useWave { pick = .connections } else { pick = .key(page.top(i)); tab = 1 }
     }
     func refresh() {
         trusted = AXIsProcessTrusted()

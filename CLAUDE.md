@@ -30,7 +30,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `engine/src/engine.js` | Logic of all buttons and the Infobar |
 | `engine/src/look.js` | What lies on the glass, as layers for the helper |
 | `engine/src/spotify.js`, `volume.js` | The Spotify app on this Mac (works without a login), the Mac's volume |
-| `engine/src/wavelink.js` | Elgato Wave Link: volume and mute of its channels, over its local WebSocket |
+| `engine/src/wavelink.js` | Elgato Wave Link: volume, mute and sound level of its channels, and the app in front, over its local WebSocket |
 | `engine/miclevel.swift` | Small app of its own that measures the microphone level for the waveform |
 | `engine/src/claude.js` | Status line and hooks for Claude Code |
 
@@ -125,6 +125,8 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 - Claude Code only runs a status line in the terminal, not in the Claude desktop app. That is why the optional usage check exists.
 - The Neo's touch lights are LED strips. A key picture (96 × 96) sent to index 8 or 9 lights them with a gradient, read from the top of the picture after the usual turn. A thin 96 × 16 picture is accepted but switches them off. Fill with Color (`0x06`) gives one color again.
 - Wave Link 3 (tested with 3.5 on a Mac) listens on 127.0.0.1:1884 and up, refuses everyone whose Origin is not `streamdeck://`, and wants `params` to be an object, never null. It is not an official interface. A mute is only shown once Wave Link confirms it: a button must never say muted while the microphone is live. Tests use `tests/wavelink.js`, `tests/safe.js` keeps them away from the real one.
+- What the real Wave Link 3 does differently from the notes on the net (seen on 2026-12-24): sound levels come only for a channel asked for by its own id (`"id": "all"` is accepted and silent), about 20 times a second, from 0 to 1 and already smooth. `focusedAppChanged` comes once right after subscribing, without `channel` if the app has none. An app is only ever in one channel: `addToChannel` takes it out of the old one, which stays there empty. There is no call that takes an app out again. App ids are bundle ids.
+- The sound levels cost 27 % of a core in the app and 5 % in the helper on an M5 while something plays (simulated +, three dials and a button), 7 % in low power, nothing in silence. `conf.dark` stops them while nobody sees the deck.
 - A dial for Wave Link is saved as `wave:` and the channel's id, with the name beside it. `Knob.of` knows the prefix, `Knob.standard` is what a page without own dials gets.
 - Spotify renews its login with a new token each time, so two programs can't share one.
 - Plugins from Elgato's Marketplace are encrypted (the manifest starts with `ELGATO`). Never try to open them: we only say so. Open plugins work.

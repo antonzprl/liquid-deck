@@ -317,7 +317,7 @@ function face(ctx, layers) {
   // the symbol grows along, but less than the glass; rings and covers keep their distance to the rim of the smaller tile
   const fills = layers.some((l) => l.t === "img" || (l.t === "ring" && l.r > 50));
   const ik = (st ? (fills ? 0.922 : 0.961) * (1 + (B_ON / B_REST - 1) * 0.6 * st.p * grow) : 1) * fxScale(ctx, now);
-  const tileLit = layers.some((l) => l.t === "tilelit");
+  const tileLit = layers.some((l) => l.t === "tilelit"), chosen = layers.some((l) => l.t === "tilelit" && l.on);
   layers = layers.filter((l) => l.t !== "tilelit");
   // error: shake like a wrong passcode on the iPhone, red ✕ for a moment
   const e0 = errAnim.get(ctx);
@@ -338,7 +338,7 @@ function face(ctx, layers) {
     if (own.app && !GLASS) {      // without live glass the icon is drawn here: as big as the glass, 824 of its 1024 pixels are the icon
       const w = 144 * size * (own.label ? 0.74 : 1) * 1024 / 824, y = 72 + (!own.label ? 0 : own.labelAt === "top" ? 13.5 : -18) * size / B_REST;
       layers = [{ t: "bg", p: path.join(th.bg, `c${p.c}r${p.r}.png`) }, { t: "img", p: own.app, x: +(72 - w / 2).toFixed(2), y: +(y - w / 2).toFixed(2), w: +w.toFixed(2), h: +w.toFixed(2), dim: 0 }].concat(layers);
-    } else layers = [{ ...bubTile(p, th, size, st, tileLit), ...(tn ? { tn } : {}), ...(GLASS ? { k: +ik.toFixed(4), p1: +st.p.toFixed(3) } : {}) }].concat(layers);
+    } else layers = [{ ...bubTile(p, th, size, st, tileLit), ...(tn ? { tn } : {}), ...(chosen ? { on: 1 } : {}), ...(GLASS ? { k: +ik.toFixed(4), p1: +st.p.toFixed(3) } : {}) }].concat(layers);
   }
   layers = layers.map((l) => (l.t === "sym" || l.t === "text" || l.t === "claude") && l.sd === undefined ? { ...l, sd: true } : l);
   const spec = JSON.stringify(layers);
@@ -448,7 +448,7 @@ function drawUsage(ctx) {
 let battAC = null, battPct = null;
 const ACTION_BAR = "infobar";
 const barCtx = new Set();
-const conf = { h12: false, monthFirst: false, spotifyId: "", focusMusic: false, check: false, calm: false };      // from the app
+const conf = { h12: false, monthFirst: false, spotifyId: "", focusMusic: false, check: false, calm: false, levels: false, dark: false };      // from the app
 const clock = (d) => { const s = d.toLocaleTimeString(conf.h12 ? "en-US" : "de-DE", { hour: conf.h12 ? "numeric" : "2-digit", minute: "2-digit", hour12: conf.h12 }); return s.replace(/\s?[AP]M$/i, ""); };
 function drawBar(ctx) {
   const now = new Date();
@@ -672,12 +672,27 @@ async function lampPress(ctx) {
   }
 }
 
-// ---------- Wave Link: mute buttons, and dials further below ----------
-const ACTION_WAVE = "wave";
-const waveCtx = new Map();       // context -> id of its channel
-const wave = require("./wavelink")({ log, changed: () => { waveCtx.forEach((_id, c) => waveDraw(c)); tellStrip(); }, told: () => tellApp() });
-const waveDraw = (ctx) => face(ctx, LOOK.wave(wave.channel(waveCtx.get(ctx))));
-function wavePress(ctx) { if (!wave.mute(waveCtx.get(ctx))) showError(ctx); }
+// ---------- Wave Link: buttons that mute a channel or put the app in front into one; dials further below ----------
+const ACTION_WAVE = "wave", ACTION_WAVEAPP = "waveapp";
+const waveCtx = new Map(), waveApp = new Set();       // context -> id of its channel; those that move an app
+const waveWas = new Map();                            // how many waves a button shows, so a sound level redraws only when that changes
+const wave = require("./wavelink")({ log, changed: () => { waveDrawAll(); tellStrip(); }, told: () => tellApp(), loud: () => { waveCtx.forEach((_id, c) => waveDraw(c, true)); tellLevels(); } });
+const waveDrawAll = () => waveCtx.forEach((_id, c) => waveDraw(c));
+function waveDraw(ctx, quiet) {
+  const id = waveCtx.get(ctx), c = wave.channel(id), here = !!c && wave.here() === id;
+  const loud = conf.levels && !conf.calm ? Math.ceil(wave.loudness(id) * 3) / 3 : -1;       // three waves; -1: no levels
+  if (quiet && (waveApp.has(ctx) || waveWas.get(ctx) === loud)) return;
+  waveWas.set(ctx, loud); face(ctx, waveApp.has(ctx) ? LOOK.waveApp(c, here) : LOOK.wave(c, here, loud));
+}
+function wavePress(ctx) {
+  const id = waveCtx.get(ctx);
+  if (!(waveApp.has(ctx) ? wave.move(id, (ok) => { if (!ok && waveCtx.has(ctx)) showError(ctx); }) : wave.mute(id))) showError(ctx);
+}
+function waveSet(ctx, m) { waveCtx.set(ctx, m.payload.settings.channel || ""); waveDraw(ctx); waveListen(); }
+/// Wave Link only reports how loud those channels are that show it; none while the deck is dark
+function waveListen() {
+  wave.listen(!conf.levels || conf.dark ? [] : [...(conf.calm ? [] : [...waveCtx].filter(([c]) => !waveApp.has(c)).map(([, id]) => id)), ...stripWaves()]);
+}
 
 // ---------- Dictate key animation while recording ----------
 let recTimer = null, recLast = 0, recFrames = 0;
@@ -731,7 +746,7 @@ function sendSpec(ctx, seq, w, h, spec) {
 // Liquid Deck draws all the glass itself, for the Neo and its window: it only needs the glass's state and a clear picture of what lies on it
 function glassNow(ctx, spec) {
   const bar = barCtx.has(ctx), L = JSON.parse(spec), g = L.find((l) => l.t === "tile") || L.find((l) => l.t === "pill");
-  if (g) send({ event: "neoMirror", context: ctx, payload: { glass: g.t === "tile" ? { s: g.s, lit: g.lit, p: g.p1, k: g.k } : { w: g.w, h: g.h, cy: g.cy, lit: g.glow, p: pill.p, lv: volMuted ? 0 : +(disp / 100).toFixed(4) } } });
+  if (g) send({ event: "neoMirror", context: ctx, payload: { glass: g.t === "tile" ? { s: g.s, lit: g.lit, on: g.on || 0, p: g.p1, k: g.k } : { w: g.w, h: g.h, cy: g.cy, lit: g.glow, p: pill.p, lv: volMuted ? 0 : +(disp / 100).toFixed(4) } } });
   const under = bar ? L.filter((l) => l.t === "img" && l.x === 0 && l.y === 0 && l.w === BAR.w) : [];
   const on = JSON.stringify(L.filter((l) => l.t !== "bg" && l.t !== "tile" && l.t !== "pill" && !under.includes(l)));
   if (mirrorSent.get(ctx) === on) { framePending.delete(ctx); return; }
@@ -1334,7 +1349,7 @@ ccSock.bind(claude.PORT, "127.0.0.1");
 function tellApp() {
   send({ event: "neoState", payload: { spotify: spotTok ? "on" : spotNote || "off", claude: claudeState, usageAt: usage ? usage.at : 0, checkNote, timer: fRunning, wave: { state: wave.state(), channels: wave.list() } } });
 }
-function configure(p) { Object.assign(conf, p); wave.use(!!p.wave); lastSpImage = null; drawAllUsage(); focusDraw(); checkSetup(); tellApp(); }
+function configure(p) { Object.assign(conf, p); wave.use(!!p.wave); waveListen(); waveDrawAll(); lastSpImage = null; drawAllUsage(); focusDraw(); checkSetup(); tellApp(); }
 function claudeSwitch(p) {
   let error = "";
   try { if ("usage" in p) claude.setUsage(!!p.usage); if ("messages" in p) claude.setMessages(!!p.messages); } catch (e) { error = e.message; log("claude: " + error); }
@@ -1429,6 +1444,7 @@ const focusPoll = setInterval(pollFocusMode, 3000); pollFocusMode();
 // ---------- dials (+ models): the app draws their strip and only needs to know what they are worth ----------
 const ACTION_STRIP = "strip";
 const stripCtx = new Map();      // ctx -> what its dials do
+const stripWaves = () => [...stripCtx.values()].flat().filter((k) => k.startsWith("wave:")).map((k) => k.slice(5));       // channels of its dials
 const stripHas = (k) => [...stripCtx.values()].some((l) => l.includes(k));
 let stripSent = "";
 function tellStrip() {
@@ -1440,12 +1456,20 @@ function tellStrip() {
     const f = focusInfo(), idle = !fRunning && !fDone && fPausedMs === 0;
     o.focus = { left: f.left, level: +(fDone ? 1 : idle ? FOCUS_MIN / 120 : f.frac).toFixed(3), running: fRunning, done: fDone, idle, min: FOCUS_MIN };
   }
-  const ids = [...stripCtx.values()].flat().filter((k) => k.startsWith("wave:")).map((k) => k.slice(5));
-  if (ids.length) o.wave = { state: wave.state(), channels: Object.fromEntries(ids.map((id) => [id, wave.channel(id)]).filter(([, c]) => c)) };
+  const ids = stripWaves();
+  if (ids.length) o.wave = { state: wave.state(), here: wave.here(), levels: conf.levels, channels: Object.fromEntries(ids.map((id) => [id, wave.channel(id)]).filter(([, c]) => c).map(([id, { name, level, muted, mic, app }]) => [id, { name, level, muted, mic, app }])) };
   const s = JSON.stringify(o);
   if (s !== stripSent) { stripSent = s; send({ event: "neoStrip", payload: o }); }
 }
 setInterval(tellStrip, 100);
+/// how loud the channels on the strip are: whenever Wave Link says something new, in low power at most five times a second
+let levelsAt = 0, levelsLater = null;
+function tellLevels() {
+  const ids = stripWaves(), rest = conf.calm ? levelsAt + 200 - Date.now() : 0;
+  if (!ids.length || levelsLater) return;
+  if (rest > 0) { levelsLater = setTimeout(() => { levelsLater = null; tellLevels(); }, rest); return; }
+  levelsAt = Date.now(); send({ event: "neoStrip", payload: { loud: Object.fromEntries(ids.map((id) => [id, wave.loudness(id)])) } });
+}
 const DIAL_STEP = 2;             // percent a tick
 function dialMute() {
   lastUserChange = Date.now();
@@ -1495,7 +1519,7 @@ function redrawAll() {
     contexts.forEach(sync);
     staticCtx.forEach((kind, c) => face(c, staticLayers(kind)));
     lampCtx.forEach((_l, c) => lampDraw(c));
-    waveCtx.forEach((_id, c) => waveDraw(c));
+    waveDrawAll();
     focusDraw();
     blankCtx.forEach(blankFace); customCtx.forEach((_k, c) => face(c, customFace(c))); usageCtx.forEach((_k, c) => drawUsage(c));
     lastSpImage = null; spotifyTick();
@@ -1558,7 +1582,7 @@ ws.on("message", (raw) => {
       ctxAction.set(m.context, m.action);
       if (m.payload && m.payload.coordinates) pos.set(m.context, { c: m.payload.coordinates.column, r: m.payload.coordinates.row });
       applySettings(m.context, (m.payload && m.payload.settings) || {});
-      if (m.action === ACTION_STRIP) { stripCtx.set(m.context, m.payload.settings.dials || []); stripSent = ""; volPoll(); spotifyTick(); tellStrip(); break; }
+      if (m.action === ACTION_STRIP) { stripCtx.set(m.context, m.payload.settings.dials || []); stripSent = ""; volPoll(); spotifyTick(); tellStrip(); waveListen(); break; }
       if (m.action === ACTION_EMPTY) { blankCtx.add(m.context); blankFace(m.context); break; }
       if (m.action === ACTION_CUSTOM) { customCtx.set(m.context, m.payload.settings.icon || "sparkles"); face(m.context, customFace(m.context)); break; }
       if (m.action === ACTION_VUP || m.action === ACTION_VDOWN) {
@@ -1581,7 +1605,7 @@ ws.on("message", (raw) => {
         lampStatus(m.context);
         break;
       }
-      if (m.action === ACTION_WAVE) { waveCtx.set(m.context, m.payload.settings.channel || ""); waveDraw(m.context); break; }
+      if (m.action === ACTION_WAVE || m.action === ACTION_WAVEAPP) { if (m.action === ACTION_WAVEAPP) waveApp.add(m.context); waveSet(m.context, m); break; }
       if (m.action === ACTION_BAR) {
         barCtx.add(m.context);
         drawBar(m.context);
@@ -1602,7 +1626,7 @@ ws.on("message", (raw) => {
       volCtx.delete(m.context); ctxTheme.delete(m.context);
       spCtx.delete(m.context);
       focusCtx.delete(m.context);
-      lampCtx.delete(m.context); waveCtx.delete(m.context);
+      lampCtx.delete(m.context); waveCtx.delete(m.context); waveApp.delete(m.context); waveWas.delete(m.context); waveListen();
       barCtx.delete(m.context);
       usageCtx.delete(m.context); hotkeys.delete(m.context);
       contexts.delete(m.context);
@@ -1658,12 +1682,12 @@ ws.on("message", (raw) => {
       break;
     case "didReceiveSettings":
       applySettings(m.context, (m.payload && m.payload.settings) || {});
-      if (stripCtx.has(m.context)) { stripCtx.set(m.context, m.payload.settings.dials || []); stripSent = ""; volPoll(); spotifyTick(); tellStrip(); break; }
+      if (stripCtx.has(m.context)) { stripCtx.set(m.context, m.payload.settings.dials || []); stripSent = ""; volPoll(); spotifyTick(); tellStrip(); waveListen(); break; }
       lastSpec.delete(m.context); framePending.delete(m.context);
       if (barCtx.has(m.context)) { drawBar(m.context); break; }
       if (volCtx.has(m.context)) { drawVol(); break; }
       if (customCtx.has(m.context)) { customCtx.set(m.context, m.payload.settings.icon || "sparkles"); face(m.context, customFace(m.context)); break; }
-      if (waveCtx.has(m.context)) { waveCtx.set(m.context, m.payload.settings.channel || ""); waveDraw(m.context); break; }
+      if (waveCtx.has(m.context)) { waveSet(m.context, m); break; }
       if (baseLayers.has(m.context)) face(m.context, baseLayers.get(m.context));
       if (lampCtx.has(m.context)) {
         const st = (m.payload && m.payload.settings) || {};
