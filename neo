@@ -104,10 +104,15 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
   # alone afterwards: its window and plugin would slow down the timing of the others
   ditto -c -k --keepParent tests/elgato/Studio.sdProfile $T/Studio.streamDeckProfile; sim elgato < tests/elgato.txt > $T/elgato.txt; python3 -I tests/elgato.py $T/elgato.txt || bad=1
   python3 -I tests/report.py seed $T/report; NEO_PEOPLE="Anna Exampleton,annae,Annas-Mac.local" sim report < tests/report.txt > $T/report.txt; python3 -I tests/report.py check $T/report.txt $T/report || bad=1
-  sim saver < tests/saver.txt > $T/saver.txt; python3 -I tests/saver.py $T/saver.txt $T/saver || bad=1
+  mkdir -p $T/saver-files; python3 -I tests/saver.py seed $T/saver-files; sed "s|HERE|$T/saver-files|; s|TURNED|$ROOT/tests/turned.mov|" tests/saver.txt | sim saver > $T/saver.txt; python3 -I tests/saver.py $T/saver.txt $T/saver || bad=1
   sim motion < tests/motion.txt > $T/motion.txt; python3 -I tests/motion.py $T/motion.txt || bad=1
   [[ $bad == 0 ]] && echo "ALL TESTS PASSED" || { echo "SOMETHING FAILED, details in .test/"; exit 1; };;
 try) prepare; sim ${2:-try}; echo "Pictures: .test/${2:-try}/";;
+nap)           # ./neo nap 60: the deck's own sleep timer, as Elgato's app sets it. To test that Liquid Deck switches it off; 0 = never
+  [[ $2 =~ '^[0-9]+$' && -d $APP ]] || { echo "./neo nap SECONDS (0 = never)"; exit 1; }
+  osascript -e "if application id \"$ID\" is running then quit application id \"$ID\"" 2>/dev/null || true
+  for i in {1..20}; do pgrep -f "Liquid Deck.app/Contents/MacOS/LiquidDeck" >/dev/null || break; sleep 0.5; done
+  f=$(mktemp); open -g -W -n --stdout $f --stderr $f "$APP" --args --nap $2; cat $f; rm -f $f;;      # started as an app: Input Monitoring is allowed for it, not for the terminal
 version)       # ./neo version 2.0.1
   [[ $2 =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] || { echo "now: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' app/Info.plist)   set with: ./neo version 2.0.1"; exit 0; }
   npm version $2 --no-git-tag-version --allow-same-version >/dev/null
@@ -120,6 +125,7 @@ log) tail -${2:-25} "$DATA/app.log"; echo "--- engine"; tail -${2:-25} "$DATA/en
 ./neo run        (re)start it, builds it the first time
 ./neo test       run all tests on simulated decks
 ./neo try NAME   run test commands from stdin on a simulated Neo, pictures in .test/NAME/ (NEO_BOARD=xl, classic, mini, plus or plusxl: on that model)
+./neo nap 60     quit the app and give the deck its own sleep timer, to test that Liquid Deck switches it off (0 = never)
 ./neo version    show or set the version
 ./neo log        newest lines of both logs
 H

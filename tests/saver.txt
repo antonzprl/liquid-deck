@@ -65,6 +65,40 @@ away 9999
 wait .5
 saver look
 away 0
+saver add HERE/halves.png
+wait .8
+saver now
+wait 2.6
+saver look
+snap halves
+wait .7
+saver look
+shot own
+saver add TURNED
+wait 2.8
+snap turned
+saver add HERE/colors.gif
+wait 2.8
+snap color1
+wait .25
+snap color2
+wait .25
+snap color3
+wait .3
+saver look
+saver add again
+wait 3.2
+snap film1
+wait .3
+snap film2
+settings!
+wait .3
+shot settings2
+saver forget
+wait .3
+saver look
+saver add HERE/broken Annas.mov
+wait .8
 close
 wait .5
 mute on

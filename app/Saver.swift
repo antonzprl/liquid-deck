@@ -1,5 +1,6 @@
 // Screensavers: what the deck shows while nobody is there. A picture of the whole deck is calculated by the graphics chip
 // and cut into keys like a wallpaper (Walls.pieces). App.rest decides when, Painter.cover brings it onto the deck.
+import CoreVideo
 import Metal
 import SwiftUI
 
@@ -12,8 +13,10 @@ final class Saver {
 
     /// a sign as a height map: how far each point is from its outline, inside positive. So glass can have any shape, and one can melt into another
     private struct Shape { let w: Int, h: Int, texture: MTLTexture }
-    private struct Look { var size = SIMD2<Float>(0, 0), kind: Float = 0, t: Float = 0, melt: Float = 1, wide: Float = 0, rise: Float = 1 }
+    private struct Look { var size = SIMD2<Float>(0, 0), kind: Float = 0, t: Float = 0, melt: Float = 1, wide: Float = 0, rise: Float = 1, fit = SIMD2<Float>(1, 1) }
     private let device: MTLDevice, queue: MTLCommandQueue, pipe: MTLRenderPipelineState
+    /// your own picture or video, and the last frame of it for as long as the graphics chip needs it
+    private var own: (kind: String, still: MTLTexture?, film: Film?)?, shown: CVMetalTexture?, cache: CVMetalTextureCache?
     private var wall: (key: String, at: Date, texture: MTLTexture)?, signs: (key: String, old: Shape, new: Shape, since: Double)?, ink: (key: String, texture: MTLTexture)?, target: MTLTexture?
 
     private init?() {
@@ -32,7 +35,7 @@ final class Saver {
         init(_ w: String) { id = Walls.moving(w) ?? Walls.sun(w)?[Walls.phase()] ?? w; dir = Walls.folder(w) + "/bg/"; moves = Scenery.moves(id) }
     }
     /// the whole deck at one moment, in the size of its wallpaper times k. rise: 0 only the wallpaper, 1 everything there. Only on q
-    func frame(_ kind: String, _ b: Board, _ scene: Scene, at t: Double, rise: Double = 1, melts: Bool = false, now: Date = Date()) -> CGImage? {
+    func frame(_ kind: String, _ b: Board, _ scene: Scene, at t: Double, rise: Double = 1, melts: Bool = false, still: Bool = false, now: Date = Date()) -> CGImage? {
         let (W, H) = Walls.size(b), w = Int(Double(W) * Saver.k), h = Int(Double(H) * Saver.k)
         if target?.width != w || target?.height != h {
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false); d.usage = .renderTarget
@@ -49,19 +52,31 @@ final class Saver {
         if kind == "clock", signs?.key != sign { if let s = shape(Saver.digits(time, b), b) { signs = (sign, signs?.key.hasPrefix(b.id + " ") == true ? signs!.new : s, s, t) } }
         let text = "\(b.id) \(kind) \(Saver.date(now))"
         if ink?.key != text, let im = Saver.words(kind == "clock" ? Saver.date(now) : "", b, w, h), let x = texture(im) { ink = (text, x) }
+        var mine: MTLTexture?
+        if OwnSavers.folder(kind) != nil { mine = media(kind, at: t, still: still); if mine == nil { return nil } }
         guard let to = target, let wall, let ink, let c = queue.makeCommandBuffer() else { return nil }
         let pass = MTLRenderPassDescriptor(); pass.colorAttachments[0].texture = to; pass.colorAttachments[0].loadAction = .dontCare; pass.colorAttachments[0].storeAction = .store
         guard let e = c.makeRenderCommandEncoder(descriptor: pass) else { return nil }
-        var l = Look(size: SIMD2(Float(W) / 3, Float(H) / 3), kind: Float(Saver.all.firstIndex { $0.0 == kind } ?? 0), t: Float(t))
+        var l = Look(size: SIMD2(Float(W) / 3, Float(H) / 3), kind: Float(Saver.all.firstIndex { $0.0 == kind } ?? Saver.all.count), t: Float(t))
         l.melt = melts ? Float(min(1, max(0, (t - (signs?.since ?? 0)) / 1.6))) : 1; l.wide = Float(b.cols); l.rise = Float(rise)
-        e.setRenderPipelineState(pipe); e.setFragmentBytes(&l, length: MemoryLayout<Look>.stride, index: 0)
-        e.setFragmentTexture(wall.texture, index: 0); e.setFragmentTexture((signs?.old ?? nil)?.texture ?? wall.texture, index: 1); e.setFragmentTexture((signs?.new ?? nil)?.texture ?? wall.texture, index: 2); e.setFragmentTexture(ink.texture, index: 3)
+        e.setRenderPipelineState(pipe)
+        if let m = mine { let a = Float(m.width) / Float(m.height), b = Float(W) / Float(H); l.fit = a > b ? SIMD2(b / a, 1) : SIMD2(1, a / b) }       // fills the deck, what is too much is cut off
+        e.setFragmentBytes(&l, length: MemoryLayout<Look>.stride, index: 0)
+        e.setFragmentTexture(wall.texture, index: 0); e.setFragmentTexture(mine ?? (signs?.old ?? nil)?.texture ?? wall.texture, index: 1); e.setFragmentTexture((signs?.new ?? nil)?.texture ?? wall.texture, index: 2); e.setFragmentTexture(ink.texture, index: 3)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3); e.endEncoding()
         if to.storageMode == .managed, let s = c.makeBlitCommandEncoder() { s.synchronize(resource: to); s.endEncoding() }
         c.commit(); c.waitUntilCompleted()
         guard let g = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: Glass.srgb, bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
         to.getBytes(g.data!, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
         return g.makeImage()
+    }
+    private func media(_ kind: String, at t: Double, still: Bool) -> MTLTexture? {
+        if own?.kind != kind { own = (kind, OwnSavers.folder(kind).flatMap { Glass.load($0 + "/still.jpg") }.flatMap { texture($0, mips: true) }, OwnSavers.video(kind).flatMap { Film($0) }) }
+        if still { return own?.still }
+        guard let b = own?.film?.frame(at: t) else { return own?.still }
+        if cache == nil { CVMetalTextureCacheCreate(nil, nil, device, nil, &cache) }
+        guard let cache, CVMetalTextureCacheCreateTextureFromImage(nil, cache, b, nil, .bgra8Unorm, CVPixelBufferGetWidth(b), CVPixelBufferGetHeight(b), 0, &shown) == kCVReturnSuccess else { return own?.still }
+        return shown.flatMap(CVMetalTextureGetTexture)
     }
     private func texture(_ im: CGImage, mips: Bool = false) -> MTLTexture? {
         let w = im.width, h = im.height
@@ -207,18 +222,20 @@ final class Saver {
         busy = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "screensaver")
         let b = Board.now, began = Date(), t0 = FAKE == nil ? Double.random(in: 0...900) : 10
         var now = scene(), asked = Date(), last: [Int: [[UInt8]]] = [:], n = 0, turn = 0
+        let photo = OwnSavers.folder(kind) != nil && OwnSavers.video(kind) == nil
         let x = DispatchSource.makeTimerSource(queue: q); timer = x
         x.setEventHandler { [weak self, weak x, weak painter] in
             guard let self, let painter, let x, !x.isCancelled else { return }
-            let low = Power.low, mark = low ? Saver.time(Date()) + now.dir : ""
-            if low, mark == self.drawn, n > 0 { return }              // low power: a still picture, new when the clock or the sun moves on
-            let t = Date().timeIntervalSince(began); turn += 1
+            // low power: a still picture, new when the clock or the sun moves on. Your own picture is still anyway, once it is there
+            let low = Power.low, t = Date().timeIntervalSince(began), still = low || photo, mark = still ? photo ? "own" : Saver.time(Date()) + now.dir : ""
+            if still, mark == self.drawn, n > 0, low || t > 2 { return }
+            turn += 1
             if kind == "clock", !low, t > 2, turn % 4 != 0, t0 + t - (self.signs?.since ?? 0) > 1.8 { return }       // only the light on its glass moves, slowly
             self.drawn = mark; n += 1
             if Date().timeIntervalSince(asked) > 60 { asked = Date(); DispatchQueue.main.async { let s = scene(); self.q.async { now = s } } }
             autoreleasepool {
                 let c = Date(), e = low ? 1 : min(1, t / 1.8)
-                guard let im = self.frame(kind, b, now, at: low ? t0 : t0 + t, rise: e * e * (3 - 2 * e), melts: !low) else { return }
+                guard let im = self.frame(kind, b, now, at: low ? t0 : t0 + t, rise: e * e * (3 - 2 * e), melts: !low, still: still) else { return }
                 var parts: [String: CGImage] = [:]; for (name, r) in Walls.pieces(b, Saver.k) { parts[name] = name == "infobar" ? Saver.bar(im, r) : im.cropping(to: r) }
                 let slots = Array(b.slots); var new = [[[UInt8]]](repeating: [], count: slots.count)
                 new.withUnsafeMutableBufferPointer { p in let p = UncheckedBox(p); DispatchQueue.concurrentPerform(iterations: slots.count) { i in
@@ -245,10 +262,11 @@ final class Saver {
         guard running != nil else { return }
         running = nil; timer?.cancel(); timer = nil; face = nil
         if let b = busy { ProcessInfo.processInfo.endActivity(b); busy = nil }
-        q.async { [self] in target = nil; wall = nil; signs = nil; ink = nil }           // the next one may be hours away
+        q.async { [self] in target = nil; wall = nil; signs = nil; ink = nil; own = nil; shown = nil }           // the next one may be hours away
     }
     /// a small picture for the settings
     func thumb(_ kind: String, _ scene: Scene, _ done: @escaping (CGImage) -> Void) {
+        if OwnSavers.folder(kind) != nil { DispatchQueue.global(qos: .userInitiated).async { if let im = OwnSavers.thumb(kind) { DispatchQueue.main.async { done(im) } } }; return }
         let b = Board.now
         q.async { [self] in
             guard let im = frame(kind, b, scene, at: 12) else { return }
@@ -304,7 +322,7 @@ final class Saver {
     static let shader = """
     #include <metal_stdlib>
     using namespace metal;
-    struct Look { float2 size; float kind, t, melt, wide, rise; };
+    struct Look { float2 size; float kind, t, melt, wide, rise; float2 fit; };
     struct Point { float4 at [[position]]; float2 uv; };
     vertex Point corner(uint i [[vertex_id]]) { float2 p = float2((i << 1) & 2, i & 2); return { float4(p * float2(2, -2) + float2(-1, 1), 0, 1), p }; }
     constexpr sampler soft(filter::linear, mip_filter::linear, address::mirrored_repeat);
@@ -371,7 +389,7 @@ final class Saver {
         return 1 - exp(-c * 1.5);
     }
     fragment float4 scene(Point i [[stage_in]], constant Look& u [[buffer(0)]], texture2d<float> w [[texture(0)]], texture2d<float> a [[texture(1)]], texture2d<float> b [[texture(2)]], texture2d<float> ink [[texture(3)]]) {
-        float2 p = i.uv * u.size; float3 c = u.kind > 1.5 ? mix(picture(w, p, u, 0), silk(p, u), u.rise) : glass(p, u, w, a, b);
+        float2 p = i.uv * u.size; float3 c = u.kind > 2.5 ? mix(picture(w, p, u, 0), a.sample(soft, (i.uv - 0.5) * u.fit + 0.5).rgb, u.rise) : u.kind > 1.5 ? mix(picture(w, p, u, 0), silk(p, u), u.rise) : glass(p, u, w, a, b);
         float4 t = ink.sample(soft, i.uv) * u.rise; c = c * (1 - t.a) + t.rgb;
         c += (fract(sin(dot(i.at.xy, float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255;                                      // no bands in soft gradients
         return float4(saturate(c), 1);

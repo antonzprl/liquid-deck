@@ -110,7 +110,8 @@ final class DeckDevice: Link {
     private var last: [UInt8]
     private let lock = NSLock()
     private var closed = false
-    private let finished = DispatchSemaphore(value: 0), listening = DispatchGroup()       // answers need the thread below
+    private let finished = DispatchSemaphore(value: 0), listening = DispatchGroup()       // callbacks need the thread below
+    private let questions = DispatchQueue(label: "questions")
 
     private static func find(_ m: IOHIDManager) -> [(IOHIDDevice, Board)] {
         IOHIDManagerSetDeviceMatchingMultiple(m, Board.all.flatMap { $0.products.map { [kIOHIDVendorIDKey: 0x0fd9, kIOHIDProductIDKey: $0] } } as CFArray)
@@ -167,19 +168,41 @@ final class DeckDevice: Link {
     /// so long no picture gets through either, not even from another thread. This way it doesn't stand in line and gives up after a second
     private final class Later {
         let p = UnsafeMutablePointer<UInt8>.allocate(capacity: 32), done: (IOReturn, [UInt8]) -> Void
-        var n: CFIndex = 32
         init(_ head: [UInt8], _ d: @escaping (IOReturn, [UInt8]) -> Void) { done = d; for i in 0..<32 { p[i] = i < head.count ? head[i] : 0 } }
         deinit { p.deallocate() }
         static let limit: CFTimeInterval = 1000              // in milliseconds
         static let back: IOHIDReportCallback = { c, r, _, _, _, p, n in Unmanaged<Later>.fromOpaque(c!).takeRetainedValue().done(r, r == kIOReturnSuccess ? Array(UnsafeBufferPointer(start: p, count: max(0, min(32, n)))) : []) }
     }
+    /// Asked directly, on a thread of its own: a real Neo answers within 0.1 s. Asking with a callback gave random numbers (2.20.1 to 2.21.0):
+    /// macOS first copies unused memory into the buffer, and with a fast deck that comes after the answer
     func ask(_ id: UInt8, _ done: @escaping ([UInt8]?) -> Void) {
-        _ = listening.wait(timeout: .now() + 1); let l = Later([id]) { r, p in done(r == kIOReturnSuccess ? p : nil) }, c = Unmanaged.passRetained(l)
-        if isClosed || IOHIDDeviceGetReportWithCallback(dev, kIOHIDReportTypeFeature, CFIndex(id), l.p, &l.n, Later.limit, Later.back, c.toOpaque()) != kIOReturnSuccess { c.release(); done(nil) }
+        questions.async { [self] in
+            var p = [UInt8](repeating: 0, count: 32), n: CFIndex = 32; p[0] = id
+            done(!isClosed && IOHIDDeviceGetReport(dev, kIOHIDReportTypeFeature, CFIndex(id), &p, &n) == kIOReturnSuccess ? Array(p.prefix(max(0, n))) : nil)
+        }
     }
     func tell(_ head: [UInt8], _ done: @escaping (Bool) -> Void) {
         _ = listening.wait(timeout: .now() + 1); let l = Later(head) { r, _ in done(r == kIOReturnSuccess) }, c = Unmanaged.passRetained(l)
         if isClosed || IOHIDDeviceSetReportWithCallback(dev, kIOHIDReportTypeFeature, CFIndex(head[0]), l.p, 32, Later.limit, Later.back, c.toOpaque()) != kIOReturnSuccess { c.release(); done(false) }
+    }
+    /// ./neo nap 60: gives the deck a sleep timer of its own, as Elgato's app does, to see whether Liquid Deck switches it off. The app must not run
+    static func nap(_ s: Int) -> Int32 {
+        guard let b = present().first else { print("No Stream Deck found."); return 1 }
+        let d: DeckDevice
+        switch open(b) {
+        case .ok(let x): d = x
+        case .refused: print("macOS doesn't allow it: switch on Liquid Deck under Input Monitoring in System Settings."); return 1
+        default: print("Another program is using the Stream Deck. Quit it first."); return 1
+        }
+        d.start(); defer { d.close() }
+        func now() -> Int? {
+            for i in 0..<4 { let w = DispatchSemaphore(value: 0); var r: Int?; d.ask(b.napID) { r = $0.flatMap(b.nap); w.signal() }; if w.wait(timeout: .now() + 6) == .timedOut { return nil }; if i > 0, let r { return r } }
+            return nil
+        }
+        func say(_ v: Int?) -> String { v.map { $0 == 0 ? "never" : "after \($0) seconds" } ?? "no proper answer" }
+        print("\(b.name) goes dark by itself: \(say(now()))"); let w = DispatchSemaphore(value: 0)
+        d.tell(b.nap(s)) { _ in w.signal() }; _ = w.wait(timeout: .now() + 3); Thread.sleep(forTimeInterval: 0.3)
+        let v = now(); print("Now: \(say(v))"); return v == s ? 0 : 1
     }
     /// returns once the deck is really free for another program
     func close() {

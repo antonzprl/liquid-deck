@@ -27,6 +27,7 @@ func log(_ s: String) {
         if let h = FileHandle(forWritingAtPath: path) { h.seekToEndOfFile(); h.write(Data("\(stamp.string(from: now)) \(s)\n".utf8)); try? h.close() }
     }
 }
+if let i = CommandLine.arguments.firstIndex(of: "--nap") { exit(DeckDevice.nap(Int(CommandLine.arguments[i + 1]) ?? 60)) }
 /// pictures of the screensavers for tests: --savers FOLDER MODEL WALLPAPER
 if let i = CommandLine.arguments.firstIndex(of: "--savers") { let a = Array(CommandLine.arguments[(i + 1)...]); exit(Saver.drafts(a[0], .of(a[1]), a[2])) }
 
@@ -601,6 +602,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "saver": switch w[1] {                    // saver clock 5: this one, after 5 minutes; none, now, stop, look
                         case "now": studio.preview(true)
                         case "stop": studio.preview(false)
+                        case "add": studio.use(saver: w[2] == "again" ? OwnSavers.video(Prefs.shared.saver!)! : URL(fileURLWithPath: w[2...].joined(separator: " "))) {       // again: the video that runs, as a new file
+                            print("ADDED \($0 ?? "nothing") video=\($0.flatMap(OwnSavers.video) != nil) all=\(self.studio.savers.count)") }
+                        case "forget": studio.forget(saver: Prefs.shared.saver ?? ""); print("FORGOT all=\(studio.savers.count) saver=\(Prefs.shared.saver ?? "-")")
                         case "look": let s = Saver.shared; print("SAVER \(s?.running ?? "-") frames=\(s?.frames ?? 0) sent=\(s?.sent ?? 0) ms=\(String(format: "%.1f", (s?.times.sorted() ?? []).dropFirst((s?.times.count ?? 0) / 2).first ?? 0)) mirrors=\(s?.mirrors ?? 0) face=\(s?.face != nil) dark=\(resting)")
                         default: Prefs.shared.saver = w[1] == "none" ? nil : w[1]; if w.count > 2 { Prefs.shared.saverAfter = Int(w[2])! }
                     }

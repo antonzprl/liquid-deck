@@ -77,6 +77,9 @@ final class Studio: ObservableObject {
 
     // ---------- trying buttons out ----------
     /// clicks on the deck press its buttons instead of selecting them
+    @Published var savers = OwnSavers.all()                // your own screensavers
+    @Published var busySaver = false                       // one is being read
+    @Published var badSaver = false                        // the last file could not be read
     @Published var saving = false                       // the screensaver lies over the buttons
     @Published var trying = false { didSet { if trying != oldValue { deck.releaseAll(); if trying && !pick.isPanel { pick = .page } } } }
     func press(_ i: Int, _ on: Bool) { deck.byMouse = true; deck.input(i, on) }
@@ -279,6 +282,25 @@ final class Studio: ObservableObject {
                 self.store.edit { if let i = $0.pages.firstIndex(where: { $0.id == id }) { $0.pages[i].wall = w } }
             }
         }
+    }
+    func chooseSaver() {
+        let o = NSOpenPanel(); o.allowedContentTypes = [.image, .movie]; o.prompt = "Use"
+        o.begin { [weak self] r in if r == .OK, let u = o.url { self?.use(saver: u) } }
+    }
+    func use(saver u: URL, then: ((String?) -> Void)? = nil) {
+        busySaver = true; badSaver = false
+        Task.detached(priority: .userInitiated) {
+            let k = await OwnSavers.add(u)
+            await MainActor.run {
+                self.busySaver = false; self.badSaver = k == nil; self.savers = OwnSavers.all()
+                if let k { Prefs.shared.saver = k; if self.saving { self.preview(true) } }
+                then?(k)
+            }
+        }
+    }
+    func forget(saver k: String) {
+        if Prefs.shared.saver == k { if saving { preview(false) }; Prefs.shared.saver = nil }
+        OwnSavers.forget(k); savers = OwnSavers.all()
     }
     /// a set of your own: starts as a copy of the built-in one, this page shows it right away
     func ownSun() {

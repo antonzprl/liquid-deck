@@ -1,5 +1,25 @@
 # Checks the screensaver: when it starts, that it moves, that the first press only ends it, and that no key waits for a slow deck
 import json,re,struct,sys,zlib
+if sys.argv[1]=='seed':       # made-up files to add: an animated GIF (red, green, blue), a picture (orange left, blue right), and one that is broken
+    D=sys.argv[2]; w,h=64,40
+    def lzw(c):           # without compression: 7 bit codes, cleared before they get longer
+        codes=[]
+        for i in range(w*h):
+            if i%100==0: codes.append(128)
+            codes.append(c)
+        codes.append(129); v=n=0; out=bytearray()
+        for x in codes:
+            v|=x<<n; n+=8
+            while n>=8: out.append(v&255); v>>=8; n-=8
+        if n: out.append(v&255)
+        return b'\x07'+b''.join(bytes([len(out[i:i+255])])+bytes(out[i:i+255]) for i in range(0,len(out),255))+b'\0'
+    g=b'GIF89a'+struct.pack('<HHBBB',w,h,0xf6,0,0)+bytes([255,0,0, 0,255,0, 0,0,255])+bytes(125*3)+b'\x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0'
+    for c in range(3): g+=b'\x21\xf9\x04\x04'+struct.pack('<H',40)+b'\0\0'+b'\x2c'+struct.pack('<HHHHB',0,0,w,h,0)+lzw(c)
+    open(D+'/colors.gif','wb').write(g+b';')
+    def part(k,b): return struct.pack('>I',len(b))+k+b+struct.pack('>I',zlib.crc32(k+b))
+    rows=b''.join(b'\0'+bytes([255,120,0])*300+bytes([0,90,255])*300 for _ in range(400))
+    open(D+'/halves.png','wb').write(b'\x89PNG\r\n\x1a\n'+part(b'IHDR',struct.pack('>IIBBBBB',600,400,8,2,0,0,0))+part(b'IDAT',zlib.compress(rows))+part(b'IEND',b''))
+    open(D+'/broken Annas.mov','wb').write(b'this is not a video'*50); sys.exit()
 t=open(sys.argv[1]).read(); D=sys.argv[2]; bad=[]
 def need(ok,what):
     if not ok: bad.append(what)
@@ -22,13 +42,15 @@ def dots(path):       # the colors of a PNG, every 4th pixel
     return rows
 def apart(a,b): return sum(abs(p-q) for r,s in zip(a,b) for x,y in zip(r,s) for p,q in zip(x,y))/(len(a)*len(a[0])*3)
 v=[dict([('kind',l.split()[0])]+[x.split('=') for x in l.split()[1:]]) for l in re.findall(r'^SAVER (.*)',t,re.M)]
-want=['-','clock','-','clock','-','-','drops','silk','-','clock','clock','-']
-need([x['kind'] for x in v]==want,'when it runs: %s'%[x['kind'] for x in v])
+want=['-','clock','-','clock','-','-','drops','silk','-','clock','clock','-','PICTURE','PICTURE','VIDEO','-']
+videos=set(re.findall(r'^ADDED (\S+) video=true',t,re.M))
+need([x['kind'] if x['kind'][:4]!='own:' else 'VIDEO' if x['kind'] in videos else 'PICTURE' for x in v]==want,'when it runs: %s'%[x['kind'] for x in v])
 if len(v)==len(want):
     f=[int(x['frames']) for x in v]
     need(f[1]>=15,'the clock hardly moved: %d'%f[1]); need(f[6]>=12 and f[7]>=12,'drops and silk hardly moved: %s'%f[6:8])
     # low power: one picture, one more for the window, one more if the minute changes
     need(1<=f[9]<=3 and f[10]-f[9]<=1,'in low power it must hold still: %s'%f[9:11]); need([x['dark'] for x in v[4:6]]==['true','false'],'after it the deck goes dark, a press brings it back')
+    need(f[12]==f[13],'your own picture must hold still once it is there: %s'%f[12:14]); need(f[14]>=20,'your own video hardly moved: %d'%f[14])
     need(v[6]['mirrors']=='1' and v[6]['face']=='true','the window does not show it')
 st=re.findall(r'^STATE page=(\d)',t,re.M); need(st==['0','0','0'],'the first press must only end it: pages %s'%st)
 s={n:({int(x.split(':')[0]) for x in p.split()},e) for n,p,e in re.findall(r'^SNAP \S+/(\w+)\.png pictures=(.*?) ?lights.*packetErrors=(\d+)',t,re.M)}
@@ -39,6 +61,16 @@ for a,b in (('before','back'),('before','lit'),('red','lit2')): need(apart(p[a],
 for n in ('dark','dark2'): need(max(max(x) for r in p[n] for x in r)<8,n+': something still shines')
 need(any(x[0]>35 and x[1]<12 and x[2]<12 for x in p['red'][-6]),'the touch lights are not red')
 need(set(re.findall(r'^TOLD (\d+ \d+)',t,re.M))<={'3 2'},'lights and going dark must not need commands: %s'%re.findall(r'^TOLD.*',t,re.M))
+# your own: a picture, an animated GIF, the video made from it, and a file nobody can read
+added=re.findall(r'^ADDED (\S+) video=(\w+) all=(\d+)',t,re.M); need([x[1:] for x in added]==[('false','1'),('true','2'),('true','3'),('true','4'),('false','3')] and added[-1][0]=='nothing','adding your own: %s'%added)
+need(re.findall(r'^FORGOT all=(\d) saver=(\S+)',t,re.M)==[('3','-')],'moving one to the Trash'); need('Annas' not in t.split('ADDED nothing')[0].split('ADDED')[-1].replace('saver add',''),'a file name in the log')
+o={n:dots(D+'/'+n+'.png') for n in ('halves','turned','color1','color2','color3','film1','film2')}
+def like(c,*w): return any(all(abs(p-q)<45 for p,q in zip(c,x)) for x in w)
+need(like(o['halves'][12][12],(255,120,0)) and like(o['halves'][12][-12],(0,90,255)),'your own picture does not fill the deck: %s %s'%(o['halves'][12][12],o['halves'][12][-12]))
+u=o['turned']; need(like(u[12][12],(200,0,0)) and like(u[12][-12],(200,0,0)) and like(u[-12][len(u[0])//2],(0,20,150)),'an upright video from a phone lies on its side or is cut off: %s %s %s'%(u[12][12],u[12][-12],u[-12][len(u[0])//2]))
+three=((255,0,0),(0,255,0),(0,0,255))
+for k in ('color','film'):
+    c=[v[12][12] for n,v in sorted(o.items()) if n.startswith(k)]; need(all(like(x,*three) for x in c) and len({x.index(max(x)) for x in c})>1,'your own %s does not play: %s'%(k,c))
 for n in ('drops','settings'): need('SHOT %s 0'%n in t,'no picture: '+n)
 c=json.load(open(D+'/settings.json')); need(c.get('saver')=='clock' and c.get('saverAfter')==5,'settings.json: %s'%c)
 print('saver:','FAILED '+'; '.join(bad) if bad else 'ok')

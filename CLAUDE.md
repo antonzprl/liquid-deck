@@ -26,6 +26,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Walls.swift`, `Scenery.swift` | Wallpapers, the sun, drawing the built-in wallpapers (Living Sky too) |
 | `app/Motion.swift` | Wallpapers that move: draws frames, cuts them for the glass room, the window and the touch lights |
 | `app/Saver.swift` | Screensavers: draws the whole deck on the graphics chip, cuts it like a wallpaper, sends it to the deck and shows it in the window |
+| `app/OwnSaver.swift` | Your own screensavers: copies a picture or video into `my-savers/`, small and without sound; `Film` reads it frame by frame |
 | `app/Connections.swift` | Spotify, Claude, permissions |
 | `app/Power.swift` | Full or low power: what speaks for it, and measuring how fast this Mac draws |
 | `app/Report.swift` | Report a Problem: takes everything private out of the logs (`Tidy`), reads crash files, fits it into a link to a new GitHub issue |
@@ -106,6 +107,8 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 
 ## Learned the hard way
 
+- Your own screensaver is saved as `own:ID`. A video is read with `AVAssetReader`, not played: a player would keep the Mac's display on. `Film.frame` gets a time that only grows and skips pauses, or it would read minutes of video at once after low power. The first frame of many videos is black, so `still.jpg` is a later one.
+- An `AVAssetTrack` doesn't keep its `AVURLAsset`: once that is gone, every import fails with -12780. A composition takes its size from the first track as it is stored, so an upright video from a phone needs `naturalSize` set (`tests/turned.mov`, made by us, is such a clip: HDR, with sound, lying down).
 - A link to a new GitHub issue may be about 7,500 characters long, then GitHub refuses it. From about 6,000 on, people who have to log in first lose the text (measured on 2026-12-23). `Report.room` stays below that. `labels=` in the link gives strangers a 404.
 - The Neo in Try shows the pictures `GlassRoom` takes for the real one (`Studio.photosNow`), because live glass cannot be turned in space. SwiftUI makes a second, invisible `TiltView` for VoiceOver: only the one with a window may listen for pictures.
 - Screenshots in tests fail while the display is off: `caffeinate -d ./neo try NAME`.
@@ -141,7 +144,7 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 - macOS sometimes keeps bending the old wallpaper after it changed. `SceneInput.below` rebuilds the glass then.
 - The pressed key must lie below its neighbours when drops flow together, or it bends their icons.
 - Plain commands (feature reports) are poison for a real Neo (firmware AP2 1.00.017, measured on 2026-12-24): most of them, brightness `3 8`, touch light `3 6`, sleep timer `3 13`, sometimes the logo `3 2`, take exactly 5 seconds and come back as refused, although it seems to obey them. macOS lets only one at a time through (seen in Apple's IOHIDFamily: everything goes through one gate), and until then no picture gets through, not even from another thread. That held up the keys for 10 seconds after a start (2.17.2 to 2.20.0) and up to 18 seconds when dictation turned the lights red. Why is unknown. So there is no function any more that waits for one: only `ask` and `tell`, which give up after a second. Colors, black and the touch lights go as pictures, which always arrive. `mute on` makes a simulated deck behave like that.
-- The same Neo answers questions one late: first comes what was left in its memory, an older answer or our own last command (`3 8 90`). `Painter.seconds` throws the first answer away.
+- The same Neo answers questions one late: first comes what was left in its memory, an older answer or our own last command (`3 8 90`). `Painter.seconds` throws the first answer away. Ask with `IOHIDDeviceGetReport`, never with its callback version: macOS copies unused memory into the buffer when the call returns, which is after a fast deck has answered (2.20.1 to 2.21.0 got random numbers and left the sleep timer alone). `./neo nap 60` gives a real deck a sleep timer to try it. It starts the app for that, because Input Monitoring is allowed for the app and not for a terminal.
 - Globals in `main.swift` start in file order.
 - The app's name must not start with "Claude": such processes count as dictation using the microphone.
 - Sign with the same certificate every time, or macOS asks for all permissions again.

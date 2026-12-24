@@ -19,7 +19,7 @@ final class Prefs: ObservableObject {
     var battery: Bool { get { file.battery ?? false } set { change { $0.battery = newValue } } }            // low power on battery
     var solid: Bool { get { file.solid ?? true } set { change { $0.solid = newValue } } }                   // the Neo in 3D while trying
     var rest: Int { get { file.rest ?? 0 } set { change { $0.rest = newValue > 0 ? newValue : nil } } }     // minutes until the deck goes dark, 0: never
-    var saver: String? { get { file.saver.flatMap { s in Saver.all.contains { $0.0 == s } ? s : nil } } set { change { $0.saver = newValue } } }       // nil: none
+    var saver: String? { get { file.saver.flatMap { s in Saver.all.contains { $0.0 == s } || OwnSavers.exists(s) ? s : nil } } set { change { $0.saver = newValue } } }       // nil: none
     var saverAfter: Int { get { max(1, file.saverAfter ?? 5) } set { change { $0.saverAfter = newValue } } }          // minutes
     var ask: Bool { get { file.ask ?? true } set { change { $0.ask = newValue ? nil : false } } }            // offer a report after a crash
     var crash: Date? { get { file.crash.map(Date.init(timeIntervalSince1970:)) } set { change { $0.crash = newValue?.timeIntervalSince1970 } } }      // the last crash you were asked about
@@ -92,32 +92,35 @@ struct SaverCard: View {
     @State private var thumbs: [String: CGImage] = [:]
     var body: some View {
         Card("Screensaver", "sparkles.tv.fill") {
-            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                GridRow { tile(nil, "Off", "nosign"); tile(Saver.all[0]) }
-                GridRow { tile(Saver.all[1]); tile(Saver.all[2]) }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
+                tile(nil, "Off", "nosign")
+                ForEach(Saver.all, id: \.0) { tile($0.0, $0.1, $0.2) }
+                ForEach(s.savers, id: \.0) { k in tile(k.0, k.1, "photo").contextMenu { Button("Move to Trash") { s.forget(saver: k.0) } } }
+                Button { s.chooseSaver() } label: { face("Add Your Own…", false) { if s.busySaver { ProgressView().controlSize(.small) } else { Image(systemName: "photo.badge.plus").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white.opacity(0.6)) } } }
+                    .disabled(s.busySaver).help("A picture or a video. It fills the whole Stream Deck, a video plays without sound")
             }
+            if s.badSaver { Note("This Mac can’t read that file. Pictures, animated GIFs and videos that play in QuickTime work.") }
             if p.saver != nil {
                 HStack { Text("Start After"); Spacer(minLength: 6); Menu1(options: [(1, "1 min"), (2, "2 min"), (5, "5 min"), (10, "10 min"), (20, "20 min"), (30, "30 min"), (60, "1 hour")], value: Binding(get: { p.saverAfter }, set: { p.saverAfter = $0 })) }
                 Button(s.saving ? "Stop" : "Start Now") { s.preview(!s.saving) }.foregroundStyle(Color(hex: "#64b5ff"))
                 if p.rest > 0, p.rest <= p.saverAfter { Note("It never starts by itself: the Stream Deck turns off after \(SettingsPanel.span(p.rest)) already.") }
                 else { Note("Starts when nobody has used the Mac or the Stream Deck for \(SettingsPanel.span(p.saverAfter)). The first press only brings your buttons back." + (Power.low ? " In Low Power it holds still." : "")) }
             }
-        }.task(id: "\(s.page.wall) \(Board.now.id)") { let w = Saver.Scene(s.page.wall); for k in Saver.all { Saver.shared?.thumb(k.0, w) { thumbs[k.0] = $0 } } }
+        }.task(id: "\(s.page.wall) \(Board.now.id) \(s.savers.map(\.0))") { let w = Saver.Scene(s.page.wall); for k in Saver.all.map(\.0) + s.savers.map(\.0) { Saver.shared?.thumb(k, w) { thumbs[k] = $0 } } }
     }
-    private func tile(_ k: (String, String, String)) -> some View { tile(k.0, k.1, k.2) }
     private func tile(_ id: String?, _ name: String, _ icon: String) -> some View {
         let on = p.saver == id
         return Button { p.saver = id; if s.saving { s.preview(id != nil) } } label: {
-            VStack(spacing: 5) {
-                ZStack {
-                    Color.black.opacity(0.35)
-                    if let id, let im = thumbs[id] { Image(decorative: im, scale: 2).resizable().interpolation(.high) } else { Image(systemName: icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white.opacity(0.6)) }
-                }.aspectRatio(1.6, contentMode: .fit).clipShape(.rect(cornerRadius: 10, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1) }
-                    .padding(3).overlay { if on { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Color(hex: "#0a84ff"), lineWidth: 2.5) } }
-                Text(name).font(.system(size: 12, weight: on ? .semibold : .regular)).foregroundStyle(on ? .white : .white.opacity(0.7))
-            }.contentShape(.rect)
+            face(name, on) { if let id, let im = thumbs[id] { Image(decorative: im, scale: 2).resizable().interpolation(.high) } else { Image(systemName: icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white.opacity(0.6)) } }
         }.accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
+    }
+    private func face(_ name: String, _ on: Bool, @ViewBuilder _ inside: () -> some View) -> some View {
+        VStack(spacing: 5) {
+            ZStack { Color.black.opacity(0.35); inside() }.aspectRatio(1.6, contentMode: .fit).clipShape(.rect(cornerRadius: 10, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1) }
+                .padding(3).overlay { if on { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Color(hex: "#0a84ff"), lineWidth: 2.5) } }
+            Text(name).font(.system(size: 12, weight: on ? .semibold : .regular)).lineLimit(1).truncationMode(.middle).foregroundStyle(on ? .white : .white.opacity(0.7))
+        }.contentShape(.rect)
     }
 }
 struct BrightnessSlider: View {
