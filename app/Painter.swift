@@ -16,6 +16,7 @@ final class Painter {
     private var strip: [[[UInt8]]]?                              // colors along each light instead; nil = one color
     private var brightness: Int?
     private var nap = 0                                          // seconds of the deck's own sleep timer before it was ours
+    private var mute = false                                     // it doesn't know that timer: not asked again until it is plugged in anew
     var onFace: ((Int, Int, CGImage) -> Void)?           // for the window; set and cleared with watch()
     func watch(_ f: ((Int, Int, CGImage) -> Void)?) { q.async { self.onFace = f } }
     var onWriteError: (() -> Void)?
@@ -70,21 +71,33 @@ final class Painter {
     }
 
     // ---------- state ----------
-    func attach(_ l: Link) { q.async { self.link = l; self.asleep = false; self.sendBrightness(); self.repaint(); self.stayAwake() } }
+    func attach(_ l: Link) { q.async { self.link = l; self.asleep = false; self.mute = false; self.sendBrightness(); self.repaint(); self.stayAwake() } }
     /// The deck has a sleep timer of its own and probably keeps what Elgato's app set, so it could go dark in the middle of work. While it is ours,
-    /// only "Turn Off When Away" decides. It gets its time back when the Mac sleeps or another program takes over
+    /// only "Turn Off When Away" decides. It gets its time back when the Mac sleeps or another program takes over.
+    /// First the keys, then this: a deck that doesn't know the timer must not keep anyone waiting. Without a proper answer it is told nothing
     private func stayAwake() {
-        guard let link else { return }
-        let had = link.ask(Board.now.napID), s = had.flatMap(Board.nap)
-        if let s, s > 0 { nap = s }
-        if s == 0 { return }
-        let ok = link.feature(Board.now.nap(0))
-        log("the deck's own sleep timer: \(s.map { "\($0) s" } ?? "unreadable \(had.map { $0.prefix(8).map { String($0) }.joined(separator: " ") } ?? "")"), \(ok ? "off now" : "could not be switched off")")
+        guard let l = link, !mute else { return }
+        q.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, self.link === l, !self.asleep else { return }
+            let b = Board.now, t = Date()
+            func say(_ s: String) { log("the deck's own sleep timer: \(s) (\(Int(-t.timeIntervalSinceNow * 1000)) ms)") }
+            l.ask(b.napID) { a in self.q.async {
+                guard self.link === l, !self.asleep else { return }
+                guard let s = a.flatMap(b.nap) else { self.mute = true; return say("no proper answer\(a.map { ", " + $0.prefix(8).map { String($0) }.joined(separator: " ") } ?? ""), left alone") }
+                if s == 0 { return say("already off") }
+                self.nap = s
+                l.tell(b.nap(0)) { ok in self.q.async {
+                    guard self.link === l else { return }
+                    if !ok { self.nap = 0; self.mute = true }
+                    say("\(s) s, \(ok ? "off now" : "could not be switched off")")
+                } }
+            } }
+        }
     }
     private func mayNap() { if nap > 0, let link { _ = link.feature(Board.now.nap(nap)) } }
     /// another model: nothing that was drawn for the old one may reach it
     func change(to b: Board) {
-        q.sync { link = nil; nap = 0; shown = [:]; light = [[0, 0, 0], [0, 0, 0]]; strip = nil; lock.lock(); waiting = [:]; lock.unlock(); Board.now = b }
+        q.sync { link = nil; nap = 0; mute = false; shown = [:]; light = [[0, 0, 0], [0, 0, 0]]; strip = nil; lock.lock(); waiting = [:]; lock.unlock(); Board.now = b }
     }
     /// show the Elgato logo and let go
     func detach(logo: Bool) { q.sync { if logo, let l = link { _ = l.feature(Board.now.logo); mayNap() }; link = nil } }

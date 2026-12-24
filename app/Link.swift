@@ -53,8 +53,8 @@ extension Board {
     /// the deck's own sleep timer: seconds until it goes dark by itself, 0 never. It lives in the deck and stays what another program made it
     func nap(_ s: Int) -> [UInt8] { (mini ? [0x0b, 0xa2] : [0x03, 0x0d]) + (0..<4).map { UInt8(s >> (8 * $0) & 255) } }
     var napID: UInt8 { mini ? 0xa3 : 0x0a }
-    /// what the deck answers when asked for it: ID, length, seconds
-    static func nap(_ p: [UInt8]) -> Int? { p.count >= 6 && p[1] == 4 ? (0..<4).reduce(0) { $0 | Int(p[2 + $1]) << (8 * $1) } : nil }
+    /// what the deck answers when asked for it: ID, length, seconds. A real Neo sent our own last command back instead (3 8 90): that is no answer
+    func nap(_ p: [UInt8]) -> Int? { p.count >= 6 && p[0] == napID && p[1] == 4 ? (0..<4).reduce(0) { $0 | Int(p[2 + $1]) << (8 * $1) } : nil }
     func light(_ v: Int) -> [UInt8] { let b = UInt8(max(5, min(100, v))); return mini ? [0x05, 0x55, 0xaa, 0xd1, 0x01, b] : [0x03, 0x08, b] }
 }
 
@@ -90,8 +90,10 @@ protocol Link: AnyObject {
     var onGone: (() -> Void)? { get set }
     func write(_ ps: [[UInt8]]) -> Bool
     func feature(_ head: [UInt8]) -> Bool
-    /// asks the deck for something, nil: no answer
-    func ask(_ id: UInt8) -> [UInt8]?
+    /// asks the deck for something, nil: no answer. Nobody waits: it comes later on some thread, after a second at most, or never if the deck is gone
+    func ask(_ id: UInt8, _ done: @escaping ([UInt8]?) -> Void)
+    /// a command it may not know, the same way
+    func tell(_ head: [UInt8], _ done: @escaping (Bool) -> Void)
     func close()
 }
 
@@ -163,12 +165,28 @@ final class DeckDevice: Link {
         return true
     }
     func feature(_ head: [UInt8]) -> Bool {
-        let p = head + [UInt8](repeating: 0, count: 32 - head.count)
-        return !isClosed && IOHIDDeviceSetReport(dev, kIOHIDReportTypeFeature, CFIndex(p[0]), p, p.count) == kIOReturnSuccess
+        let p = head + [UInt8](repeating: 0, count: 32 - head.count), t = Date()
+        let ok = !isClosed && IOHIDDeviceSetReport(dev, kIOHIDReportTypeFeature, CFIndex(p[0]), p, p.count) == kIOReturnSuccess
+        if t.timeIntervalSinceNow < -0.5 { log(String(format: "the deck took %.1f s for command %d %d%@", -t.timeIntervalSinceNow, p[0], p[1], ok ? "" : ", refused")) }
+        return ok
     }
-    func ask(_ id: UInt8) -> [UInt8]? {
-        var p = [UInt8](repeating: 0, count: 32), n = CFIndex(p.count); p[0] = id
-        return !isClosed && IOHIDDeviceGetReport(dev, kIOHIDReportTypeFeature, CFIndex(id), &p, &n) == kIOReturnSuccess ? Array(p.prefix(max(0, n))) : nil
+    /// A command nobody waits for. macOS lets only one plain command at a time through to the deck, and one without an answer takes it seconds:
+    /// so long no picture gets through either, not even from another thread. This way it doesn't stand in line and gives up after a second
+    private final class Later {
+        let p = UnsafeMutablePointer<UInt8>.allocate(capacity: 32), done: (IOReturn, [UInt8]) -> Void
+        var n: CFIndex = 32
+        init(_ head: [UInt8], _ d: @escaping (IOReturn, [UInt8]) -> Void) { done = d; for i in 0..<32 { p[i] = i < head.count ? head[i] : 0 } }
+        deinit { p.deallocate() }
+        static let limit: CFTimeInterval = 1000              // in milliseconds
+        static let back: IOHIDReportCallback = { c, r, _, _, _, p, n in Unmanaged<Later>.fromOpaque(c!).takeRetainedValue().done(r, r == kIOReturnSuccess ? Array(UnsafeBufferPointer(start: p, count: max(0, min(32, n)))) : []) }
+    }
+    func ask(_ id: UInt8, _ done: @escaping ([UInt8]?) -> Void) {
+        let l = Later([id]) { r, p in done(r == kIOReturnSuccess ? p : nil) }, c = Unmanaged.passRetained(l)
+        if isClosed || IOHIDDeviceGetReportWithCallback(dev, kIOHIDReportTypeFeature, CFIndex(id), l.p, &l.n, Later.limit, Later.back, c.toOpaque()) != kIOReturnSuccess { c.release(); done(nil) }
+    }
+    func tell(_ head: [UInt8], _ done: @escaping (Bool) -> Void) {
+        let l = Later(head) { r, _ in done(r == kIOReturnSuccess) }, c = Unmanaged.passRetained(l)
+        if isClosed || IOHIDDeviceSetReportWithCallback(dev, kIOHIDReportTypeFeature, CFIndex(head[0]), l.p, 32, Later.limit, Later.back, c.toOpaque()) != kIOReturnSuccess { c.release(); done(false) }
     }
     /// returns once the deck is really free for another program
     func close() {
@@ -192,6 +210,7 @@ final class FakeDeck: Link {
     private(set) var pics: [Int: CGImage] = [:], lights: [Int: [UInt8]] = [:], count: [Int: Int] = [:], errors = 0
     private var strips: [Int: CGImage] = [:]                  // touch lights lit by a picture (gradients)
     private(set) var nap = 900                                // its own sleep timer, as another program left it
+    static var mute = false                                   // like a real Neo: doesn't know the sleep timer, and a plain command for it takes 10 seconds
     private let lock = NSLock()
     private var closed = false
 
@@ -232,13 +251,21 @@ final class FakeDeck: Link {
     func feature(_ h: [UInt8]) -> Bool {
         lock.lock(); defer { lock.unlock() }
         if closed { return false }
-        if Array(h.prefix(2)) == Array(board.nap(0).prefix(2)) { nap = Board.nap([0, 4] + h[2...]) ?? -1; return true }
+        if Array(h.prefix(2)) == Array(board.nap(0).prefix(2)) {
+            if FakeDeck.mute { print("HELD UP"); Thread.sleep(forTimeInterval: 10); return false }
+            nap = board.nap([board.napID, 4] + h[2...]) ?? -1; return true
+        }
         if board.mini { if h[0] == 0x0b { pics = [:] }; return true }
         if h[1] == 0x06 { lights[Int(h[2])] = Array(h[3...5]); strips[Int(h[2])] = nil }
         if h[1] == 0x05 || h[1] == 0x02 { pics = [:] }
         return true
     }
-    func ask(_ id: UInt8) -> [UInt8]? { lock.lock(); defer { lock.unlock() }; return closed || id != board.napID ? nil : [id, 4] + board.nap(nap)[2...] }
+    func ask(_ id: UInt8, _ done: @escaping ([UInt8]?) -> Void) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + (FakeDeck.mute ? 1 : 0.01)) { [self] in
+            lock.lock(); let a: [UInt8]? = closed || id != board.napID ? nil : FakeDeck.mute ? [3, 8, 90, 0, 0, 0, 0, 0] : [id, 4] + board.nap(nap)[2...]; lock.unlock(); done(a)
+        }
+    }
+    func tell(_ h: [UInt8], _ done: @escaping (Bool) -> Void) { DispatchQueue.global().async { [self] in if FakeDeck.mute { print("TOLD") }; done(!FakeDeck.mute && feature(h)) } }
     /// rows and columns swapped back
     private static func swapped(_ im: CGImage) -> CGImage? {
         let (n, p) = Mini.pixels(im), g = Glass.context(n, n), out = g.data!.bindMemory(to: UInt8.self, capacity: n * n * 4)

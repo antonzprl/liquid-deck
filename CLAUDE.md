@@ -97,7 +97,7 @@ A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`,
 
 "Turn Off When Away" uses the same black as when the Mac sleeps (`Painter.sleep`). The first press only wakes the deck. The focus timer and dictation count as someone being there.
 
-Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's USB documentation) and probably keeps what Elgato's app set (not seen on a real one yet, the log says what it was: "the deck's own sleep timer"). `Painter.stayAwake` switches it off while the deck is ours, or it could go dark in the middle of work. `Painter.mayNap` gives the old time back when the Mac sleeps or the app lets go.
+Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's USB documentation) and probably keeps what Elgato's app set. `Painter.stayAwake` switches it off while the deck is ours, or it could go dark in the middle of work. The log says what came of it: "the deck's own sleep timer". A real Neo gave no proper answer on three of four starts (2026-12-24), it sent our own last command back (`3 8 90`). Then it is left alone. `mute on` makes a simulated deck behave like that. `Painter.mayNap` gives the old time back when the Mac sleeps or the app lets go.
 
 ## Learned the hard way
 
@@ -133,6 +133,7 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 - Photographing our own window needs no Screen Recording permission, but stops while the display sleeps. `GlassRoom.simple()` covers that.
 - macOS sometimes keeps bending the old wallpaper after it changed. `SceneInput.below` rebuilds the glass then.
 - The pressed key must lie below its neighbours when drops flow together, or it bends their icons.
+- macOS lets only one plain command (`DeckDevice.feature`) at a time through to the deck. One without an answer takes seconds, and until then no picture gets through, not even from another thread (seen in Apple's IOHIDFamily: everything goes through one gate). In 2.17.2 to 2.20.0 that most likely held up the keys for the first 10 seconds after a start. Anything a deck may not know goes through `ask` and `tell`, which don't stand in line and give up after a second, and only after the keys are drawn. The log says when a plain command took more than half a second.
 - Globals in `main.swift` start in file order.
 - The app's name must not start with "Claude": such processes count as dictation using the microphone.
 - Sign with the same certificate every time, or macOS asks for all permissions again.

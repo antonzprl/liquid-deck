@@ -23,6 +23,7 @@ board mini
 wait 2.5
 state
 snap mini
+wait 1
 nap
 choose classic
 wait 2.5
@@ -41,8 +42,21 @@ wait .3
 nap
 wake
 wait .5
-nap
 snap awake
+wait 3
+nap
+unplug
+mute on
+wait .3
+plug
+wait 3.4
+down 3
+wait .3
+snap mute
+up 3
+wait 1
+nap
+mute off
 board neo
 wait 2.5
 state
