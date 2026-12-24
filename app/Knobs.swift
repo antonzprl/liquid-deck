@@ -41,7 +41,8 @@ final class Knobs: ObservableObject {
     var brightness = 75.0
     private(set) var kinds: [String] = [], angle: [Double] = []
     private var info: [String: [String: Any]] = [:]
-    private var grow: [Double] = [], speed: [Double] = [], until: [Date] = [], level: [Double] = [], down: [Bool] = []
+    private var grow: [Double] = [], speed: [Double] = [], until: [Date] = [], level: [Double] = []
+    private(set) var down: [Bool] = []
     private var loud: [String: Double] = [:]        // channel of Wave Link -> how loud it is
     private var timer: Timer?, last = Date()
     static let stay = 1.0                       // seconds a field stays big after the last turn

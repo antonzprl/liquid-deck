@@ -18,6 +18,15 @@ snap second
 window
 wait 1
 shot window
+wait .5
+try on
+wait 3
+tilt
+at 2
+wait .3
+shot space
+try off
+wait .8
 key 20 {"kind": "lamp"}
 pick 20 2
 wait .6

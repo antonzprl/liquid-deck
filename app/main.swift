@@ -33,6 +33,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--nap") { exit(DeckDevice.nap(I
 if let i = CommandLine.arguments.firstIndex(of: "--savers") { let a = Array(CommandLine.arguments[(i + 1)...]); exit(Saver.drafts(a[0], .of(a[1]), a[2], a.count > 3 ? a[3] : nil)) }
 
 /// draws icons of Icon Composer as pictures, to compare them with Apple's: --icon NAME.icon normal|dark|clear|tinted SIDE OUT.png, as many as you like
+if let i = CommandLine.arguments.firstIndex(of: "--solid") { let a = Array(CommandLine.arguments[(i + 1)...]); exit(Render.drafts(a[0], a.count > 1 ? [.of(a[1])] : Board.all, a.dropFirst(2).compactMap(Double.init))) }          // FOLDER [MODEL [YAW PITCH]]
 if let i = CommandLine.arguments.firstIndex(of: "--icon") { exit(IconFile.compare(Array(CommandLine.arguments.dropFirst(i + 1)))) }
 
 /// tests only: looks active without taking the keyboard away (Liquid Glass is drawn fully only in the active window)
@@ -204,7 +205,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         Motion.shared.reset(); follow()
         host.env["NEO_PX"] = String(b.px)
         if !studio.boards.contains(where: { $0 === b }) { studio.boards = Board.all.filter { x in x === b || studio.boards.contains { $0 === x } }; saveBoards() }
-        if FAKE == nil { store.set(b.id, forKey: "board") }
+        if FAKE == nil { store.set(b.id, forKey: "board"); DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.measure() } }          // the large ones cost more to draw
     }
     var elgatoRuns: Bool { FAKE == nil && (!NSRunningApplication.runningApplications(withBundleIdentifier: ELGATO).isEmpty || Date() < elgatoUntil) }
     func tick() {
@@ -538,10 +539,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         print("SHOT \(name) \(code)")
     }
-    /// window points from the top left: x y, or x y x2 y2 for a drag
-    func mouse(_ a: [Double], lift: Bool = true, in q: NSWindow? = nil) {
+    /// window points from the top left: x y, or x y x2 y2 for a drag, or every point of a way
+    func mouse(_ a: [Double], way: [(Double, Double)]? = nil, lift: Bool = true, in q: NSWindow? = nil) {
         guard let w = q ?? window else { return }
-        let h = w.contentView!.bounds.height, pts = a.count == 2 ? [(a[0], a[1])] : (0...12).map { (a[0] + (a[2] - a[0]) * Double($0) / 12, a[1] + (a[3] - a[1]) * Double($0) / 12) }
+        let h = w.contentView!.bounds.height, b = a.count == 4 ? a : a + a
+        let pts: [(Double, Double)] = way ?? (a.count == 2 ? [(a[0], a[1])] : (0...12).map { i in let k = Double(i) / 12; return (b[0] + (b[2] - b[0]) * k, b[1] + (b[3] - b[1]) * k) })
         func send(_ t: NSEvent.EventType, _ p: (Double, Double)) {
             if let e = NSEvent.mouseEvent(with: t, location: NSPoint(x: p.0, y: h - p.1), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { w.sendEvent(e) }
         }
@@ -643,7 +645,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "mute": FakeDeck.mute = w[1] == "on"
                     case "try": studio.trying = w[1] == "on"
                     case "tilt": print("TILT \(String(format: "%.2f", Tilt.seen)) yaw=\(Int(Tilt.pose.yaw.rounded())) pitch=\(Int(Tilt.pose.pitch.rounded()))")
-                    case "at": let i = Int(w[1])!, b = Board.now, k = studio.neo.width / b.face.width, r = i < b.keys ? Studio.rect(i) : CGRect(x: b.pad.x + (i == b.keys ? 51 : 429), y: b.pad.y + 291, width: 0, height: 0), p = Tilt.shown(CGPoint(x: r.midX, y: r.midY), b.face); mouse([studio.neo.minX + p.x * k, studio.neo.minY + p.y * k])       // click a key where it is in space
+                    case "at" where w[1].hasPrefix("d"): let p = studio.middle(of: Int(w[1].dropFirst())!); mouse([p.x, p.y])          // a dial where it is in space
+                    case "at" where w[1].hasPrefix("s"): let b = Board.now, k = studio.neo.width / b.face.width, r = Studio.rect(b.bar), p = Tilt.shown(CGPoint(x: r.minX + r.width * (Double(w[1].dropFirst())! + 0.5) / Double(b.dials), y: r.midY), b, z: 0); mouse([studio.neo.minX + p.x * k, studio.neo.minY + p.y * k])          // its field on the touch strip
+                    case "around": let c = studio.middle(of: Int(w[1])!), r = Solid.dial * Board.now.mm * studio.neo.width / Board.now.face.width * 0.6; mouse([], way: (0...12).map { let a = Double(w[2])! * Double($0) / 12 * .pi / 180; return (c.x + r * cos(a), c.y + r * sin(a)) })          // drag around a dial: which one, degrees
+                    case "at": let i = Int(w[1])!, b = Board.now, k = studio.neo.width / b.face.width, r = i < b.keys ? Studio.rect(i) : CGRect(x: b.pad.x + (i == b.keys ? 51 : 429), y: b.pad.y + 291, width: 0, height: 0), p = Tilt.shown(CGPoint(x: r.midX, y: r.midY), b); mouse([studio.neo.minX + p.x * k, studio.neo.minY + p.y * k])       // click a key where it is in space
                     case "gpu": let z = Double(w[1])!, q = CGSize(width: 1078 * z, height: 786 * z); Render.shared?.time(q, light: false) { a in Render.shared?.time(q, light: true) { print(String(format: "GPU full %.2f light %.2f ms", a, $0)) } }
                     case "sleep": sleep()
                     case "wake": wake()

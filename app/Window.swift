@@ -249,8 +249,8 @@ struct NeoView: View {
                     RoundedRectangle(cornerRadius: 13 * k, style: .continuous).stroke(s.overBar ? Color(hex: "#0a84ff") : .white, lineWidth: s.overBar ? 4 : 2.5).frame(width: 238 * k, height: 61 * k).position(x: r.midX * k, y: r.midY * k).allowsHitTesting(false).zIndex(6)
                 }
                 if b.dials > 0 {
-                    StripView(s: s, faces: s.faces, knobs: s.deck.knobs, k: k).frame(width: b.strip.width * k, height: b.strip.height * k).offset(x: 24 * k, y: (24 + b.strip.minY) * k)
-                    ForEach(0..<b.dials, id: \.self) { i in KnobView(s: s, knobs: s.deck.knobs, i: i, k: k).position(x: b.knob(i).x * k, y: b.knob(i).y * k) }
+                    StripView(s: s, faces: s.faces, knobs: s.deck.knobs, k: k).frame(width: b.strip.width * k, height: b.strip.height * k).offset(x: (b.pad.x + b.strip.minX) * k, y: (b.pad.y + b.strip.minY) * k)
+                    ForEach(0..<b.dials, id: \.self) { i in KnobView(s: s, knobs: s.deck.knobs, i: i, k: k).position(x: b.knob(i).x * k, y: b.knob(i).y * k).zIndex(6) }          // above the case
                 }
                 if b.touch { ForEach(0..<2, id: \.self) { i in TouchView(s: s, lamps: s.deck.lamps, side: i, k: k).offset(x: (b.pad.x + (i == 0 ? 3 : 381)) * k, y: (b.pad.y + 272) * k).zIndex(6) } }
                 ForEach(s.page.items()) { it in KeyItem(s: s, faces: s.faces, it: it, k: k).zIndex(s.drag?.from == it.slot ? 8 : s.landed?.slot == it.slot || s.settling == it.slot ? 7 : s.alive.owner == "\(s.page.id)-\(it.slot)" ? 1 : 2) }
@@ -264,7 +264,7 @@ struct NeoView: View {
                 }
             }
             .frame(width: f.width * k, height: f.height * k).opacity(tilted ? 0 : 1)
-            if tilted { TryNeo(s: s, lamps: s.deck.lamps, pressed: s.deck.touched, k: k) { if !(s.trying && Tilt.works) { tilted = false } } }
+            if tilted { TryNeo(s: s, lamps: s.deck.lamps, pressed: s.deck.touched, knobs: s.deck.knobs, k: k) { if !(s.trying && Tilt.works) { tilted = false } } }
             if s.trying { PressPad(s: s).frame(width: f.width * k, height: f.height * k) }         // its own size: else it grows with the drawing of Try and covers the switch and the pages
             }
             .frame(width: f.width * k, height: f.height * k)
@@ -467,12 +467,15 @@ struct KnobView: View {
     var body: some View {
         func fill(_ a: String, _ b: String) -> LinearGradient { LinearGradient(colors: [Color(hex: a), Color(hex: b)], startPoint: .top, endPoint: .bottom) }
         let kind = Knob.of(s.page.knob(i))
+        let wide = Solid.dial * Board.now.mm * 2          // the case has its dials already
         return ZStack {
-            Circle().fill(Color(hex: "#0c0c0e")).frame(width: 92 * k, height: 92 * k)
-            Circle().fill(fill("#5a5c64", "#2b2c31")).frame(width: 84 * k, height: 84 * k).shadow(color: .black.opacity(0.6), radius: 6 * k, y: 5 * k)
-            Circle().fill(fill("#35363c", "#43454c")).frame(width: 70 * k, height: 70 * k)
-            Capsule().fill(.white.opacity(0.7)).frame(width: 4 * k, height: 14 * k).offset(y: -25 * k).rotationEffect(.degrees(knobs.angle.indices.contains(i) ? knobs.angle[i] : 0))
-            Circle().stroke(.white, lineWidth: 2.5).frame(width: 98 * k, height: 98 * k).opacity(s.pick == .dial(i) ? 1 : over && !s.trying ? 0.35 : 0)
+            if Board.now.art == nil {
+                Circle().fill(Color(hex: "#0c0c0e")).frame(width: 92 * k, height: 92 * k)
+                Circle().fill(fill("#5a5c64", "#2b2c31")).frame(width: 84 * k, height: 84 * k).shadow(color: .black.opacity(0.6), radius: 6 * k, y: 5 * k)
+                Circle().fill(fill("#35363c", "#43454c")).frame(width: 70 * k, height: 70 * k)
+                Capsule().fill(.white.opacity(0.7)).frame(width: 4 * k, height: 14 * k).offset(y: -25 * k).rotationEffect(.degrees(knobs.angle.indices.contains(i) ? knobs.angle[i] : 0))
+            }
+            Circle().stroke(.white, lineWidth: 2.5).frame(width: (wide + 12) * k, height: (wide + 12) * k).opacity(s.pick == .dial(i) ? 1 : over && !s.trying ? 0.35 : 0)
         }
         .animation(.easeOut(duration: 0.12), value: knobs.angle)
         .contentShape(Circle()).onHover { over = $0 }.onTapGesture { s.pick = .dial(i) }.help("\(kind.name). Turn: \(kind.turn)")

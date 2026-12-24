@@ -1,2 +1,2 @@
-2.26.0
-Liquid Deck now updates itself. Your pages and settings stay.
+2.27.0
+Every Stream Deck is now there in 3D, also the +, + XL, XL, Classic and Mini: turn it with the mouse in Try, press its keys and turn its dials.

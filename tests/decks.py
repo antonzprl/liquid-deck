@@ -18,6 +18,7 @@ at(7,'closing the window did not give the Neo back its pages',board='neo',linked
 s={n:({int(x.split(':')[0]) for x in p.split()},e) for n,p,e in re.findall(r'^SNAP \S+/(\w+)\.png pictures=(.*?) ?lights.*packetErrors=(\d+)',t,re.M)}
 for n,w in (('mini',6),('classic',15),('awake',15),('neo',9)): need(s.get(n,({},0))==(set(range(w)),'0'),n+': not every key was drawn correctly')
 need(3 in s.get('press',({},0))[0],'press: key 3 did not move'); need('SHOT window 0' in t,'no picture of the window')
+need(re.findall(r'^TILT (\S+)',t,re.M)==['1.00']*2 and all('SHOT %s-space 0'%n in t for n in ('mini','classic')),'the Mini or the Classic is not shown in space')
 nap=re.findall(r'^NAP (\d+) bright=(\d+)',t,re.M); need([x[0] for x in nap]==['0','900','0','900'],"the deck's own sleep timer: %s"%nap)       # off, the Mac sleeps, off again, a deck that cannot
 # like the real Neo: it obeys a command but takes seconds to answer it. So few of them, and no key waits
 told=re.findall(r'^TOLD (\d+ \d+)',t,re.M); need(told[:2]==['3 8','3 13'] and set(told)=={'3 8','3 13'},'commands to a slow deck: %s'%told)

@@ -1,4 +1,4 @@
-# Builds a Stream Deck Neo in Blender and renders it with a real picture of Liquid Deck's glass on its display.
+# Builds a Stream Deck Neo in Blender and renders it with a real picture of Liquid Deck's glass on its display. The look `family` shows all models.
 #   NEO_WALL=WALLPAPER.png blender -b -P docs/render/neo.py -- SCREEN.png OUT.png [look] [width] [samples] [black|white] [save.blend]
 # SCREEN.png is what the test command `room` writes (NEO_UNIT=4 or 8, NEO_CLOCK=9:41), 480 x 320 key units. Looks: see LOOKS at the end.
 # README: `hero` and `close` (2560 128), `app` and `window` (2560 80), which need a picture of the window as NEO_WALL, taken with NEO_ZOOM=2. The looks on a desk need a picture for the monitor as NEO_WALL, and NEO_KIT: a folder with
@@ -6,6 +6,7 @@
 # potted_plant_04/ and binder_notebook/ (Blender files in 2k with their textures).
 # Body: x right, y up, z out of the face, in millimetres, 0,0 = middle of the face. 107 x 78 x 26 mm is Elgato's number,
 # the rest was measured on photos of a real one. The app builds the same shape in app/Solid.swift: change both together.
+# The other models are not written down here: `LiquidDeck --solid FOLDER` writes their shapes as MODEL.json, and `family` builds them from that.
 import bpy, sys, math, os
 from mathutils import Vector, Matrix
 
@@ -75,11 +76,11 @@ def slab(name, x, y, w, h, r, prof, mat, e=2.25, smooth=35, n=200):
     """prof: (inset, z) from the top to the bottom"""
     return loft(name, [[(x + px, y + py, z) for px, py in even(ring(w - 2 * i, h - 2 * i, max(0.05, r - i), n=90, e=e), n)] for i, z in prof], mat, smooth)
 
-def plane(name, x, y, z, w, h, mat, uv=None):
+def plane(name, x, y, z, w, h, mat, uv=None, of=(480, 320)):
     o = mesh(name, [(x - w / 2, y - h / 2, z), (x + w / 2, y - h / 2, z), (x + w / 2, y + h / 2, z), (x - w / 2, y + h / 2, z)], [(0, 1, 2, 3)], mat, 0)
     if uv:
         l = o.data.uv_layers.new(); x0, y0, x1, y1 = uv
-        for i, c in enumerate([(x0, y1), (x1, y1), (x1, y0), (x0, y0)]): l.data[i].uv = (c[0] / 480, 1 - c[1] / 320)
+        for i, c in enumerate([(x0, y1), (x1, y1), (x1, y0), (x0, y0)]): l.data[i].uv = (c[0] / of[0], 1 - c[1] / of[1])
     return o
 
 def cut(o, tools):
@@ -142,19 +143,18 @@ def smooth_loft(name, w, h, r, prof, mat, n=360, bow=0.0, e=2.3, angle=30):
     """prof: (inset, z). The rings keep their points above each other, so light runs over them without waves"""
     return loft(name, [[(x, y, z) for x, y in even(ring(w - 2 * i, h - 2 * i, max(2, r - i * 0.8), n=60, e=e, bow=bow * max(0, 1 - i / 18)), n)] for i, z in prof], mat, angle)
 
-def key(x, y, img, lift=0.0):
+def key(x, y, img, w=17.2, r=4.6, top=TOP, face=FACE, dip=0.12, uv=None, of=(480, 320), side=96 * U, corner=1.9):
     """a clear block with a rounded, slightly raised rim. It sits on a glossy black shaft with the display at its end"""
-    w, r = 17.2, 4.6
     def at(i): return even(ring(w - 2 * i, w - 2 * i, max(0.6, r - i), n=90, e=2.4), 288)
-    rim = [(0.5 * (1 - math.sin(t * math.pi / 2 / 12)), TOP - 0.5 * (1 - math.cos(t * math.pi / 2 / 12))) for t in range(13)]      # a quarter of a circle
-    inner = at(0.5); soft = lambda u: u * u * u * (u * (6 * u - 15) + 10); sink = lambda t: TOP - 0.12 * (1 - soft(max(0, (t - 0.5) / 0.5)))          # flat in the middle and without a kink at the rim, or the picture below gets hooks
+    rim = [(0.5 * (1 - math.sin(t * math.pi / 2 / 12)), top - 0.5 * (1 - math.cos(t * math.pi / 2 / 12))) for t in range(13)]      # a quarter of a circle
+    inner = at(0.5); soft = lambda u: u * u * u * (u * (6 * u - 15) + 10); sink = lambda t: top - dip * (1 - soft(max(0, (t - 0.5) / 0.5)))          # flat in the middle and without a kink at the rim, or the picture below gets hooks
     rings = [[(x + px * t, y + py * t, sink(t)) for px, py in inner] for t in [0.02] + [i / 26 for i in range(1, 26)]] + [[(x + px, y + py, z) for px, py in at(i)] for i, z in rim]
-    rings += [[(x + px, y + py, z) for px, py in at(i)] for i, z in [(0, FACE - 0.2), (0, FACE - 0.7), (0.12, FACE - 0.82)]]
+    rings += [[(x + px, y + py, z) for px, py in at(i)] for i, z in [(0, face - 0.2), (0, face - 0.7), (0.12, face - 0.82)]]
     cap = loft("key", rings, glass, 40)
-    q = (3 + 126 * COLS.index(x), 9 + 126 * ROWS.index(y))
-    d = plane("picture", x, y, FACE - 2.6, 96 * U, 96 * U, img, (q[0], q[1], q[0] + 96, q[1] + 96))
-    m = slab("shaft", x, y, 17.6, 17.6, 4.8, [(0, FACE - 0.9), (0, FACE - 2.7)], black)
-    cut(m, [slab("t", x, y, 14.0, 14.0, 1.9, [(-0.15, FACE), (-0.15, FACE - 0.95), (0, FACE - 1.2), (0, FACE - 4)], None)])
+    if not uv: q = (3 + 126 * COLS.index(x), 9 + 126 * ROWS.index(y)); uv = (q[0], q[1], q[0] + 96, q[1] + 96)
+    d = plane("picture", x, y, face - 2.6, side, side, img, uv, of)
+    m = slab("shaft", x, y, w + 0.4, w + 0.4, r + 0.2, [(0, face - 0.9), (0, face - 2.7)], black); o = w - 3.2
+    cut(m, [slab("t", x, y, o, o, corner, [(-0.15, face), (-0.15, face - 0.95), (0, face - 1.2), (0, face - 4)], None)])
     return [cap, d, m]
 
 def build(screen_light, lights):
@@ -205,6 +205,43 @@ def build(screen_light, lights):
     cable = bpy.data.objects.new("cable", cu); sc.collection.objects.link(cable); cu.materials.append(braid())
     return M
 
+def other(name, folder, screen_light):
+    """any other model, from the shape the app wrote and a picture of its displays (MODEL.png, from the test command `room`). It stands with its middle at 0, 0"""
+    import json
+    d = json.load(open(f"{folder}/{name}.json")); display = glow("display", screen_light, image=bpy.data.images.load(f"{folder}/{name}.png")); of = (d["wide"], d["high"]); face = d["face"]
+    body = loft("body", d["rings"], shell, 30); cap, hole, hr = d["cap"], d["hole"], d["holeRound"]; parts = [body]
+    lip = [(-0.35, face + 0.8), (-0.35, face + 0.05), (-0.2, face - 0.03), (-0.06, face - 0.12), (0, face - 0.3)]
+    tools = [slab("t", x, y, hole, hole, hr, lip + [(0, face - 5.5)], None, e=2.4, n=120) for x, y in d["keys"]]
+    if d["bar"]: x, y, w, h = d["bar"]; pw, ph, pr = d["pane"]; tools.append(slab("t", x, y, pw, ph, pr, [(-0.12, face + 0.5), (-0.12, face + 0.01), (0, face - 0.1), (0, face - 1.6)], None))
+    cut(body, tools)
+    m = body.modifiers.new("flat face", "WEIGHTED_NORMAL"); m.keep_sharp = True; m.weight = 100
+    for (x, y), q in zip(d["keys"], d["places"]):
+        f = slab("frame", x, y, hole - 0.01, hole - 0.01, hr - 0.01, [(0, face - 0.3), (0, face - 5.4)], black, e=2.4, n=120); cut(f, [slab("t", x, y, hole - 0.2, hole - 0.2, hr - 0.1, [(0, face + 1), (0, face - 3)], None, e=2.4, n=120)])
+        parts += [f] + key(x, y, display, cap, d["capRound"], d["top"], face, 0.3, (q[0], q[1], q[0] + 96, q[1] + 96), of, 96 / d["mm"], 1.7)
+    if d["bar"]:                  # black glass, the display lies directly under it
+        q = d["places"][-1]; parts.append(slab("bar frame", x0 := d["bar"][0], y0 := d["bar"][1], pw - 0.02, ph - 0.02, pr - 0.01, [(0, face - 0.9), (0, face - 1.5)], black))
+        parts += [slab("bar glass", x0, y0, pw - 0.06, ph - 0.06, pr - 0.03, [(0.25, face - 0.04), (0.08, face - 0.08), (0, face - 0.2), (0, face - 0.7)], glass), plane("bar picture", x0, y0, face - 0.85, q[2] / d["mm"], q[3] / d["mm"], display, (q[0], q[1], q[0] + q[2], q[1] + q[3]), of)]
+    n = 720
+    for x, y in d["dials"]:       # turned metal with ribs. Built around 0, so the grooves of its top run around its middle
+        def turned(i, z): return [((d["dial"] - i - k) * math.cos(t), (d["dial"] - i - k) * math.sin(t), z) for j in range(n) for t in (2 * math.pi * j / n,) for k in ((0.11 * (0.5 - 0.5 * math.cos(72 * t)) if i == 0 and z < d["knob"][0][1] - 1.2 else 0),)]
+        k = loft("dial", [turned(i, z) for i, z in d["knob"]], metal(), 40); k.matrix_world = Matrix.Translation((x * S, y * S, 0)); parts.append(k)
+    M = Matrix.Rotation(TILT, 4, "X"); bpy.context.view_layer.update()
+    for o in parts: o.matrix_world = M @ o.matrix_world
+    bpy.context.view_layer.update(); low = min((body.matrix_world @ v.co).z for v in body.data.vertices); up = Matrix.Translation((0, 0, 0.30 - low))
+    for o in parts: o.matrix_world = up @ o.matrix_world
+    M = up @ M; bpy.context.view_layer.update()
+    # its foot: a plain wedge from the back down to the table, nobody sees much of it
+    w, h = d["house"][0] * 0.72, d["house"][1]; at = lambda y: M @ Vector((0, y * S, (d["back"] + 1) * S)); a, b = at(-h * 0.46), at(h * 0.20); side_ = [(a.y, a.z), (b.y, b.z), (b.y + 0.9, b.z - 0.7), (b.y + 2.0, 0), (a.y - 0.2, 0)]
+    v = [(x / S, y / S, z / S) for x in (-w / 2 * S, w / 2 * S) for y, z in side_]; c = len(side_)
+    foot = mesh("base", v, [tuple(range(c)), tuple(reversed(range(c, 2 * c)))] + [(i, c + i, c + (i + 1) % c, (i + 1) % c) for i in range(c)], shell, 30); bv = foot.modifiers.new("round", "BEVEL"); bv.width = 0.12; bv.segments = 4; parts.append(foot)
+    return parts
+
+METAL = []
+def metal():
+    if METAL: return METAL[0]
+    m = principled("dial", (0.030, 0.030, 0.033), 0.32, Metallic=0.85, Anisotropic=0.75); t, n, k = nodes(m); g = n("ShaderNodeTangent"); g.direction_type = "RADIAL"; g.axis = "Z"; k(g.outputs[0], t.nodes["Principled BSDF"].inputs["Tangent"]); METAL.append(m); return m
+
+ONLY = os.environ.get("NEO_ONLY", "").split()          # family: only these models, to look at one
 STUDIO, RATIO, HALO, VIEW = False, 9 / 16, 1.0, "Khronos PBR Neutral"          # height of the picture, how much bright things glow
 CABLE, KIT, PHOTO, ISO = "away", "", False, 1.0          # ISO: how much the sensor has to amplify the light
 def diffuser(col):
@@ -224,7 +261,7 @@ def braid():
     return m
 
 # ---------- studio ----------
-GROUPS = dict(shell=("body", "base", "strut", "hinge", "sole", "cable"), keys=("key", "shaft", "frame", "bar frame", "bar glass"))
+GROUPS = dict(shell=("body", "base", "strut", "hinge", "sole", "cable", "dial"), keys=("key", "shaft", "frame", "bar frame", "bar glass"))
 def area(loc, size, power, color=(1, 1, 1), at=(0, 0, 3), sy=None, seen=True, on=None, skip=()):
     """on: "shell" lights only the case, "keys" only the clear keys and their holes, "neo" everything except the table"""
     l = bpy.data.lights.new("light", "AREA"); l.energy = power; l.color = color; l.size = size
@@ -280,15 +317,16 @@ def studio(back, strength, turn=0, z=40, rough=0.30):
     for l, uv in zip(w.data.uv_layers.active.data, [(0, 0), (1, 0), (1, 1), (0, 1)]): l.uv = uv
     w.matrix_world = R @ Matrix.Translation((0, back, z)) @ Matrix.Rotation(math.radians(90), 4, "X"); world((0.10, 0.07, 0.20), 0.05)
 
-def dusk(on="neo", power=1.0):
-    """the light of the studio pictures: two soft lamps above draw the hollow of the face, the dusk behind draws the edges, the keys shine by themselves"""
+def dusk(on="neo", power=1.0, far=1.0):
+    """the light of the studio pictures: two soft lamps above draw the hollow of the face, the dusk behind draws the edges, the keys shine by themselves. far: for more than one Neo everything is this much larger"""
+    def lamp(loc, size, p, color, sy, **k): area(tuple(c * far for c in loc), size * far, p * far * far, color, sy=sy * far, **k)
     B = shell.node_tree.nodes["Principled BSDF"].inputs; B["Base Color"].default_value = (0.012, 0.012, 0.013, 1); B["Roughness"].default_value = 0.40
     black.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.10          # the walls around the displays mirror them
-    area((13, 5, 38), 26, 6000 * power, (1.0, 0.90, 0.92), at=(0, 0, 4), sy=11, on="shell"); area((-15, 1, 38), 22, 4500 * power, (0.80, 0.78, 1.0), at=(0, 0, 4), sy=11, on="shell")
-    area((0, 30, 24), 46, 60000, (1.0, 0.72, 0.62), at=(0, 2, 7), sy=8, on="shell")          # behind: runs along the upper edge
-    area((34, 9, 10), 5, 22000, (1.0, 0.42, 0.22), at=(3, 0, 4), sy=22, on=on, skip=("cable",)); area((-34, 9, 11), 5, 22000, (0.48, 0.34, 1.0), at=(-3, 0, 4), sy=22, on=on)          # dusk on the right, night on the left
-    area((-9, 16, 26), 22, 6000, (1.0, 0.95, 0.97), at=(0, 0, 5), sy=2, on=on); area((2, -34, 6), 36, 6500, (0.80, 0.74, 1.0), at=(0, 0, 1), sy=3, on="shell")          # a thin line in the rims of the keys, and the front of the base
-    area((0, 30, 24), 46, 30000, (1.0, 0.80, 0.76), at=(0, 2, 7), sy=8, on="keys"); area((2, -34, 6), 36, 16000, (0.88, 0.84, 1.0), at=(0, 0, 4), sy=3, on="keys")          # from behind and from the front: only the rims mirror these, never the flat tops, so the displays stay clear
+    lamp((13, 5, 38), 26, 6000 * power, (1.0, 0.90, 0.92), at=(0, 0, 4), sy=11, on="shell"); lamp((-15, 1, 38), 22, 4500 * power, (0.80, 0.78, 1.0), at=(0, 0, 4), sy=11, on="shell")
+    lamp((0, 30, 24), 46, 60000, (1.0, 0.72, 0.62), at=(0, 2, 7), sy=8, on="shell")          # behind: runs along the upper edge
+    lamp((34, 9, 10), 5, 22000, (1.0, 0.42, 0.22), at=(3, 0, 4), sy=22, on=on, skip=("cable",)); lamp((-34, 9, 11), 5, 22000, (0.48, 0.34, 1.0), at=(-3, 0, 4), sy=22, on=on)          # dusk on the right, night on the left
+    lamp((-9, 16, 26), 22, 6000, (1.0, 0.95, 0.97), at=(0, 0, 5), sy=2, on=on); lamp((2, -34, 6), 36, 6500, (0.80, 0.74, 1.0), at=(0, 0, 1), sy=3, on="shell")          # a thin line in the rims of the keys, and the front of the base
+    lamp((0, 30, 24), 46, 30000, (1.0, 0.80, 0.76), at=(0, 2, 7), sy=8, on="keys"); lamp((2, -34, 6), 36, 16000, (0.88, 0.84, 1.0), at=(0, 0, 4), sy=3, on="keys")          # from behind and from the front: only the rims mirror these, never the flat tops, so the displays stay clear
 def hero():
     """the main picture: the black Neo at dusk"""
     build(1.25, PINK); studio(80, 0.62, 18, 27, 0.16); dusk()
@@ -297,6 +335,19 @@ def close():
     """so near that you see how thick the clear keys are, and the glass Liquid Deck draws inside them"""
     M = build(1.25, PINK); studio(80, 0.62, 18, 27, 0.16); dusk(); bpy.context.view_layer.update(); on = lambda x, y, z: M @ (Vector((x, y, z)) * S)
     camera(on(-33, -43, 62), on(1.5, 4.0, FACE), 53, 0.40, on(-4, 3, 0))
+
+def family():
+    """all six models on one table, seen from higher up, so the small ones don't hide the large ones. NEO_FAMILY: the folder with a MODEL.json and a MODEL.png for each"""
+    global RATIO; RATIO = 9 / 16; folder = os.environ["NEO_FAMILY"]; bpy.context.view_layer.update()
+    for name, (x, y, turn) in dict(plus=(-21.2, 11.0, 10), plusxl=(-1.4, 13.5, 0), xl=(21.2, 11.0, -10), classic=(-13.4, -15.0, 7), neo=(0.8, -16.0, 0), mini=(13.0, -15.0, -7)).items():
+        if ONLY and name not in ONLY: continue
+        had = set(sc.objects); other(name, folder, 1.15) if name != "neo" else build(1.15, PINK)
+        if "cable" in bpy.data.objects: bpy.data.objects.remove(bpy.data.objects["cable"])
+        T = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(math.radians(turn), 4, "Z"); bpy.context.view_layer.update()
+        for o in [o for o in sc.objects if o not in had]: o.matrix_world = T @ o.matrix_world
+    studio(68, 0.70, 0, 25, 0.18); dusk("neo", 1.3, 2.4)
+    area((0, -62, 92), 90, 13000, (1.0, 0.86, 0.92), at=(0, -6, 5), sy=26, on="shell")          # flat faces mirror what is above the viewer: without it the ones in front stay black
+    camera((0, -122, 42), (0, 0, 7.2), 66, 2.0, (0, -4, 5))
 
 def app(neo=True):
     """the window of the app (NEO_WALL, a picture of it with NEO_ZOOM=2) on the same table, with the Neo in front of it"""
@@ -496,7 +547,7 @@ def backlit():
     set_up(1.15, PINK, 520); table(); keyboard((-22.5, -2.5, 0), 3); mug((17.5, 14.5, 0), -30); succulent((-15, 36, 0), 0.62); scanned("binder_notebook", ("binder_notebook_closed",), (20.5, -5.5, 0), -14); crumbs(700)
     room(6, 5, 0.22); window((-62, 128, 86), (0, 0, 2), 75, 100, 300000, (0.95, 0.98, 1.0)); area((60, -90, 90), 90, 26000, (1, 0.93, 0.85), at=(0, 0, 3), seen=False)
     camera((-6.6, -30.5, 15.5), (0.9, 2.0, 6.5), 38, 0.080, (0, -0.4, 4.2)); sc.camera.rotation_euler.rotate_axis("Z", math.radians(0.9))
-LOOKS = dict(hero=hero, close=close, app=app, window=lambda: app(False), check=check, front=front, side=side, back=back, desk=desk, evening=evening, backlit=backlit)
+LOOKS = dict(hero=hero, close=close, family=family, app=app, window=lambda: app(False), check=check, front=front, side=side, back=back, desk=desk, evening=evening, backlit=backlit)
 LOOKS[LOOK]()
 
 # ---------- render ----------

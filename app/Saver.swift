@@ -301,7 +301,7 @@ final class Saver {
         let k: CGFloat = 1.5, g = Glass.context(Int(b.face.width * k), Int(b.face.height * k)), H = b.face.height
         for i in b.slots {
             guard let c = parts[GlassRoom.piece(i)] else { continue }
-            let art = b === Board.neo, r = i < b.keys ? Studio.rect(i).insetBy(dx: art ? -5 : 0, dy: art ? -5 : 0) : b.dials > 0 ? CGRect(x: 24, y: 24 + b.strip.minY, width: b.strip.width, height: b.strip.height) : Studio.barShown.0
+            let art = Board.cased, r = i < b.keys ? Studio.rect(i).insetBy(dx: art ? -5 : 0, dy: art ? -5 : 0) : b.dials > 0 ? Studio.rect(i) : Studio.barShown.0
             let to = CGRect(x: r.minX * k, y: (H - r.maxY) * k, width: r.width * k, height: r.height * k), z = (art ? 0 : i == b.bar ? 10 : 14) * k
             g.saveGState(); g.addPath(CGPath(roundedRect: to, cornerWidth: z, cornerHeight: z, transform: nil)); g.clip(); g.draw(c, in: to); g.restoreGState()
         }

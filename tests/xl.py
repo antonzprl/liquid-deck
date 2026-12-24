@@ -13,7 +13,8 @@ need(5 in s.get('press',({},0))[0],'press: key 5 did not move'); need({18,26}<=s
 k=[x.split(',') for x in re.findall(r'^STATE .*slots=(\S+)',t,re.M)]
 need([len(x) for x in k]==[32,8,32],'number of keys: %s'%[len(x) for x in k])
 need(len(k)==3 and k[0][31]=='folder' and (k[2][18],k[2][26],k[2][31])==('vol','-','blank'),'the XL did not keep its own layout')
-for n in ('window','neowindow','xlwindow'): need(f'SHOT {n} 0' in t,'no picture of the window: '+n)
+need('WOULD open Mail.app' in t and re.findall(r'^TILT (\S+)',t,re.M)==['1.00'],'not in space, or a click on a key there did not press Mail')
+for n in ('window','neowindow','xlwindow','space'): need(f'SHOT {n} 0' in t,'no picture of the window: '+n)
 need(all(os.path.exists(sys.argv[2]+'/'+f) for f in ('layout-xl.json',)),'layout not saved')
 m=re.search(r'TIMES.*',t); print('xl:','FAILED '+'; '.join(bad) if bad else 'ok,',m and m[0] or '')
 sys.exit(bool(bad))

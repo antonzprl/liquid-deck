@@ -45,15 +45,29 @@ pick dial 1
 wait .3
 shot panel
 try on
-wait .2
-click 360 550
+wait 2
+tilt
+at d0
 wait .4
 strip
-click 828 445
-drag 705 550 672 583
+around 2 85
 wait .7
 strip
+at d3
+wait .3
 shot trying
+at s2
+wait 2.3
+strip
+drag 480 118 560 160
+wait 1
+tilt
+shot turned
+at d2
+wait .3
+strip
+wait 1.5
+strip
 try off
 board neo
 wait 2

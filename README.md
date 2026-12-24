@@ -7,7 +7,7 @@ Liquid Glass for the Elgato Stream Deck Neo and XL, with beta support for the St
 <sub>Rendered image. The glass on the keys is drawn by Liquid Deck, at a higher resolution than the real display.</sub>
 
 - **Real Liquid Glass on the keys.** Every button bends the wallpaper behind it, swells when you press it, and can be adjusted: frost, depth, edges, light, color.
-- **Try before you plug in.** Add any supported model, set it up and press its buttons right in the window, even without owning it.
+- **Try before you plug in.** Add any supported model, set it up and press its buttons right in the window, even without owning it. Every model is there in 3D: turn it with the mouse, its keys go down and its dials turn.
 - **Dials and touch strip.** On the + models every dial has its own piece of glass on the strip. Turn it and the glass grows into a big slider: volume, Spotify, focus timer, pages, brightness, and the channels of Elgato Wave Link.
 - **Drag and drop.** Pull buttons and Infobars from the library onto the Neo. Everything saves by itself and can be undone.
 - **Your own buttons.** Open apps and websites, run Apple Shortcuts, press hotkeys, type text, or do several things in a row. Each with its own icon, color and name, and different actions for press, hold and double press. A button that opens an app is the app's real icon, or a symbol on glass if you prefer. Under Style the icon can also be Dark, Clear or Tinted in any color, as on the home screen of an iPhone.
@@ -27,9 +27,13 @@ Liquid Glass for the Elgato Stream Deck Neo and XL, with beta support for the St
 
 ![The Neo tipped back in Try mode](docs/try.jpg)
 
-<sub>Click Try and the Neo tips back. Its keys go down when you click them, or press them on the real one.</sub>
+<sub>Click Try and the Stream Deck tips back. Its keys go down when you click them, or press them on the real one.</sub>
 
 ![A Stream Deck + while its volume is being turned](docs/plus.jpg)
+
+![All six models running Liquid Deck: the +, the + XL and the XL behind the Classic, the Neo and the Mini](docs/all.jpg)
+
+<sub>Rendered image, all six at their real size to each other: the +, + XL and XL, in front of them the Classic, Neo and Mini.</sub>
 
 ## What you need
 
@@ -83,7 +87,7 @@ Quit Elgato's app if it runs. Liquid Deck steps aside while it is open, because 
 
 Click the gear at the top of the window, or press ⌘,.
 
-**Performance.** Low Power is for Macs that struggle with the 3D view and moving wallpapers. The glass on the keys stays, but moving wallpapers hold still, the Neo in Try is drawn more simply, and animations are less smooth. **Automatic** switches it on while your Mac is in Low Power Mode, gets hot or can't keep up, and if you like, whenever it runs on battery. You can also always use Full or Low Power, or switch off the 3D view.
+**Performance.** Low Power is for Macs that struggle with the 3D view and moving wallpapers. The glass on the keys stays, but moving wallpapers hold still, the Stream Deck in Try is drawn more simply, and animations are less smooth. **Automatic** switches it on while your Mac is in Low Power Mode, gets hot or can't keep up, and if you like, whenever it runs on battery. You can also always use Full or Low Power, or switch off the 3D view.
 
 **Screensaver.** When nobody uses the Mac or the Stream Deck for a while, the whole deck becomes one picture. **Clock** shows the time in big digits of glass, **Drops** lets drops of glass float over your wallpaper and flow together, **Silk** moves colored cloth. You can also add your own picture, animated GIF or video: it fills the whole deck, and a video plays without sound, over and over (the first 10 minutes of it). They run across every key, the Infobar or touch strip and the touch lights. The first press only brings your buttons back. Choose one behind the gear and press Start Now to see it. It is off until you do. **Adjust** below it changes how it looks, also while it runs: the bending, frost, edge light, rainbow edge and tint of the glass and how dark the wallpaper gets, the thickness of the digits and the date, the number, size and speed of the drops, and the colors, folds and light of the silk.
 

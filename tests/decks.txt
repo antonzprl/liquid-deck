@@ -8,14 +8,16 @@ state
 shot window
 pick page
 wait .3
-click 795 476
+at 5
 wait .5
 state
 try on
-wait .3
-click 594 275
+wait 2
+tilt
+shot mini-space
+at 1
 wait .5
-click 795 476
+at 5
 wait .8
 state
 try off
@@ -28,6 +30,11 @@ nap
 choose classic
 wait 2.5
 state
+try on
+wait 2
+tilt
+shot classic-space
+try off
 forget mini
 state
 board classic

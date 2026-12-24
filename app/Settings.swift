@@ -58,12 +58,12 @@ struct SettingsPanel: View {
             Picker("", selection: Binding(get: { p.power }, set: { p.power = $0 })) { Text("Automatic").tag(Power.Mode.auto); Text("Full").tag(Power.Mode.full); Text("Low Power").tag(Power.Mode.low) }
                 .pickerStyle(.segmented).labelsHidden().accessibilityLabel("Performance")
             Dot(now, power.why == nil ? "#30d158" : "#ffd60a")
-            Note("Low Power keeps the glass. Moving wallpapers hold still, the 3D Neo is drawn more simply, and animations are less smooth.")
+            Note("Low Power keeps the glass. Moving wallpapers hold still, the Stream Deck in Try is drawn more simply, and animations are less smooth.")
             if p.power == .auto {
                 Note("Automatic switches to it while your Mac is in Low Power Mode, gets hot or can’t keep up.")
                 if Power.hasBattery { Switch("Also on Battery", p.battery) { p.battery = $0 } }
             }
-            if Tilt.can { Switch("3D Neo in Try", p.solid) { p.solid = $0 } }
+            if Tilt.can { Switch("3D in Try", p.solid) { p.solid = $0 } }
         }
         Card("Stream Deck", "square.grid.2x2.fill") {
             HStack { Text("Brightness"); Spacer(minLength: 6); BrightnessSlider(s: s).frame(width: 130) }

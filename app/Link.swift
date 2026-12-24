@@ -307,7 +307,7 @@ final class FakeDeck: Link {
         if !up { cg.translateBy(x: W, y: H); cg.rotate(by: .pi) }         // the panel hangs upside down, so the pictures come out upright
         // in turned coordinates: origin = top right, x to the left, y down
         for (s, im) in p {
-            let z = CGFloat(board.px) / 96, q = board.place(s), r = CGRect(x: board.first.x + (q.minX - 3) * z, y: board.first.y + (q.minY - 9) * z, width: q.width * z, height: q.height * z)
+            let z = CGFloat(board.px) / 96, q = board.place(s), r = CGRect(x: board.first.x + (q.minX - board.place(0).minX) * z, y: board.first.y + (q.minY - 9) * z, width: q.width * z, height: q.height * z)
             cg.draw(im, in: up ? CGRect(x: r.minX, y: H - r.maxY, width: r.width, height: r.height) : CGRect(x: W - r.maxX, y: r.minY, width: r.width, height: r.height))
         }
         for (s, im) in st { cg.draw(im, in: CGRect(x: s == board.keys ? 381 : 3, y: 283, width: 96, height: 16)) }      // turned like the keys, so it comes out the right way

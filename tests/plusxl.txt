@@ -14,4 +14,12 @@ wait .3
 plug
 wait .6
 snap replug
+window
+wait 2
+try on
+wait 3
+tilt
+at 1
+wait .3
+shot space
 times

@@ -35,11 +35,12 @@ enum Walls {
     private static var ready = Set<String>()
     /// the wallpaper for a model other than the Neo, cut on the first use
     private static func cut(_ w: String, _ b: Board) -> String {
-        let std = isBuiltIn(w), dir = "\(BASE)/walls-\(b.id)/" + (std ? "v\(Scenery.version)-" : "") + w, fm = FileManager.default
+        let std = isBuiltIn(w), dir = b.cuts + "/" + (std ? "v\(Scenery.version)-" : "") + w, fm = FileManager.default
         if ready.contains(dir) { return dir }
         if !fm.fileExists(atPath: dir + (calculated ? "/tile/done" : "/bg/done")) {
             guard let im = std ? Scenery.picture(w, b) : Glass.load("\(photos)/\(w)/full.jpg") else { return std ? dir : cut("std-violet", b) }
             let t = Date(); _ = make(im, dir, b, glass: calculated); log("wallpaper \(w) cut for \(b.name) in \(Int(-t.timeIntervalSinceNow * 1000)) ms")
+            if b.dials > 0 { try? fm.removeItem(atPath: "\(BASE)/walls-\(b.id)") }          // the old cuts, made by the app itself
         }
         ready.insert(dir)
         return dir
@@ -211,7 +212,7 @@ enum Walls {
     }
     /// the whole deck in pixels: keys 288, gaps 100, and 250 for the Infobar
     /// models with a touch strip: everything 3 times its key units, the strip included
-    static func size(_ b: Board) -> (Int, Int) { b.dials > 0 ? (Int(b.strip.width * 3), Int((b.strip.maxY - 9) * 3)) : (b.cols * 388 - 100, b.rows * 388 - 100 + (b.infobar ? 250 : 0)) }
+    static func size(_ b: Board) -> (Int, Int) { b.dials > 0 ? (Int(b.width * 3), Int((b.strip.maxY - 9) * 3)) : (b.cols * 388 - 100, b.rows * 388 - 100 + (b.infobar ? 250 : 0)) }
     /// where each piece of a wallpaper lies in the whole deck (pixels as in `size`, from the top left), scaled by k:
     /// the keys, the gaps between pairs of rows, the Infobar or the touch strip, and what lies behind the touch lights
     static func pieces(_ b: Board, _ k: Double = 1) -> [(String, CGRect)] {
@@ -223,7 +224,7 @@ enum Walls {
             for p in 0..<b.rows / 2 { r.append(("c\(c)gap\(nth(p))", CGRect(x: x, y: p * 2 * dy + 288, width: 288, height: dy - 288))) }
         }
         if b.infobar { r.append(("infobar", CGRect(x: (W - 696) / 2, y: H - 150, width: 696, height: 150))) }       // 232 x 50 at 1.5 times the size of the keys' pixels
-        if free { let y = Int((b.strip.minY - 9) * 3); r.append(("strip", CGRect(x: 0, y: y, width: W, height: H - y))) }
+        if free { let y = Int((b.strip.minY - 9) * 3); r.append(("strip", CGRect(x: Int(b.strip.minX * 3), y: y, width: Int(b.strip.width * 3), height: H - y))) }
         if b.touch { for (i, c) in [0, b.cols - 1].enumerated() { r.append(("touch\(i)", CGRect(x: c * 388, y: H - 150, width: 288, height: 150))) } }   // beside the Infobar, behind the touch lights
         return k == 1 ? r : r.map { ($0.0, CGRect(x: ($0.1.minX * k).rounded(), y: ($0.1.minY * k).rounded(), width: ($0.1.width * k).rounded(), height: ($0.1.height * k).rounded())) }
     }

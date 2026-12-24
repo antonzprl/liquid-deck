@@ -89,22 +89,30 @@ final class Studio: ObservableObject {
     func spot(at p: CGPoint) -> Int? {
         let b = Board.now, k = neo.width / b.face.width
         var p = p
-        if trying, Tilt.works, k > 0 { let q = Tilt.flat(CGPoint(x: (p.x - neo.minX) / k, y: (p.y - neo.minY) / k), b.face); p = CGPoint(x: neo.minX + q.x * k, y: neo.minY + q.y * k) }
+        if trying, Tilt.works, k > 0 { let q = Tilt.flat(CGPoint(x: (p.x - neo.minX) / k, y: (p.y - neo.minY) / k), b); p = CGPoint(x: neo.minX + q.x * k, y: neo.minY + q.y * k) }
         if b.touch, k > 0 { for i in 0..<2 { if CGRect(x: neo.minX + (b.pad.x + (i == 0 ? 3 : 381)) * k, y: neo.minY + (b.pad.y + 272) * k, width: 96 * k, height: 38 * k).contains(p) { return b.keys + i } } }
         return slot(at: p)
     }
     // ---------- dials ----------
-    func middle(of i: Int) -> CGPoint { let b = Board.now, k = neo.width / b.face.width, p = b.knob(i); return CGPoint(x: neo.minX + p.x * k, y: neo.minY + p.y * k) }
-    func onStrip(_ p: CGPoint) -> Bool { let b = Board.now, k = neo.width / b.face.width, r = b.strip.offsetBy(dx: 24, dy: 24); return b.dials > 0 && CGRect(x: neo.minX + r.minX * k, y: neo.minY + r.minY * k, width: r.width * k, height: r.height * k).contains(p) }
+    /// point of the window -> key units on the deck, and back. z: how high it is in space, in mm above the face
+    private func deck(_ p: CGPoint, _ z: Double) -> CGPoint { let b = Board.now, k = neo.width / b.face.width, q = CGPoint(x: (p.x - neo.minX) / k, y: (p.y - neo.minY) / k); return trying && Tilt.works ? Tilt.flat(q, b, z: z) : q }
+    /// middle of a dial's top in the window
+    func middle(of i: Int) -> CGPoint {
+        let b = Board.now, k = neo.width / b.face.width, p = trying && Tilt.works ? Tilt.shown(b.knob(i), b, z: Solid.dialTop) : b.knob(i)
+        return CGPoint(x: neo.minX + p.x * k, y: neo.minY + p.y * k)
+    }
+    func onStrip(_ p: CGPoint) -> Bool { Board.now.dials > 0 && Studio.rect(Board.now.bar).contains(deck(p, 0)) }
     /// the dial under a point of the window, or the one whose field on the strip is there
     func knob(at p: CGPoint) -> Int? {
-        let b = Board.now, k = neo.width / b.face.width
-        guard b.dials > 0, k > 0 else { return nil }
+        let b = Board.now
+        guard b.dials > 0, neo.width > 0 else { return nil }
         if onStrip(p) {
-            let z = b.strip.height / 80 * k, f = StripLayer.fields(deck.knobs.faces(store.layout, page).map(\.grow))
-            return f.firstIndex { p.x - neo.minX - 24 * k < ($0.maxX + 5) * z } ?? b.dials - 1
+            let z = b.strip.height / 80, f = StripLayer.fields(deck.knobs.faces(store.layout, page).map(\.grow)), x = deck(p, 0).x - Studio.rect(b.bar).minX
+            return f.firstIndex { x < ($0.maxX + 5) * z } ?? b.dials - 1
         }
-        return (0..<b.dials).first { let c = middle(of: $0); return hypot(p.x - c.x, p.y - c.y) < 48 * k }
+        // in space its side counts too: the same point at three heights
+        for z in trying && Tilt.works ? [Solid.dialTop, 6, 0] : [0] { let q = deck(p, z); if let i = (0..<b.dials).first(where: { hypot(q.x - b.knob($0).x, q.y - b.knob($0).y) < Solid.dial * b.mm * 1.1 }) { return i } }
+        return nil
     }
     /// one that another dial of the page already has changes places
     func setDial(_ i: Int, _ kind: String, name: String? = nil) {
@@ -319,7 +327,7 @@ final class Studio: ObservableObject {
     func forget(photo w: String) {          // to the Trash, so it can come back
         guard !store.layout.pages.contains(where: { $0.wall == w }), !(store.layout.suns ?? []).contains(where: { s in SunSet.phases.contains { s[$0.0] == w } }) else { NSSound.beep(); return }
         try? FileManager.default.trashItem(at: URL(fileURLWithPath: Walls.photos + "/" + w), resultingItemURL: nil)
-        for b in Board.all { try? FileManager.default.trashItem(at: URL(fileURLWithPath: "\(BASE)/walls-\(b.id)/\(w)"), resultingItemURL: nil) }
+        for b in Board.all { try? FileManager.default.trashItem(at: URL(fileURLWithPath: "\(b.cuts)/\(w)"), resultingItemURL: nil) }
         photos = Walls.myPhotos()
     }
     // ---------- Elgato ----------
