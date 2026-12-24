@@ -65,7 +65,7 @@ final class Deck {
             if let t = f.title { label = t.replacingOccurrences(of: "\n", with: " ") }
         }
         if k.ofWave, (label ?? "").isEmpty { label = k.opts?["channelName"] }
-        if let a = Apps.path(k), let f = Apps.shared.file(a) { look["app"] = f; icon = nil }           // the app draws it instead of the glass; the engine only without live glass
+        if let f = Apps.face(k) { look["app"] = f.file; look["appOnGlass"] = f.glass ? "1" : nil; icon = nil }           // the app draws it instead of the glass; the engine only without live glass
         else if k.original == false, icon == nil, k.kind == "app", let a = Apps.opens(k) { icon = Apps.shared.file(a) }        // small, on glass
         else if let f = Icons.face(k) { look["app"] = f.file; look["appOnGlass"] = f.glass ? "1" : nil; icon = nil }
         else if Icons.worn(k) != nil { icon = Icons.glyph(k) }

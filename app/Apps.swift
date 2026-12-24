@@ -7,7 +7,13 @@ final class Apps {
     static let shared = Apps()
     var onChange: () -> Void = {}
     private struct Known { let id: String, date: Date?, image: CGImage, file: String }
-    private var known: [String: Known] = [:], missing = Set<String>()
+    private struct Wanted: Hashable { let path: String; var look: AppLook? }          // look: nil = as this Mac shows it
+    private var known: [Wanted: Known] = [:], missing = Set<String>()
+    private var refused = Set<Wanted>()                       // looks macOS didn't draw: asked again with the next check, not with every picture
+    private var tints: [Wanted] = []                          // the newest last: choosing a color makes a new one with every move
+    /// the looks are drawn anew after every start, so no colors of long ago pile up
+    private init() { try? FileManager.default.removeItem(atPath: Apps.looks) }
+    private static let looks = BASE + "/icons/looks"
 
     // ---------- which app a key shows ----------
     static let claude = "com.anthropic.claudefordesktop"
@@ -22,6 +28,13 @@ final class Apps {
         guard k.original != false, k.labelAt != "middle" || (k.label ?? "").isEmpty, let a = opens(k) else { return nil }
         guard k.icon.map(made) ?? ["app", "claudeapp"].contains(k.kind) else { return nil }
         return shared.look(a) == nil ? nil : a
+    }
+    /// what such a key shows. glass: it lies on live glass (Clear), otherwise it is the key. file: the same for the engine
+    struct Face { let image: CGImage, file: String, glass: Bool }
+    static func face(_ k: Key) -> Face? { path(k).flatMap { shared.face($0, k.appLook) } }
+    func face(_ path: String, _ l: AppLook?) -> Face? {
+        if let l, l.worn != .normal, let f = look(path, l) { return Face(image: f.image, file: f.file, glass: l.worn == .clear) }
+        return look(path).map { Face(image: $0.image, file: $0.file, glass: false) }
     }
     /// a picture we made of an app's icon, not one you chose
     static func made(_ icon: String) -> Bool { icon.hasPrefix(BASE + "/icons/") }
@@ -39,8 +52,25 @@ final class Apps {
     func file(_ path: String) -> String? { look(path)?.file }
     func id(_ path: String) -> String? { look(path)?.id }
     private static func date(_ path: String) -> Date? { (try? FileManager.default.attributesOfItem(atPath: path + "/Contents/Info.plist"))?[.modificationDate] as? Date }
+    /// l: one of the looks of the home screen, nil also if macOS can't draw it
+    private func look(_ path: String, _ l: AppLook) -> Known? {
+        var l = l; if l.worn != .tinted { l = AppLook(style: l.style) } else { l.tint = l.color; l.bright = l.bright == true }          // the same picture is the same key
+        let w = Wanted(path: path, look: l)
+        if let k = known[w] { return k }
+        guard !refused.contains(w), let k = look(path) else { return nil }
+        guard let im = Looks.draw(URL(fileURLWithPath: path).resolvingSymlinksInPath().path, l, 512) else { refused.insert(w); return nil }
+        let file = Apps.looks + "/" + ([(k.file as NSString).lastPathComponent.replacingOccurrences(of: ".png", with: ""), l.style] + (l.tint.map { [String($0.dropFirst()), l.bright == true ? "bright" : "dark"] } ?? [])).joined(separator: "-") + ".png"
+        Glass.save(Glass.scaled(im, 282, 282), file)
+        if l.worn == .tinted {
+            tints.append(w)
+            if tints.count > 40 { let o = tints.removeFirst(); if let f = known.removeValue(forKey: o)?.file { try? FileManager.default.removeItem(atPath: f) } }
+        }
+        let n = Known(id: k.id, date: k.date, image: im, file: file)
+        known[w] = n; return n
+    }
     private func look(_ path: String) -> Known? {
-        if let k = known[path] { return k }
+        let w = Wanted(path: path)
+        if let k = known[w] { return k }
         if missing.contains(path) { return nil }
         let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path             // Safari is a link: macOS would draw an arrow on its icon
         guard FileManager.default.fileExists(atPath: real) else { missing.insert(path); return nil }
@@ -52,14 +82,15 @@ final class Apps {
         let file = BASE + "/icons/" + (path as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "") + ".png"
         Glass.save(Glass.scaled(im, 282, 282), file)
         let k = Known(id: Bundle(path: real)?.bundleIdentifier ?? "", date: Apps.date(real), image: im, file: file)
-        known[path] = k
+        known[w] = k
         return k
     }
     /// updated, moved and newly installed apps, and a new icon style in System Settings
     func recheck(all: Bool = false) {
         missing = []; claudeAt = nil
-        let old = known.filter { all || $0.value.date != Apps.date(URL(fileURLWithPath: $0.key).resolvingSymlinksInPath().path) }
+        let old = known.filter { all || $0.value.date != Apps.date(URL(fileURLWithPath: $0.key.path).resolvingSymlinksInPath().path) }
         for p in old.keys { known[p] = nil }
+        tints.removeAll { known[$0] == nil }; refused = []
         if !old.isEmpty { onChange() }
     }
     private var claudeAt: String??
@@ -146,11 +177,15 @@ final class Apps {
     }
 }
 
-/// an app's icon in the window. size: its visible side, like the side of the glass
-struct AppFace: View {
-    let path: String, size: CGFloat
+/// an icon in the window, on live glass if it has some. size: its visible side, like the side of the glass
+struct IconFace: View {
+    let image: CGImage?, glass: Bool, size: CGFloat
+    var look = GlassLook()
     var body: some View {
-        if let i = Apps.shared.image(path) { Image(decorative: i, scale: 1).resizable().interpolation(.high).frame(width: size / Apps.body, height: size / Apps.body).frame(width: size, height: size) }
+        ZStack {
+            if glass { if GlassLayer.works { Sample(look: { var g = look; g.size = 1; return g }(), size: size) } else { Color.clear.frame(width: size, height: size).liquid(.rect(cornerRadius: size * 0.26, style: .continuous)) } }
+            if let image { Image(decorative: image, scale: 1).resizable().interpolation(.high).frame(width: size / Apps.body, height: size / Apps.body) }
+        }.frame(width: size, height: size)
     }
 }
 /// the outline of Apple's icons and of our glass: continuous corners; a radius of half the side is a circle or a capsule

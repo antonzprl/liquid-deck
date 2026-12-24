@@ -180,7 +180,7 @@ struct IconCanvas: View {
             ZStack {
                 Slice(wall: page.wall, i: d.slot ?? 1).allowsHitTesting(false)          // reaches further than you see: it would take the clicks of the list
                 if GlassLayer.works { SceneView(input: { var i = SceneInput(); i.look = s.store.layout.look(page, d.slot); wear(&i, d.icon, d.image, nil); i.look.size = 1; i.look.shadow = max(0.3, i.look.shadow); i.below = Walls.slices(page.wall); return i }(), unit: S / 96) }
-                else { OwnFace(icon: d.icon, image: d.image, size: T) }
+                else { IconFace(image: d.image, glass: d.icon.onGlass, size: T) }
                 ZStack(alignment: .topLeading) {
                     Color.clear.contentShape(Rectangle())
                     if d.guides.x { Rectangle().fill(Color(hex: "#ffd60a")).frame(width: 1, height: T).offset(x: S / 2 - 0.5, y: m) }
@@ -252,7 +252,7 @@ struct MiniDeck: View {
         let k = Board.now.keys > i ? key : nil
         GeometryReader { g in
             if GlassLayer.works { SceneView(input: { var n = SceneInput(); n.look = s.store.layout.look(page, i); wear(&n, d.icon, d.image, nil); n.below = Walls.slices(page.wall); if let l = k?.label, !l.isEmpty { n.named = k?.labelAt == "top" ? -1 : 1; n.image = faces.now["\(page.id)-\(i)"]?.image }; return n }(), unit: g.size.width / 96) }
-            else { OwnFace(icon: d.icon, image: d.image, size: g.size.width * 0.82).position(x: g.size.width / 2, y: g.size.height / 2) }
+            else { IconFace(image: d.image, glass: d.icon.onGlass, size: g.size.width * 0.82).position(x: g.size.width / 2, y: g.size.height / 2) }
         }
     }
 }

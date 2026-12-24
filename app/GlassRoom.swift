@@ -167,7 +167,7 @@ func wear(_ i: inout SceneInput, _ icon: Icon, _ image: CGImage?, _ k: Key?) {
 
 extension Layout {
     /// glass that can melt with its neighbours: not the icon of an app, and only in its full size
-    private func drop(_ k: Key?) -> Bool { k.map { k in !Kind.of(k).tall && Apps.path(k) == nil && Icons.face(k).map { $0.glass && $0.icon.look == nil && $0.icon.worn != .dark && (k.label ?? "").isEmpty } ?? true } ?? false }
+    private func drop(_ k: Key?) -> Bool { k.map { k in !Kind.of(k).tall && Apps.face(k).map { $0.glass && (k.label ?? "").isEmpty } ?? true && Icons.face(k).map { $0.glass && $0.icon.look == nil && $0.icon.worn != .dark && (k.label ?? "").isEmpty } ?? true } ?? false }
     func look(_ p: Page, _ slot: Int?) -> GlassLook { (slot.flatMap { $0 < Board.now.keys ? p.slots[p.top($0)]?.glass : nil }) ?? p.glass ?? glass ?? GlassLook() }
     /// the same answer for the Neo and the window
     func scene(_ p: Page, _ slot: Int, _ faces: Faces, _ a: Alive) -> SceneInput {
@@ -184,8 +184,8 @@ extension Layout {
         i.form = slot == b.bar ? .bar : tall ? .tall : .tile; i.below = Walls.slices(p.wall)
         i.look = look(p, slot); i.pane = f?.glass ?? Pane(); i.image = f?.image
         if tall { i.fill = k?.tint ?? "#f8f8f8" } else if let t = k?.tint { i.look.tint = t; i.look.tintAmount = 0.8 }
-        if let k, let app = Apps.path(k) {
-            i.icon = Apps.shared.image(app); i.glass = false
+        if let k, let f = Apps.face(k) {
+            i.icon = f.image; i.glass = f.glass
             i.named = (k.label ?? "").isEmpty ? 0 : k.labelAt == "top" ? -1 : 1
         } else if let k, let f = Icons.face(k) { wear(&i, f.icon, f.image, k) }
         if let k, let app = Apps.opens(k) {

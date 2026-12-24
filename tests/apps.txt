@@ -33,7 +33,19 @@ scene 1
 scene 7
 glass {"round": 0.54}
 state
+key 1 {"kind":"app","appLook":{"style":"clear"},"press":{"kind":"app","value":"/System/Applications/Notes.app","name":"Notes","code":0,"mods":0}}
+key 3 {"kind":"app","appLook":{"style":"dark"},"press":{"kind":"app","value":"/System/Applications/Notes.app","name":"Notes","code":0,"mods":0}}
+key 6 {"kind":"app","appLook":{"style":"from the future"},"press":{"kind":"app","value":"/System/Applications/Notes.app","name":"Notes","code":0,"mods":0}}
+key 5 {"kind":"app","appLook":{"style":"tinted"},"press":{"kind":"app","value":"/System/Applications/Notes.app","name":"Notes","code":0,"mods":0}}
+key 7 {"kind":"app","appLook":{"style":"tinted","tint":"#ff453a","bright":true},"press":{"kind":"app","value":"/System/Applications/Notes.app","name":"Notes","code":0,"mods":0}}
+wait 1
+scene 1
+scene 3
+scene 5
+scene 6
+scene 7
+snap looks
 window
-pick 1
+pick 5
 wait 1
 shot window

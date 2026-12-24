@@ -53,8 +53,8 @@ struct Chip: View {
             Glyph(name: Icons.glyph(key) ?? kind.icon, size: size * (label.isEmpty ? 0.36 : 0.28), color: key.color.map(Color.init(hex:)) ?? .white)
             if !label.isEmpty { Text(label).font(.system(size: size * 0.13, weight: .semibold)).lineLimit(1).padding(.horizontal, size * 0.08) }
         }
-        if let a = Apps.path(key) { AppKey(name: label, top: key.labelAt == "top", size: size) { AppFace(path: a, size: $0) } }
-        else if let f = Icons.face(key) { AppKey(name: label, top: key.labelAt == "top", size: size) { OwnFace(icon: f.icon, image: f.image, size: $0, look: f.icon.look(on: look ?? key.glass ?? standard)) } }
+        if let f = Apps.face(key) { AppKey(name: label, top: key.labelAt == "top", size: size) { IconFace(image: f.image, glass: f.glass, size: $0, look: tinted) } }
+        else if let f = Icons.face(key) { AppKey(name: label, top: key.labelAt == "top", size: size) { IconFace(image: f.image, glass: f.glass, size: $0, look: f.icon.look(on: look ?? key.glass ?? standard)) } }
         else if GlassLayer.works {
             ZStack { Sample(look: tinted, size: size); face }.frame(width: size, height: size)
         } else {
@@ -70,17 +70,6 @@ struct AppKey<V: View>: View {
     var body: some View {
         let t = Text(name).font(.system(size: size * 0.14, weight: .semibold)).lineLimit(1).fixedSize()
         VStack(spacing: size * 0.04) { if !name.isEmpty && top { t }; face(size * (name.isEmpty ? 1 : 0.74)); if !name.isEmpty && !top { t } }.frame(width: size, height: size)
-    }
-}
-/// one of your own icons in the window, on live glass if it has some
-struct OwnFace: View {
-    let icon: Icon, image: CGImage?, size: CGFloat
-    var look = GlassLook()
-    var body: some View {
-        ZStack {
-            if icon.onGlass { if GlassLayer.works { Sample(look: { var g = look; g.size = 1; return g }(), size: size) } else { Color.clear.frame(width: size, height: size).liquid(.rect(cornerRadius: size * 0.26, style: .continuous)) } }
-            if let image { Image(decorative: image, scale: 1).resizable().interpolation(.high).frame(width: size / Apps.body, height: size / Apps.body) }
-        }.frame(width: size, height: size)
     }
 }
 /// the volume, one piece of glass across both keys, for library and settings
@@ -554,8 +543,7 @@ struct Thumb: View {
                     } else if page.top(i) == i {
                         ZStack {
                             Slice(wall: page.wall, i: i)
-                            if let k = page.own(i), let a = Apps.path(k) { AppFace(path: a, size: 15 * q) }
-                            else if let k = page.own(i), let f = Icons.face(k) { if f.glass { RoundedRectangle(cornerRadius: 4 * q, style: .continuous).fill(.white.opacity(0.3)).frame(width: 15 * q, height: 15 * q) }; Image(decorative: f.image, scale: 1).resizable().interpolation(.high).frame(width: 15 * q / Apps.body, height: 15 * q / Apps.body) }
+                            if let k = page.own(i), let f = Apps.face(k).map({ ($0.image, $0.glass) }) ?? Icons.face(k).map({ ($0.image, $0.glass) }) { if f.1 { RoundedRectangle(cornerRadius: 4 * q, style: .continuous).fill(.white.opacity(0.3)).frame(width: 15 * q, height: 15 * q) }; Image(decorative: f.0, scale: 1).resizable().interpolation(.high).frame(width: 15 * q / Apps.body, height: 15 * q / Apps.body) }
                             else if let k = page.own(i) { RoundedRectangle(cornerRadius: 4 * q, style: .continuous).fill(k.tint.map(Color.init(hex:)) ?? .white.opacity(0.3)).frame(width: 15 * q, height: 15 * q); Glyph(name: Icons.glyph(k) ?? Kind.of(k).icon, size: 7 * q) }
                         }.frame(width: z, height: z).clipShape(.rect(cornerRadius: 3 * q))
                     }

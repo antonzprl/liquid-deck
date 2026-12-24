@@ -17,6 +17,7 @@ struct Key: Codable, Equatable {
     var labelSize: Double?                                    // points on a 144 px key; nil = 17
     var ofWave: Bool { kind == "wave" || kind == "waveapp" }   // belongs to a channel of Wave Link
     var original: Bool?                                       // your own picture as it is, filling the key; nil = on glass. A button that opens an app: false = no app icon as the key
+    var appLook: AppLook?                                     // that app icon as Dark, Clear or Tinted; nil = as this Mac shows it
 }
 struct Bar: Codable, Equatable { var show = "auto", dictation = true, volume = true, text: String? }
 struct Touch: Codable, Equatable { var left: Act?, right: Act?, color = "red", rec = true

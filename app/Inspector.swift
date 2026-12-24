@@ -79,6 +79,35 @@ struct Swatches: View {
     }
 }
 
+/// an app's icon as Dark, Clear or Tinted, each one shown with the real icon
+struct LookPicker: View {
+    let s: Studio, i: Int, key: Key, app: String
+    var body: some View {
+        let l = key.appLook ?? AppLook()
+        VStack(alignment: .leading, spacing: 9) {
+            Text("Style").title()
+            HStack(spacing: 0) {
+                ForEach(Icon.Style.allCases, id: \.self) { t in
+                    let on = l.worn == t
+                    Button { set { $0.style = t.rawValue } } label: {
+                        VStack(spacing: 5) {
+                            ZStack {
+                                if t == .clear { RoundedRectangle(cornerRadius: 13, style: .continuous).fill(LinearGradient(colors: [.white.opacity(0.32), .white.opacity(0.1)], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 48, height: 48) }
+                                if let f = Apps.shared.face(app, AppLook(style: t.rawValue, tint: l.tint, bright: l.bright)) { Image(decorative: f.image, scale: 1).resizable().interpolation(.high).frame(width: 48 / Apps.body, height: 48 / Apps.body) }
+                            }.frame(width: 48, height: 48).padding(4).overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white, lineWidth: 2.5).opacity(on ? 1 : 0))
+                            Text(t.name).font(.system(size: 11)).foregroundStyle(.white.opacity(on ? 1 : 0.62))
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).frame(maxWidth: .infinity).accessibilityLabel(t.name).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            if l.worn == .tinted {
+                Swatches(first: "White", clear: false, value: l.color == "#ffffff" ? nil : l.color) { c in set("appLook") { $0.tint = c ?? "#ffffff" } }
+                Row(name: "Color") { Menu1(options: [(false, "On the Icon"), (true, "On the Background")], value: Binding(get: { l.bright == true }, set: { v in set { $0.bright = v ? true : nil } })) }
+            }
+        }.padding(.top, 5)
+    }
+    func set(_ what: String = "", _ f: @escaping (inout AppLook) -> Void) { s.editKey(i, what) { var l = $0.appLook ?? AppLook(); f(&l); $0.appLook = l == AppLook() ? nil : l } }
+}
 /// the Mac's own color panel, for any color you like
 final class ColorPanel: NSObject {
     static let shared = ColorPanel()
@@ -134,6 +163,7 @@ struct KeyPanel: View {
                             Row(name: "Show") { Menu1(options: (worn == nil ? [] : [("own", "My Icon")]) + [("app", "App Icon"), ("symbol", "Symbol on Glass")] + (key.kind == "claudeapp" ? [] : [("small", "Small Icon on Glass")]), value: Binding(get: { style }, set: { show($0, a) })) }
                             Row(name: "Dot While Open") { Toggle("", isOn: Binding(get: { key.opts?["dot"] != "off" }, set: { v in s.editKey(i) { var o = $0.opts ?? [:]; o["dot"] = v ? nil : "off"; $0.opts = o.isEmpty ? nil : o } })).toggleStyle(.switch).labelsHidden().accessibilityLabel("Dot While Open") }
                         }
+                        if isApp, Looks.work { LookPicker(s: s, i: i, key: key, app: a) }
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 5) {
                         ForEach(icons(kind), id: \.self) { n in IconCell(name: n, on: !isApp && (worn == nil ? key.icon.flatMap { Icons.worn(key) == nil ? $0 : nil } ?? kind.icon : "") == n, size: 37) { symbol(n) } }
@@ -144,7 +174,7 @@ struct KeyPanel: View {
                 }
                 if !isApp && worn == nil && !(key.icon?.hasPrefix("/") ?? false) && style != "small" { VStack(spacing: 9) { Text("Icon Color").title(); Swatches(first: "White", clear: false, value: key.color) { c in s.editKey(i, "color") { $0.color = c } } } }
             }
-            if !isApp && (Icons.face(key).map { $0.glass && $0.icon.look == nil } ?? true) { VStack(spacing: 9) { Text("Glass Tint").title(); Swatches(first: "Clear", clear: true, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } } }
+            if Apps.face(key).map(\.glass) ?? true && (Icons.face(key).map { $0.glass && $0.icon.look == nil } ?? true) { VStack(spacing: 9) { Text("Glass Tint").title(); Swatches(first: "Clear", clear: true, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } } }
             if kind.engine.hasPrefix("usage") == false {
                 VStack(spacing: 9) { Text("Name on the Key").title(); Field(hint: "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(24)) } })) }
                 if key.label?.isEmpty == false {
@@ -159,8 +189,8 @@ struct KeyPanel: View {
         } else {
             VStack(spacing: 9) { Text("Level Color").title(); Swatches(first: "White", clear: false, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } }
         }
-        if key.icon != nil || key.color != nil || key.tint != nil || key.label != nil || key.original != nil {
-            Button("Reset Look") { s.editKey(i) { $0.icon = nil; $0.color = nil; $0.tint = nil; $0.label = nil; $0.labelAt = nil; $0.labelSize = nil; $0.labelColor = nil; $0.original = nil } }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff"))
+        if key.icon != nil || key.color != nil || key.tint != nil || key.label != nil || key.original != nil || key.appLook != nil {
+            Button("Reset Look") { s.editKey(i) { $0.icon = nil; $0.color = nil; $0.tint = nil; $0.label = nil; $0.labelAt = nil; $0.labelSize = nil; $0.labelColor = nil; $0.original = nil; $0.appLook = nil } }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff"))
         }
     }
     // ---------- a button that opens an app ----------

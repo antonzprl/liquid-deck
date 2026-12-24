@@ -13,6 +13,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/EngineHost.swift` | Starts the engine and passes messages between it and the app |
 | `app/Model.swift` | The layout, its file, undo, the list of buttons (`Kind.list`) |
 | `app/Apps.swift` | Buttons that open an app: its real icon as the key, the dot while it is open, Handoff through the Dock, and `outline`, the shape of every key |
+| `app/Looks.swift` | An app's icon as Dark, Clear or Tinted, drawn by macOS |
 | `app/Pictures.swift` | Your own pictures and Elgato's: a copy in the data folder and a glass version without the background |
 | `app/Icons.swift` | Your own icons: what one is made of (`Icon`, `IconPart`, `IconLayer`, `Fill`), the list of them, `Icons.face`, the icon a button wears |
 | `app/IconRender.swift` | Draws them on the graphics chip the way Apple does |
@@ -122,6 +123,8 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 - The icon of `/Applications/Safari.app` has an arrow, because Safari is a link there. `Apps` follows the link first.
 - `Key.original` means something else for a button that opens an app: `false` = no app icon as the key, only small on the glass.
 - Without live glass the engine draws the app icons (`look.app`), without the dot and the Handoff badge.
+- macOS draws every app's icon as Dark, Clear and Tinted itself, also old ones, but only its private IconServices can be asked for it (`Looks`). That may be gone in any new macOS: everything is looked up first, and without it the choice is hidden and buttons show the usual icon. `appearance` 0 is light and 1 dark, `appearanceVariant` 2 tinted and 3 clear (tried out on 27.4).
+- macOS hands Clear over on opaque grey, 125 of 255 in every app, with light along the edges. `Looks.glass` takes both away so the rest can lie on our live glass. The numbers for the light are measured.
 - An own icon is saved in a key as `icon: "own:ID"`, the icons lie in `my-icons/` in the data folder. The engine only ever gets the drawn file. It is the whole key where the engine draws no face of its own (`custom`), and a small icon on the glass everywhere else. An icon that was deleted shows the button's standard icon.
 - How Apple draws an icon is measured with `ictool`, which comes with Icon Composer: every number in the shader of `IconRender` is from there (a canvas of 1024, all in sRGB as saved, light and shadow added and subtracted instead of covering). `LiquidDeck --icon NAME.icon normal|dark|clear|tinted SIDE OUT.png` draws a file for a comparison. Normal icons are off by 2 to 3 of 255 on average, most of it in the outermost pixels. `ictool` must not be part of the app.
 - The direction to the edge of a shape has to come from how the distance changes (`slope`). Straight from the nearest pixel of the edge, the light gets tiny hairs.
