@@ -48,7 +48,7 @@ If you'd rather not open an app macOS can't check, build it yourself.
 
 ### Updates
 
-**Check for Updates…** is in the menu bar and in the settings. If you allow it, Liquid Deck also asks GitHub once a day. Nothing about you or your Mac is sent, and nothing is installed before you click **Update**.
+**Check for Updates…** is in the menu bar and in the settings. If you allow it, Liquid Deck also asks GitHub once a day. Nothing about you or your Mac is sent, and nothing is installed before you click **Update**. In the settings you choose whether you want to hear about full releases only, or about betas too.
 
 Your pages and settings are not part of the app, so an update doesn't touch them. A copy of them is made first, in `backups` in the data folder (the last two are kept). An update is installed only if it is signed by this project, and if a new version doesn't start, the old one comes back with your pages and settings as they were.
 

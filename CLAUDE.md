@@ -61,7 +61,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 
 `./neo release` builds the download into `build/release/`: Node inside (`Contents/Helpers/node`, version and checksum are in `neo`), signed with the project's own certificate "Liquid Deck". Never put `./neo build`'s app online: its signature names the owner of the certificate. Everything is compiled for macOS 26 (`-target` in `neo`); without that it only starts on the macOS it was built on.
 
-`docs/news.txt` (first line: the version) is what people read before they update. `./neo release` also writes `update.json`, the signed note about the ZIP. Both files belong into the release on GitHub, and it must not be marked as a beta: the app reads `releases/latest/download/update.json`, which skips betas.
+`docs/news.txt` (first line: the version) is what people read before they update. `./neo release` also writes `update.json`, the signed note about the ZIP. Both files belong into the release on GitHub. The app reads `releases/latest/download/update.json`, which skips betas. With Also Betas it takes the highest version from GitHub's list of releases that has an `update.json`, so a full release needs a higher number than the betas before it.
 
 The certificate and the update key live in the keychain (`tools/keys.js make` creates them once, `backup FOLDER` saves them). Never make new ones while people use the app: without the old key no copy accepts an update any more, without the old certificate macOS asks everyone for the permissions again. macOS remembers an app by its ID and certificate; the ad hoc signature up to 2.25 was a new app every time.
 

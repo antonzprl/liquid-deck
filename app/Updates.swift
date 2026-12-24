@@ -29,6 +29,10 @@ final class Updates: ObservableObject {
     private struct Letter: Codable { var about: String, signature: String }
     enum State: Equatable { case quiet, checking, latest, found(News), loading(News, Double), installing(News), failed(String, News?) }
     @Published private(set) var state = State.quiet
+    @Published private(set) var beta = false                    // the one on offer is a beta
+    /// one entry of GitHub's public list of releases. The list says which are betas, the signed note says everything else
+    private struct Entry: Decodable { struct File: Decodable { let name: String }; let tag_name: String, prerelease, draft: Bool, assets: [File]; var version: String { tag_name.hasPrefix("v") ? String(tag_name.dropFirst()) : tag_name } }
+    private static let list = FAKE != nil ? url("releases.json", nil) : URL(string: Report.home.replacingOccurrences(of: "https://github.com/", with: "https://api.github.com/repos/") + "/releases?per_page=20")!
     @Published private(set) var undone: String?                 // the version that did not start, so the one before is back
     var restart: () -> Void = {}
 
@@ -37,11 +41,11 @@ final class Updates: ObservableObject {
     static let app = FAKE != nil ? ENV["NEO_APP"] ?? "/nowhere" : Bundle.main.bundlePath
     private static let desk = BASE + "/update"
     static let page = Report.home + "/releases/latest"
-    static let mine = FAKE != nil ? ENV["NEO_VERSION"] ?? "2.0.0" : Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+    static let mine = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0"          // the tests run without an app around them
     /// one you built yourself is signed with your own certificate: a download in its place would lose the permissions
     static let ownBuild = !FileManager.default.fileExists(atPath: app + "/Contents/Helpers/node")
     private static func url(_ file: String, _ version: String?) -> URL {
-        if FAKE != nil { return URL(fileURLWithPath: (ENV["NEO_UPDATE"] ?? "/nowhere") + "/" + file) }          // a test never asks GitHub
+        if FAKE != nil { return URL(fileURLWithPath: (ENV["NEO_UPDATE"] ?? "/nowhere") + "/" + (file == "update.json" ? version.map { $0 + "-" } ?? "" : "") + file) }          // a test never asks GitHub
         return URL(string: Report.home + (version.map { "/releases/download/v\($0)/" } ?? "/releases/latest/download/") + file)!       // latest: never a beta
     }
     /// GitHub learns nothing but that someone asked: no cookies, no version
@@ -77,8 +81,17 @@ final class Updates: ObservableObject {
 
     func check(quietly: Bool = false) {
         guard !busy else { return }
-        state = .checking; undone = nil
-        net.dataTask(with: Self.url("update.json", nil)) { [weak self] d, r, e in
+        state = .checking; undone = nil; beta = false
+        guard Prefs.shared.betas else { ask(Self.url("update.json", nil), quietly); return }
+        net.dataTask(with: Self.list) { [weak self] d, _, _ in
+            let new = d.flatMap { try? JSONDecoder().decode([Entry].self, from: $0) }?.filter { e in !e.draft && e.assets.contains { $0.name == "update.json" } }.max { Self.newer($1.version, $0.version) }
+            DispatchQueue.main.async { self?.beta = new?.prerelease == true; self?.ask(Self.url("update.json", new?.version), quietly) }       // no list: at least the newest full release
+        }.resume()
+    }
+    /// after the choice between full releases and betas changed: what is on offer may not fit any more
+    func betas(_ on: Bool) { Prefs.shared.betas = on; guard !busy else { return }; let asked = state != .quiet; state = .quiet; if asked || Prefs.shared.updates == true { check() } }
+    private func ask(_ u: URL, _ quietly: Bool) {
+        net.dataTask(with: u) { [weak self] d, r, e in
             DispatchQueue.main.async {
                 guard let self else { return }
                 let code = (r as? HTTPURLResponse)?.statusCode ?? (e == nil ? 200 : 0)
@@ -243,7 +256,7 @@ struct UpdateCard: View {
         Card("Updates", "arrow.down.circle.fill") {
             if let v = u.undone { Dot("\(v) didn’t start", "#ff9f0a"); Note("Version \(Updates.mine) is back, with your pages and settings as they were before the update.") }
             if let n = u.offer {
-                Dot("Version \(n.version) is available", "#30d158")
+                Dot("Version \(n.version)\(u.beta ? " (Beta)" : "") is available", "#30d158")
                 Note(n.news)
                 switch u.state {
                 case .loading(_, let v): ProgressView(value: v).tint(Color(hex: "#0a84ff")).accessibilityLabel("Download"); Note("\(Int(Double(n.size) * v / 1e6)) of \(n.size / 1_000_000) MB").monospacedDigit()
@@ -264,6 +277,8 @@ struct UpdateCard: View {
                 if u.state == .latest { Dot("This is the newest version", "#30d158") }
                 if case .failed(let s, _) = u.state { Dot(s, "#ff9f0a") }
             }
+            Picker("", selection: Binding(get: { p.betas }, set: { u.betas($0) })) { Text("Full Releases").tag(false); Text("Also Betas").tag(true) }.pickerStyle(.segmented).labelsHidden().disabled(u.busy).accessibilityLabel("Which versions")
+            if p.betas { Note("Betas come earlier and may still have mistakes. When you switch back, you keep the version you have until the next full release.") }
             Switch("Check Automatically", p.updates == true) { p.updates = $0; if $0, u.offer == nil { u.check(quietly: true) } }
             Note("Asks GitHub once a day. Nothing about you or your Mac is sent, and nothing is installed before you click Update.")
         }

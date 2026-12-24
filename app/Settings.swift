@@ -5,7 +5,7 @@ import SwiftUI
 final class Prefs: ObservableObject {
     static let shared = Prefs(BASE + "/settings.json")
     /// all optional, so files of older and newer versions can be read
-    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int?, saverLooks: [String: SaverLook]?, updates: Bool?, checked: Double?, later: String?, met: Bool? }
+    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int?, saverLooks: [String: SaverLook]?, updates: Bool?, checked: Double?, later: String?, met: Bool?, betas: Bool? }
     @Published private var file: File
     private let path: String
     private init(_ p: String) { path = p; file = Safe.read(p, File.self) ?? File() }
@@ -29,6 +29,7 @@ final class Prefs: ObservableObject {
     var ask: Bool { get { file.ask ?? true } set { change { $0.ask = newValue ? nil : false } } }            // offer a report after a crash
     var crash: Date? { get { file.crash.map(Date.init(timeIntervalSince1970:)) } set { change { $0.crash = newValue?.timeIntervalSince1970 } } }      // the last crash you were asked about
     var updates: Bool? { get { file.updates } set { change { $0.updates = newValue } } }                      // look for them once a day, nil: not asked yet
+    var betas: Bool { get { file.betas ?? false } set { change { $0.betas = newValue ? true : nil } } }       // hear about betas too
     var checked: Date? { get { file.checked.map(Date.init(timeIntervalSince1970:)) } set { change { $0.checked = newValue?.timeIntervalSince1970 } } }
     var later: String? { get { file.later } set { change { $0.later = newValue } } }                          // the version you don't want to hear about
     var met: Bool { get { file.met ?? false } set { change { $0.met = newValue } } }                          // not the first start any more

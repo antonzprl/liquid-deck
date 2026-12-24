@@ -41,14 +41,15 @@ forget() { /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchSe
 updates() {    # an update that works, one that doesn't start, and four that must not be installed
   local c; node tests/update.js seed $T/update
   play() { NEO_UPDATE=$T/update/$1/web NEO_APP="$T/update/$1/Applications/Liquid Deck.app" NEO_UPDATE_KEY=$(<$T/update/key) NEO_RULE='identifier "dev.liquiddeck.sample"' sim update-$1; }
-  for c in good broken forged bent stranger old; do ( { print -l "wait 1" "window" "update check" "wait 1" "update first"
+  for c in good broken forged bent stranger old beta; do ( { print -l "wait 1" "window" "update check" "wait 1" "update first"
       [[ $c == good ]] && print -l "settings!" "wait 1" "shot card" "wait 1"
-      [[ $c == (good|broken|forged|bent) ]] && print -l "update install" "wait 2" "update after"; true; } | play $c > $T/update-$c.txt
+      [[ $c == beta ]] && print -l "update betas on" "wait 1" "update both" "settings!" "wait 1" "shot card" "update betas off" "wait 1" "update full" "update betas on" "wait 1"
+      [[ $c == (good|broken|forged|bent|beta) ]] && print -l "update install" "wait 2" "update after"; true; } | play $c > $T/update-$c.txt
     case $c in      # a second start: after the undo, with the question whether to check, and with ruined settings
     broken) for i in {1..80}; do [[ -f $T/update-broken/update/undone ]] && break; sleep .2; done
       print -l "update again" "window" "settings!" "wait 1" "shot undone" "update check" "wait 1" "update found" "update later" "update quiet" | play broken >> $T/update-broken.txt;;
     old) print -l "answer yes" "wait 1" | play old >> $T/update-old.txt; echo ruined > $T/update-old/settings.json; echo "wait 0" | play old > $T/update-spare.txt;;
-    good) for i in {1..80}; do [[ -d $T/update-good/update ]] || break; sleep .2; done;;
+    good|beta) for i in {1..80}; do [[ -d $T/update-$c/update ]] || break; sleep .2; done;;
     esac ) & done
   for v in 2.7.0 2.15.1; do ( D=$T/update-from-$v; mkdir -p $D; cp tests/past/$v.json $D/layout.json; print -r '{"spotifyId":"made-up-id","focusMusic":true,"usage":false,"check":true}' > $D/connections.json      # files those versions wrote
     print -l "touch red" "undo" "wait 1" | sim update-from-$v > $T/update-from-$v.txt ) & done; wait
@@ -89,7 +90,7 @@ release)       # the download for others: Node inside, signed with the project's
   ! grep -rlF -e "$HOME" -e "$(id -un)" "$APP" || { echo "These files name you or your folders"; exit 1; }
   ditto -c -k --norsrc --noextattr --keepParent "$APP" "$R/Liquid-Deck-$V.zip"; (cd $R; shasum -a 256 Liquid-Deck-$V.zip)
   sed 1d docs/news.txt > $R/news; node tools/keys.js update $R/Liquid-Deck-$V.zip $V $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' app/Info.plist) $R/news $R/update.json; rm $R/news
-  echo "Both belong into the release on GitHub: Liquid-Deck-$V.zip and update.json. It must not be a beta, or nobody is told";
+  echo "Both belong into the release on GitHub: Liquid-Deck-$V.zip and update.json. Marked as a beta, only those hear of it who chose Also Betas";
   forget "$APP"; rm -rf "$APP";;      # only the ZIP stays: a second app here gets started by mistake, and it has other permissions than your own build
 run) [[ -d $APP ]] || ./neo build
   osascript -e "if application id \"$ID\" is running then quit application id \"$ID\"" 2>/dev/null || true
