@@ -79,6 +79,7 @@ build)         # a running copy keeps working until it is restarted
     for x in $P; do codesign --force --sign "${CERT:--}" "$x" 2>/dev/null; done
   else node tools/keys.js sign $P; fi      # stops here if that fails: another certificate would cost the permissions
   codesign --verify --deep "$APP"
+  touch "$APP"      # macOS keeps showing the old icon as long as the folder has its old date
   [[ -n $CERT ]] || echo "Note: without an Apple Development certificate, macOS asks for the permissions again after every build (see README)."
   echo "Built: $APP";;
 release)       # the download for others: Node inside, signed with the project's own certificate (tools/keys.js), for Apple silicon

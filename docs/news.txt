@@ -1,2 +1,2 @@
-2.29.0
-Liquid Deck can install updates by itself: turn on Install Automatically in the settings. It waits two days and until nobody is using your Mac, and tells you afterwards what is new.
+2.30.2
+Liquid Deck has a new icon: keys of clear glass that flow into an L. It follows your Mac's icon style: Default, Dark, Clear or Tinted.
