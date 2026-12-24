@@ -1,5 +1,5 @@
 key 1 {"kind":"anywhere"}
-key 2 {"kind":"ask"}
+key 2 {"kind":"ask","opts":{"insert":"1"}}
 key 3 {"kind":"dictate","opts":{"hotkey":"2,1835008"}}
 key 6 {"kind":"anywhere","opts":{"keys":"60"}}
 wait 1

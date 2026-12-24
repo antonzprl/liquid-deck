@@ -83,7 +83,7 @@ final class Deck {
         if k.kind == "lamp" { s["shortcut"] = k.opts?["shortcut"]; s["status"] = k.opts?["status"] }
         if k.ofWave { s["channel"] = k.opts?["channel"] }
         if k.kind == "dictate" { s["hotkey"] = k.opts?["hotkey"] }
-        if let h = kind.held { s["held"] = k.opts?["keys"] ?? h; s["heldIcon"] = kind.icon }
+        if let h = kind.held { s["held"] = k.opts?["keys"] ?? h; s["heldIcon"] = kind.icon; if kind.id == "ask", k.opts?["insert"] != nil { s["insert"] = true } }
         if kind.tall { s["volStep"] = k.opts?["step"] == "fine" ? 3.125 : 6.25; if k.opts?["out"] == "mac" { s["volTarget"] = "mac" } }
         return Live(ctx: ctx, action: kind.tall ? (p.top(slot) == slot ? "volup" : "voldown") : kind.engine, settings: s, place: p.wall)
     }

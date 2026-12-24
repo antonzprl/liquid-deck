@@ -186,7 +186,7 @@ function applySettings(ctx, st) {
   ctxTheme.set(ctx, st.theme || "");
   if (st.feel) feel.set(ctx, st.feel); else feel.delete(ctx);
   if (st.hotkey) hotkeys.set(ctx, st.hotkey); else hotkeys.delete(ctx);
-  if (st.held) holds.set(ctx, { keys: st.held, icon: st.heldIcon }); else holds.delete(ctx);
+  if (st.held) holds.set(ctx, { keys: st.held, icon: st.heldIcon, insert: st.insert }); else holds.delete(ctx);
   if (st.look) looks.set(ctx, st.look); else looks.delete(ctx);
   if (st.bar) barOpt.set(ctx, st.bar); else barOpt.delete(ctx);
   if (st.volStep) { volStep = st.volStep; volTarget = st.volTarget || ""; }
@@ -1575,6 +1575,7 @@ function holdKeys(ctx) {
 function letGo() {
   if (!keysOf) return;
   const c = keysOf; keysOf = null; if (helper) helper.stdin.write("letgo\n");
+  if (helper && sawMic && (holds.get(c) || {}).insert) helper.stdin.write("insert\n");
   if (!sawMic && Date.now() - heldAt > 1500) { log(`the keys ${(holds.get(c) || {}).keys} were held, but nothing listened`); showError(c); }      // most likely Dictate anywhere is off in Claude
   // Claude is done with the microphone right away. If something else still uses it, this button must not go on listening
   clearTimeout(armTimer); armTimer = setTimeout(() => { if (armed && talking) { noSend = false; disarm(); } }, 1000);

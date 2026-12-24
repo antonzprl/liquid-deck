@@ -581,6 +581,46 @@ func axRole(_ e: AXUIElement) -> String? {
     return v as? String
 }
 
+// ---------- Ask Anywhere: confirms the card in which Claude shows its text ----------
+// Short new text Claude types itself. Otherwise a card appears, and its main button is Insert (or Copy where nothing can be typed). Only that button is
+// pressed, by its name. Never Return: without the card it would send a message. In another language than English the card simply stays open
+let cards = DispatchQueue(label: "cards")
+var cardRun = 0          // only used on the queue above
+/// the names of the buttons in Claude's card, nil without one
+func card(_ pid: pid_t) -> [String: AXUIElement]? {
+    let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 1)
+    func text(_ e: AXUIElement, _ k: String) -> String? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v as? String : nil }
+    var v: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &v) == .success, let all = v as? [AXUIElement] else { return nil }
+    let w = all.filter { text($0, kAXSubroleAttribute) == kAXSystemDialogSubrole }
+    if w.isEmpty { return nil }
+    var found: [String: AXUIElement] = [:], left = 300
+    func walk(_ e: AXUIElement, _ deep: Int) {
+        left -= 1; if left < 0 || deep > 20 { return }
+        if axRole(e) == kAXButtonRole { for k in [kAXDescriptionAttribute, kAXTitleAttribute] { if let n = text(e, k), !n.isEmpty { found[n] = e } } }
+        axChildren(e).forEach { walk($0, deep + 1) }
+    }
+    w.forEach { walk($0, 0) }
+    return found
+}
+func insertWhenReady(_ pid: pid_t) { cards.async { cardRun += 1; look(pid, cardRun, Date(), Date(), 0) } }
+/// began: when the button was let go. seen: when a card was there last. ready: how often Insert was there in a row
+private func look(_ pid: pid_t, _ run: Int, _ began: Date, _ seen: Date, _ ready: Int) {
+    cards.asyncAfter(deadline: .now() + 0.15) {
+        guard run == cardRun, -began.timeIntervalSinceNow < 60 else { return }
+        let c = card(pid)
+        if c == nil, -seen.timeIntervalSinceNow > 4 { return }          // typed by Claude itself, or closed by hand: a later card is not ours
+        if let c {
+            if c["Copy"] != nil { return }
+            if let b = c["Insert"] ?? c["Replace"], c["Stop"] == nil {
+                if ready > 0 { AXUIElementPerformAction(b, kAXPressAction as CFString); return }
+                return look(pid, run, began, Date(), 1)
+            }
+        }
+        look(pid, run, began, c == nil ? seen : Date(), 0)
+    }
+}
+
 func axFrame(_ e: AXUIElement) -> CGRect? {
     var p: CFTypeRef?
     var s: CFTypeRef?
@@ -846,7 +886,10 @@ DispatchQueue.global().async {
         } else if line.hasPrefix("hold ") {
             // hold <key codes>: down until "letgo"
             let keys = line.dropFirst(5).split(separator: ",").compactMap { CGKeyCode($0) }
+            cards.async { cardRun += 1 }          // a new request: the card of the last one is left alone
             DispatchQueue.main.async { holdKeys(keys) }
+        } else if line == "insert" {
+            if let pid = claudePid() { insertWhenReady(pid) }
         } else if line == "letgo" {
             DispatchQueue.main.async { letGoKeys() }
         } else if line.hasPrefix("mirror ") || line.hasPrefix("mirrorclear ") {

@@ -5,7 +5,7 @@ def need(ok,what):
     if not ok: bad.append(what)
 w=re.findall(r'WOULD (.*)',log)
 # let go, another page, unplugged, a key nobody listens to, Dictate in between (no key held), quit while it is down
-need(w==['hold 54','letgo','hold 54,61','letgo','hold 54','letgo','hold 60','letgo','hold 54','letgo'],'keys: %s'%w)
+need(w==['hold 54','letgo','hold 54,61','letgo','insert','hold 54','letgo','hold 60','letgo','hold 54','letgo'],'keys: %s'%w)
 need(log.count('keys 60 were held, but nothing listened')==1,'the button must say when nothing listens: %d'%log.count('nothing listened'))
 p=dict(re.findall(r'^SNAP \S+/(\w+)\.png pictures=(.*?) ?lights',t,re.M)); need(list(p)==['idle','talk','after','ask'],'pictures: %s'%list(p))
 def moved(n): return sorted(int(x.split(':')[0]) for x in p.get(n,'').split() if ':' in x)
