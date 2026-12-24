@@ -226,6 +226,7 @@ final class FakeDeck: Link {
     private(set) var pics: [Int: CGImage] = [:], count: [Int: Int] = [:], errors = 0
     private var strips: [Int: CGImage] = [:]                  // the touch lights, lit by pictures
     private(set) var nap = 900                                // its own sleep timer, as another program left it
+    private var says = 900                                    // what it answers: like the real Neo, for a moment still the old time
     static var mute = false                                   // like a real Neo: plain commands take 5 seconds, are obeyed, but called refused. Its sleep timer cannot be written
     private var memory: [UInt8] = [3, 8, 90]                  // like a real one it answers one question late: first comes what was left in there
     private(set) var bright = 0
@@ -268,7 +269,7 @@ final class FakeDeck: Link {
     }
     private func obey(_ h: [UInt8]) -> Bool {
         memory = h
-        if Array(h.prefix(2)) == Array(board.nap(0).prefix(2)) { if FakeDeck.mute { return false }; nap = board.nap([board.napID, 4] + h[2...]) ?? -1; return true }
+        if Array(h.prefix(2)) == Array(board.nap(0).prefix(2)) { if FakeDeck.mute { return false }; nap = board.nap([board.napID, 4] + h[2...]) ?? -1; DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { [self] in lock.lock(); says = nap; lock.unlock() }; return true }
         if h.prefix(h.count - 1) == board.light(5).dropLast() { bright = Int(h.last!); return true }
         if board.mini { if h[0] == 0x0b { pics = [:] }; return true }
         if h[1] == 0x02 { pics = [:] }
@@ -276,7 +277,7 @@ final class FakeDeck: Link {
     }
     func ask(_ id: UInt8, _ done: @escaping ([UInt8]?) -> Void) {
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.01) { [self] in
-            lock.lock(); let a = closed ? nil : memory + [0, 0, 0, 0]; memory = id == board.napID ? [id, 4] + board.nap(nap)[2...] : [id]; lock.unlock(); done(a)
+            lock.lock(); let a = closed ? nil : memory + [0, 0, 0, 0]; memory = id == board.napID ? [id, 4] + board.nap(says)[2...] : [id]; lock.unlock(); done(a)
         }
     }
     func tell(_ h: [UInt8], _ done: @escaping (Bool) -> Void) {

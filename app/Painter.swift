@@ -88,12 +88,18 @@ final class Painter {
                 guard let s else { self.mute = true; return say("no proper answer\(a.map { ", " + $0.prefix(8).map { String($0) }.joined(separator: " ") } ?? ""), left alone") }
                 if s == 0 { return say("already off") }
                 self.nap = s
-                // what counts is what it says afterwards: a real Neo calls commands refused that it has obeyed
-                l.tell(b.nap(0)) { ok in self.seconds(l) { now, _ in
-                    guard self.link === l else { return }
-                    if now != 0 { self.nap = 0; self.mute = true }
-                    say("\(s) s, \(now == 0 ? "off now" : "could not be switched off")\(ok ? "" : ", refused")")
-                } }
+                // what counts is what it says afterwards: a real Neo calls commands refused that it has obeyed, and for a moment it still says the old time
+                l.tell(b.nap(0)) { ok in
+                    func check(_ n: Int) {
+                        self.q.asyncAfter(deadline: .now() + 0.3) { self.seconds(l) { now, _ in
+                            guard self.link === l, !self.asleep else { return }
+                            if now != 0, n < 5 { return check(n + 1) }
+                            if now != 0 { self.nap = 0; self.mute = true }
+                            say("\(s) s, \(now == 0 ? "off now" : "could not be switched off")\(ok ? "" : ", refused")")
+                        } }
+                    }
+                    check(0)
+                }
             }
         }
     }

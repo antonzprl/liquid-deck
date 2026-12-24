@@ -57,7 +57,7 @@ down 3
 wait .3
 snap mute
 up 3
-wait 1.5
+wait 3.5
 nap
 undo
 mute off
