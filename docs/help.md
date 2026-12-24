@@ -21,7 +21,9 @@ After a crash, Liquid Deck asks once whether you want to report it. You can swit
 
 ## Updates
 
-**Check for Updates…** is in the menu bar and in the settings. If you allow it, Liquid Deck also asks GitHub once a day. Nothing about you or your Mac is sent, and nothing is installed before you click **Update**. In the settings you choose whether you want to hear about full releases only, or about betas too.
+**Check for Updates…** is in the menu bar and in the settings. If you allow it, Liquid Deck also asks GitHub once a day. Nothing about you or your Mac is sent, and nothing is installed before you click **Update**, unless you turn on **Install Automatically**. In the settings you choose whether you want to hear about full releases only, or about betas too.
+
+**Install Automatically** is off at first. When it is on, a new version is installed two days after your Mac found it, once nobody has used the Mac or the Stream Deck for 5 minutes, the window is closed, and neither the focus timer nor dictation is running. The Stream Deck is off for a few seconds. Afterwards the window tells you what is new. A version that was taken back in the meantime is not installed, and one that didn't start is not tried again. Nothing is downloaded over a phone's hotspot or in Low Data Mode.
 
 Your pages and settings are not part of the app, so an update doesn't touch them. A copy of them is made first, in `backups` in the data folder (the last two are kept). An update is installed only if it is signed by this project, and if a new version doesn't start, the old one comes back with your pages and settings as they were.
 

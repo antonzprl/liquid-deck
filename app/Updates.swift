@@ -50,7 +50,7 @@ final class Updates: ObservableObject {
     }
     /// GitHub learns nothing but that someone asked: no cookies, no version
     private let net: URLSession = { let c = URLSessionConfiguration.ephemeral; c.httpAdditionalHeaders = ["User-Agent": "Liquid Deck"]; c.requestCachePolicy = .reloadIgnoringLocalCacheData; c.timeoutIntervalForRequest = 30; return URLSession(configuration: c) }()
-    private var watch: NSKeyValueObservation?, timer: Timer?
+    private var watch: NSKeyValueObservation?, timer: Timer?, before: (News, Bool)?          // before: what was on offer when it asked again
 
     static func newer(_ a: String, _ b: String) -> Bool {
         let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
@@ -65,8 +65,13 @@ final class Updates: ObservableObject {
     /// at every start
     func start() {
         let fm = FileManager.default
-        if let d = fm.contents(atPath: Self.desk + "/undone") { undone = String(decoding: d, as: UTF8.self); Prefs.shared.later = undone; log("the update to \(undone!) did not start, this version is back"); try? fm.removeItem(atPath: Self.desk) }
+        if let d = fm.contents(atPath: Self.desk + "/undone") { undone = String(decoding: d, as: UTF8.self); Prefs.shared.later = undone; Prefs.shared.failed = undone; Prefs.shared.did?.undone = true; log("the update to \(undone!) did not start, this version is back"); try? fm.removeItem(atPath: Self.desk) }
         else if fm.fileExists(atPath: Self.desk + "/waiting") { DispatchQueue.main.asyncAfter(deadline: .now() + (FAKE == nil ? 5 : 1)) { Self.started() } }
+        else { try? fm.removeItem(atPath: Self.desk) }          // a download that was waiting for a quiet moment
+        if let d = Prefs.shared.did, d.version != Self.mine {
+            if Self.newer(d.version, Self.mine) { Prefs.shared.failed = d.version }          // it isn't here, whatever the reason: trying again would restart the app over and over
+            if d.undone == true { undone = d.version } else { Prefs.shared.did = nil }
+        }
         guard FAKE == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in self?.daily() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.daily() }
@@ -77,11 +82,36 @@ final class Updates: ObservableObject {
         FileManager.default.createFile(atPath: desk + "/ok", contents: Data(mine.utf8)); log("updated to \(mine)")
     }
     private func daily() { if Prefs.shared.updates == true, !busy, offer == nil, Date().timeIntervalSince(Prefs.shared.checked ?? .distantPast) > 86400 { check(quietly: true) } }
+    // ---------- without a click ----------
+    /// so long a version has to be known before it is installed without a click. A bad one can be taken back until then
+    static let patience = 2 * 86400.0
+    private var sure = Date.distantPast, asked = Date.distantPast, pause = Date.distantPast, ready: (News, String)?          // GitHub last said it is still there; last time we asked for that; not before; already downloaded
+    /// says whether nobody is there
+    var free: () -> Bool = { false }
+    /// from when on the version on offer may be installed without a click. nil: never
+    var due: Date? {
+        let p = Prefs.shared
+        guard p.alone, p.updates == true, let n = offer, n.version != p.failed, let s = p.since, s.version == n.version, Self.hindrance == nil else { return nil }
+        return Date(timeIntervalSince1970: s.at + Self.patience)
+    }
+    /// called every second while nobody is there
+    func alone() {
+        guard offer != nil, !busy, Date() > pause, let d = due, d <= Date() else { return }
+        if -sure.timeIntervalSinceNow < 600 { install(alone: true) }
+        else if -asked.timeIntervalSinceNow > 1800 { asked = Date(); check(quietly: true) }          // it may have been taken back since yesterday
+    }
+    /// you read what happened while you were away
+    func told() { Prefs.shared.did = nil; undone = nil }
+    /// tests: heard of it so many days ago, or no longer sure that it is there
+    func pretend(days: Double) { Prefs.shared.since?.at = Date().timeIntervalSince1970 - days * 86400 }
+    func doubt() { sure = .distantPast; asked = .distantPast }
+
     func later() { Prefs.shared.later = offer?.version; state = .quiet }
 
     func check(quietly: Bool = false) {
         guard !busy else { return }
-        state = .checking; undone = nil; beta = false
+        before = offer.map { ($0, beta) }; state = .checking; beta = false
+        if !quietly { if undone != nil { Prefs.shared.did = nil }; undone = nil }
         guard Prefs.shared.betas else { ask(Self.url("update.json", nil), quietly); return }
         net.dataTask(with: Self.list) { [weak self] d, _, _ in
             let new = d.flatMap { try? JSONDecoder().decode([Entry].self, from: $0) }?.filter { e in !e.draft && e.assets.contains { $0.name == "update.json" } }.max { Self.newer($1.version, $0.version) }
@@ -97,12 +127,13 @@ final class Updates: ObservableObject {
                 let code = (r as? HTTPURLResponse)?.statusCode ?? (e == nil ? 200 : 0)
                 if code != 0 { Prefs.shared.checked = Date() }
                 if code == 404 { self.state = quietly ? .quiet : .latest; return }              // no release with an update in it yet
-                guard code == 200, let d else { log("update check: \(e.map { "error \(($0 as NSError).code)" } ?? "answer \(code)")"); self.state = quietly ? .quiet : .failed("GitHub can’t be reached right now.", nil); return }
+                guard code == 200, let d else { log("update check: \(e.map { "error \(($0 as NSError).code)" } ?? "answer \(code)")"); if quietly, let b = self.before { self.state = .found(b.0); self.beta = b.1 } else { self.state = quietly ? .quiet : .failed("GitHub can’t be reached right now.", nil) }; return }
                 guard let n = Self.open(d) else { log("update check: the note is not signed by this project"); self.state = quietly ? .quiet : .failed("The answer doesn’t come from Liquid Deck, so it was ignored.", nil); return }
                 let v = ProcessInfo.processInfo.operatingSystemVersion
                 guard Self.newer(n.version, Self.mine), !Self.newer(n.macos, "\(v.majorVersion).\(v.minorVersion)") else { self.state = quietly ? .quiet : .latest; return }
                 log("update: \(n.version) is there"); if !quietly { Prefs.shared.later = nil }
-                self.state = .found(n)
+                if let s = Prefs.shared.since, s.version == n.version, s.at <= Date().timeIntervalSince1970 {} else { Prefs.shared.since = .init(version: n.version, at: Date().timeIntervalSince1970) }
+                self.sure = Date(); self.state = .found(n)
             }
         }.resume()
     }
@@ -120,26 +151,36 @@ final class Updates: ObservableObject {
         if !fm.isWritableFile(atPath: app) || !fm.isWritableFile(atPath: (app as NSString).deletingLastPathComponent) { return "Your account may not change this app. Download the new version from GitHub instead." }
         return nil
     }
-    func install() {
+    /// alone: nobody clicked. Then it says nothing when something goes wrong, and only goes on while nobody is there
+    func install(alone: Bool = false) {
         guard let n = offer, !busy, Self.hindrance == nil else { return }
+        if let r = ready, r.0 == n, Self.ours(r.1, n) { state = .installing(n); swap(r.1, n, alone); return }
+        ready = nil
         state = .loading(n, 0); let fm = FileManager.default, zip = Self.desk + "/new.zip"
         try? fm.removeItem(atPath: Self.desk)
         do { try fm.createDirectory(atPath: Self.desk, withIntermediateDirectories: true) } catch { fail("There is no room for the download.", n, error.localizedDescription); return }
-        let t = net.downloadTask(with: Self.url("Liquid-Deck-\(n.version).zip", n.version)) { [weak self] f, r, e in
+        var ask = URLRequest(url: Self.url("Liquid-Deck-\(n.version).zip", n.version))
+        if alone { ask.allowsExpensiveNetworkAccess = false; ask.allowsConstrainedNetworkAccess = false }          // not over the phone
+        let t = net.downloadTask(with: ask) { [weak self] f, r, e in
             var ok = false; let code = (r as? HTTPURLResponse)?.statusCode ?? 200
             if let f, code == 200 { ok = (try? fm.moveItem(atPath: f.path, toPath: zip)) != nil }        // the file is gone when this function ends
             let new = ok ? Self.unpack(zip, n) : nil
             DispatchQueue.main.async {
                 guard let self else { return }; self.watch = nil
-                guard ok else { self.fail("The download stopped. Try again.", n, e.map { "error \(($0 as NSError).code)" } ?? "answer \(code)"); return }
-                guard let new else { self.fail("The download is damaged or doesn’t come from Liquid Deck, so it was thrown away.", n, "not the expected app"); return }
-                self.state = .installing(n); self.swap(new, n)
+                guard ok else { self.fail("The download stopped. Try again.", n, e.map { "error \(($0 as NSError).code)" } ?? "answer \(code)", alone ? 3600 : nil); return }
+                guard let new else { self.fail("The download is damaged or doesn’t come from Liquid Deck, so it was thrown away.", n, "not the expected app", alone ? 86400 : nil); return }
+                if alone, !self.free() { log("update: \(n.version) waits until nobody is there"); self.ready = (n, new); self.state = .found(n); return }
+                self.state = .installing(n); self.swap(new, n, alone)
             }
         }
         watch = t.progress.observe(\.fractionCompleted) { [weak self] p, _ in let v = p.fractionCompleted; DispatchQueue.main.async { if let self, case .loading = self.state { self.state = .loading(n, v) } } }
         t.resume()
     }
-    private func fail(_ s: String, _ n: News, _ why: String) { log("update: \(why)"); try? FileManager.default.removeItem(atPath: Self.desk); state = .failed(s, n) }
+    /// again: nobody clicked, so it only tries once more after so many seconds
+    private func fail(_ s: String, _ n: News, _ why: String, _ again: Double? = nil) {
+        log("update: \(why)"); try? FileManager.default.removeItem(atPath: Self.desk); ready = nil
+        if let again { pause = Date(timeIntervalSinceNow: again); state = .found(n) } else { state = .failed(s, n) }
+    }
     /// three locks: the size and fingerprint from the signed note, the version inside, and the same certificate as this app
     private static func unpack(_ zip: String, _ n: News) -> String? {
         guard let d = try? Data(contentsOf: URL(fileURLWithPath: zip), options: .mappedIfSafe), d.count == n.size, SHA256.hash(data: d).map({ String(format: "%02x", $0) }).joined() == n.sha256 else { return nil }
@@ -147,12 +188,15 @@ final class Updates: ObservableObject {
         do { try p.run() } catch { return nil }
         p.waitUntilExit(); try? FileManager.default.removeItem(atPath: zip)
         let app = out + "/Liquid Deck.app"
-        guard p.terminationStatus == 0, NSDictionary(contentsOfFile: app + "/Contents/Info.plist")?["CFBundleShortVersionString"] as? String == n.version, let rule else { return nil }
+        return p.terminationStatus == 0 && ours(app, n) ? app : nil
+    }
+    private static func ours(_ app: String, _ n: News) -> Bool {
+        guard NSDictionary(contentsOfFile: app + "/Contents/Info.plist")?["CFBundleShortVersionString"] as? String == n.version, let rule else { return false }
         var c: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: app) as CFURL, [], &c) == errSecSuccess, let c else { return nil }
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: app) as CFURL, [], &c) == errSecSuccess, let c else { return false }
         let r = SecStaticCodeCheckValidity(c, SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate), rule)
         if r != errSecSuccess { log("update: signature \(r)") }
-        return r == errSecSuccess ? app : nil
+        return r == errSecSuccess
     }
     /// what macOS recognizes this app by. An app that fulfils it keeps the permissions
     private static var rule: SecRequirement? {
@@ -163,33 +207,34 @@ final class Updates: ObservableObject {
         SecCodeCopyDesignatedRequirement(still, [], &r); return r
     }
     /// this app can't replace itself while it runs: a second one of it, without a window, waits until it is gone
-    private func swap(_ new: String, _ n: News) {
+    private func swap(_ new: String, _ n: News, _ alone: Bool) {
         let p = Process(); p.executableURL = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
-        p.arguments = ["--swap", Self.app, new, n.version, Self.mine, String(getpid())]
+        p.arguments = ["--swap", Self.app, new, n.version, Self.mine, String(getpid())] + (alone ? ["quiet"] : [])
         p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { fail("The update could not be installed.", n, error.localizedDescription); return }
+        do { try p.run() } catch { fail("The update could not be installed.", n, error.localizedDescription, alone ? 86400 : nil); return }
+        Prefs.shared.did = alone ? .init(version: n.version, news: n.news) : nil
         log("update: \(Self.mine) makes room for \(n.version)"); restart()
     }
 
     // ---------- the second one, after the app has quit ----------
     static func swap(_ a: [String]) -> Int32 {
-        guard a.count == 5, let pid = pid_t(a[4]) else { return 1 }
-        let (app, new, version, mine) = (a[0], a[1], a[2], a[3]), fm = FileManager.default
+        guard a.count >= 5, let pid = pid_t(a[4]) else { return 1 }
+        let quiet = a.dropFirst(5).first == "quiet", (app, new, version, mine) = (a[0], a[1], a[2], a[3]), fm = FileManager.default
         setsid()                                             // or it may end together with the app
         defer { logQ.sync {} }
         func wait(_ s: Double, _ done: () -> Bool) -> Bool { let end = Date().addingTimeInterval(s); while Date() < end { if done() { return true }; usleep(100_000) }; return done() }
         guard wait(60, { kill(pid, 0) != 0 }) else { log("update: the app did not quit, nothing was changed"); try? fm.removeItem(atPath: desk); return 1 }
-        guard let kept = Backup.make(mine) else { log("update: the pages and settings could not be copied, so nothing was changed"); try? fm.removeItem(atPath: desk); launch(app); return 1 }
+        guard let kept = Backup.make(mine) else { log("update: the pages and settings could not be copied, so nothing was changed"); try? fm.removeItem(atPath: desk); launch(app, quiet); return 1 }
         fm.createFile(atPath: desk + "/waiting", contents: nil)
-        guard exchange(new, app) else { log("update: the app could not be replaced, error \(errno)"); try? fm.removeItem(atPath: desk); launch(app); return 1 }
-        launch(app)
+        guard exchange(new, app) else { log("update: the app could not be replaced, error \(errno)"); try? fm.removeItem(atPath: desk); launch(app, quiet); return 1 }
+        launch(app, quiet)
         if wait(FAKE == nil ? 60 : 6, { fm.contents(atPath: desk + "/ok").map { String(decoding: $0, as: UTF8.self) } == version }) { try? fm.removeItem(atPath: desk); return 0 }
         stop(app)
         guard exchange(new, app) else { log("update: \(version) did not start and could not be taken back, error \(errno)"); return 1 }
         Backup.restore(kept, failed: version)
         try? fm.removeItem(atPath: desk); try? fm.createDirectory(atPath: desk, withIntermediateDirectories: true)
         fm.createFile(atPath: desk + "/undone", contents: Data(version.utf8))
-        launch(app); return 2
+        launch(app, quiet); return 2
     }
     /// both change places in one step, so there is never a moment without an app
     private static func exchange(_ a: String, _ b: String) -> Bool {
@@ -200,11 +245,13 @@ final class Updates: ObservableObject {
         guard renamex_np(near, b, UInt32(RENAME_SWAP)) == 0 else { try? fm.removeItem(atPath: near); return false }
         try? fm.removeItem(atPath: a); return (try? fm.moveItem(atPath: near, toPath: a)) != nil
     }
-    private static func launch(_ app: String, again: Int = 5) {
+    /// quiet: it stays in the background and doesn't show its window
+    private static func launch(_ app: String, _ quiet: Bool, again: Int = 5) {
         let p = Process()
-        if FAKE != nil { p.executableURL = URL(fileURLWithPath: app + "/Contents/MacOS/LiquidDeck") } else { p.executableURL = URL(fileURLWithPath: "/usr/bin/open"); p.arguments = [app] }
+        if FAKE != nil { p.executableURL = URL(fileURLWithPath: app + "/Contents/MacOS/LiquidDeck"); p.arguments = quiet ? ["--quiet"] : [] }
+        else { p.executableURL = URL(fileURLWithPath: "/usr/bin/open"); p.arguments = quiet ? ["-g", app, "--args", "--quiet"] : [app] }
         p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try? p.run()
-        if FAKE == nil { p.waitUntilExit(); if p.terminationStatus != 0, again > 0 { sleep(1); launch(app, again: again - 1) } }         // macOS may still think the old one is there
+        if FAKE == nil { p.waitUntilExit(); if p.terminationStatus != 0, again > 0 { sleep(1); launch(app, quiet, again: again - 1) } }         // macOS may still think the old one is there
     }
     /// whatever still runs out of this app
     private static func stop(_ app: String) {
@@ -254,7 +301,9 @@ struct UpdateCard: View {
     private let blue = Color(hex: "#64b5ff")
     var body: some View {
         Card("Updates", "arrow.down.circle.fill") {
-            if let v = u.undone { Dot("\(v) didn’t start", "#ff9f0a"); Note("Version \(Updates.mine) is back, with your pages and settings as they were before the update.") }
+            if let v = u.undone { Dot("\(v) didn’t start", "#ff9f0a"); Note("Version \(Updates.mine) is back, with your pages and settings as they were before the update." + (p.did == nil ? "" : " It won’t be installed automatically again.")) }
+            else if let d = p.did { Dot("Updated to \(d.version) while you were away", "#30d158"); Note(d.news) }
+            if p.did != nil { big("OK", .white.opacity(0.16)) { u.told() } }
             if let n = u.offer {
                 Dot("Version \(n.version)\(u.beta ? " (Beta)" : "") is available", "#30d158")
                 Note(n.news)
@@ -264,6 +313,7 @@ struct UpdateCard: View {
                 default:
                     if case .failed(let s, _) = u.state { Dot(s, "#ff9f0a") }
                     if let h = Updates.hindrance { Note(h) } else { Note("Liquid Deck restarts for this. Your pages and settings stay, and a copy of them is made first.") }
+                    if let d = u.due { Note(d > Date() ? "Installs by itself from \(d.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "en_US")))), when nobody is there." : "Installs by itself as soon as nobody is there.") }
                     HStack(spacing: 8) {
                         big("Later", .white.opacity(0.16)) { u.later() }
                         if Updates.hindrance == nil { big("Update", Color(hex: "#0a84ff")) { u.install() } } else { big("Show on GitHub", Color(hex: "#0a84ff")) { Outside.open(URL(string: Updates.page)!) } }
@@ -280,7 +330,14 @@ struct UpdateCard: View {
             Picker("", selection: Binding(get: { p.betas }, set: { u.betas($0) })) { Text("Full Releases").tag(false); Text("Also Betas").tag(true) }.pickerStyle(.segmented).labelsHidden().disabled(u.busy).accessibilityLabel("Which versions")
             if p.betas { Note("Betas come earlier and may still have mistakes. When you switch back, you keep the version you have until the next full release.") }
             Switch("Check Automatically", p.updates == true) { p.updates = $0; if $0, u.offer == nil { u.check(quietly: true) } }
-            Note("Asks GitHub once a day. Nothing about you or your Mac is sent, and nothing is installed before you click Update.")
+            Note("Asks GitHub once a day. Nothing about you or your Mac is sent" + (p.alone && p.updates == true && !Updates.ownBuild ? "." : ", and nothing is installed before you click Update."))
+            if p.updates == true {
+                if Updates.ownBuild { Note("You built this copy yourself, so it can’t install updates. The one from GitHub can.") }
+                else {
+                    Switch("Install Automatically", p.alone) { p.alone = $0 }
+                    if p.alone { Note("Two days after a new version was found, when nobody has used the Mac or the Stream Deck for 5 minutes and this window is closed. The Stream Deck is off for a few seconds.") }
+                }
+            }
         }
     }
     private func big(_ t: String, _ c: Color, _ f: @escaping () -> Void) -> some View {
@@ -296,6 +353,10 @@ struct UpdateChip: View {
         if u.shown {
             Button { s.pick = .settings } label: { Label("Update", systemImage: "arrow.down.circle.fill").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
                 .buttonStyle(.plain).glassEffect(.regular.tint(Color(hex: "#0a84ff").opacity(0.75)).interactive(), in: .capsule).help("Version \(u.offer?.version ?? "") is available")
+        } else if let d = p.did {
+            let ok = d.undone != true
+            Button { s.pick = .settings } label: { Label(ok ? "Updated" : "Update Undone", systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
+                .buttonStyle(.plain).glassEffect(.regular.tint(Color(hex: ok ? "#30d158" : "#ff9f0a").opacity(0.55)).interactive(), in: .capsule).help(ok ? "Version \(d.version) was installed while you were away" : "Version \(d.version) didn’t start")
         }
     }
 }

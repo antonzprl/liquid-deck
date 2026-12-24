@@ -32,13 +32,13 @@ prepare() {    # test copy of app and engine
 sim() {        # $1 name: runs commands from stdin on a simulated Neo, pictures go to .test/<name>/
   local D=$T/$1; mkdir -p $D $T/home-$1/.claude; rm -f $D/*.png
   ( sleep 4; while read -r l; do case $l in wait*) sleep ${l#wait };; *) echo $l; sleep .15;; esac; done; echo quit; sleep 1.5 ) |
-    NODE_OPTIONS="--require=\"$ROOT/tests/safe.js\"" NEO_FAKE=$D NEO_ENGINE=$T/engine NEO_WALLS=$T/walls NEO_HOME=$T/home-$1 $T/LiquidDeck > $D/out.txt 2>&1 || true
+    NODE_OPTIONS="--require=\"$ROOT/tests/safe.js\"" NEO_FAKE=$D NEO_ENGINE=$T/engine NEO_WALLS=$T/walls NEO_HOME=$T/home-$1 $T/LiquidDeck $=NEO_ARGS > $D/out.txt 2>&1 || true
   grep -v "^IMG" $D/out.txt
 }
 
 forget() { /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$1" 2>/dev/null || true }      # macOS no longer offers this copy
 
-updates() {    # an update that works, one that doesn't start, and four that must not be installed
+updates() {    # an update that works, one that doesn't start, four that must not be installed, and what happens without a click
   local c; node tests/update.js seed $T/update
   play() { NEO_UPDATE=$T/update/$1/web NEO_APP="$T/update/$1/Applications/Liquid Deck.app" NEO_UPDATE_KEY=$(<$T/update/key) NEO_RULE='identifier "dev.liquiddeck.sample"' sim update-$1; }
   for c in good broken forged bent stranger old beta; do ( { print -l "wait 1" "window" "update check" "wait 1" "update first"
@@ -51,6 +51,13 @@ updates() {    # an update that works, one that doesn't start, and four that mus
     old) print -l "answer yes" "wait 1" | play old >> $T/update-old.txt; echo ruined > $T/update-old/settings.json; echo "wait 0" | play old > $T/update-spare.txt;;
     good|beta) for i in {1..80}; do [[ -d $T/update-$c/update ]] || break; sleep .2; done;;
     esac ) & done
+  ( { print -l "wait 1" "window" "update check" "wait 1" "update auto on" "settings!" "wait 1" "shot card" "away 400" "wait 1" "update fresh" "update since 3" "wait 1" "update fetch" "wait 2" "update open" "away 100" "close" "wait 1.5" "update here" "away 400" "wait 3"; } | play alone > $T/update-alone.txt
+    for i in {1..80}; do [[ -d $T/update-alone/update ]] || break; sleep .2; done ) &
+  ( print -l "update check" "wait 1" "update auto on" "update since 3" "away 400" "wait 3" | play alonebroken > $T/update-alonebroken.txt; for i in {1..80}; do [[ -f $T/update-alonebroken/update/undone ]] && break; sleep .2; done
+    print -l "update again" "window" "wait 1" "shot chip" "settings!" "wait 1" "shot card" "close" "update check" "wait 1" "update since 3" "away 400" "wait 2" "update tried" | play alonebroken >> $T/update-alonebroken.txt ) &
+  ( { print -l "update check" "wait 1" "update auto on" "update since 3" "update first"; until grep -q "^UPDATE first" $T/update-pulled/out.txt 2>/dev/null; do sleep .2; done      # GitHub offers the one before again
+      cp $T/update/old/web/update.json $T/update/pulled/web/; print -l "update doubt" "away 400" "wait 3" "update after"; } | play pulled > $T/update-pulled.txt ) &
+  ( print -l "wait 2" "update first" "blind 0" "wait 2" "window" "wait 1" "shot chip" "settings!" "wait 1" "shot card" "update told" "update after" | NEO_BLIND=1 NEO_IDLE=2000 NEO_ARGS=--quiet play told > $T/update-told.txt ) &
   for v in 2.7.0 2.15.1; do ( D=$T/update-from-$v; mkdir -p $D; cp tests/past/$v.json $D/layout.json; print -r '{"spotifyId":"made-up-id","focusMusic":true,"usage":false,"check":true}' > $D/connections.json      # files those versions wrote
     print -l "touch red" "undo" "wait 1" | sim update-from-$v > $T/update-from-$v.txt ) & done; wait
   node tests/update.js check $T/update $T

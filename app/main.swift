@@ -36,6 +36,9 @@ if let i = CommandLine.arguments.firstIndex(of: "--savers") { let a = Array(Comm
 if let i = CommandLine.arguments.firstIndex(of: "--solid") { let a = Array(CommandLine.arguments[(i + 1)...]); exit(Render.drafts(a[0], a.count > 1 ? [.of(a[1])] : Board.all, a.dropFirst(2).compactMap(Double.init))) }          // FOLDER [MODEL [YAW PITCH]]
 if let i = CommandLine.arguments.firstIndex(of: "--icon") { exit(IconFile.compare(Array(CommandLine.arguments.dropFirst(i + 1)))) }
 
+/// started by an update while nobody was there: no window, and a deck that was dark goes dark again
+var quietly = CommandLine.arguments.contains("--quiet")
+
 /// tests only: looks active without taking the keyboard away (Liquid Glass is drawn fully only in the active window)
 final class AwakeWindow: NSWindow {
     override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r }
@@ -84,7 +87,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     var record: Record?                                   // tests only: a film of the window
     var item: NSStatusItem!, question: NSWindow?          // question: asks after a crash
     var elgatoUntil = Date.distantPast, sleeping = false, quitting = false
-    var resting = false, trial = false, used = Date(), idle: Double?       // dark because nobody is there; last time the deck was needed; idle: tests say how long the Mac was not used
+    var resting = false, trial = false, used = Date(), idle = ENV["NEO_IDLE"].flatMap(Double.init)       // dark because nobody is there; last time the deck was needed; idle: tests say how long the Mac was not used
 
     func applicationDidFinishLaunching(_ n: Notification) {
         if FAKE == nil, let id = Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 { exit(0) }
@@ -132,6 +135,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         Power.shared.onChange = { [unowned self] in Motion.shared.pace(); deck.connections.tellEngine(); room?.refresh() }
         Power.shared.start()
         Updates.shared.restart = { NSApp.terminate(nil) }
+        Updates.shared.free = { [unowned self] in free }
         Updates.shared.start()
         Apps.shared.onChange = { [unowned self] in deck.sync(); moved(); studio.objectWillChange.send() }
         Icons.shared.onChange = { [unowned self] in deck.sync(); moved(); studio.objectWillChange.send() }
@@ -171,7 +175,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         let t = Timer(timeInterval: 1, repeats: true) { [unowned self] _ in tick() }
         RunLoop.main.add(t, forMode: .common)
         tick()
-        if FAKE == nil && !startedAtLogin { showWindow() }
+        if FAKE == nil && !startedAtLogin && !CommandLine.arguments.contains("--quiet") { showWindow() }
     }
     let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 
@@ -212,6 +216,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func tick() {
         if quitting || sleeping || switching { return }
         rest()
+        if free { Updates.shared.alone() }
         if elgatoRuns {                       // never both: step aside, including the engine (same ports, same files)
             letGo(); host.stop()
             status = "Paused: Elgato's app is running"
@@ -221,11 +226,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if host.noNode && link != nil { status = "Node.js is missing, see the README" }
         if link == nil && window?.isVisible == true { host.start() }       // without a deck the window still shows live keys
     }
+    /// seconds since someone used the Mac or the deck
+    var away: Double { min(idle ?? (FAKE != nil ? 0 : CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)), -used.timeIntervalSinceNow) }
+    /// nobody would notice if the app was gone for a moment
+    var free: Bool { !quitting && !sleeping && !switching && question == nil && window?.isVisible != true && window?.isMiniaturized != true && !deck.busy && away >= 300 }
     /// shows the screensaver and goes dark after the times you chose, and comes back when someone uses the Mac or the deck
     func rest() {
         let p = Prefs.shared, after = Double(p.rest) * 60, show = p.saver == nil ? .infinity : Double(p.saverAfter) * 60
         if deck.busy { used = Date() }                    // the focus timer or dictation: someone looks at it without touching anything
-        let mac = idle ?? (FAKE != nil ? 0 : CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)), away = min(mac, -used.timeIntervalSinceNow)
+        let away = self.away
         if trial, away > 60 { trial = false }              // you tried it and left: from now on it ends like any other
         if resting { if after == 0 || away < 3 { rouse() } }
         else if after > 0, link != nil, away > after { log("nobody there, the deck goes dark"); endSaver(show: false); deck.releaseAll(); painter.sleep(); resting = true; deck.connections.dark = true }
@@ -446,7 +455,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         l.onGone = { [weak self, weak l] in DispatchQueue.main.async { if let self, let l, self.link === l { self.lost("unplugged") } } }
         l.onDial = { [weak self] e in DispatchQueue.main.async { guard let self, self.woken() else { return }; self.deck.byMouse = false; self.deck.dial(e) } }
         (l as? DeckDevice)?.start()
-        endSaver(show: false); link = l; resting = false; deck.connections.dark = false; used = Date()
+        endSaver(show: false); link = l; resting = false; deck.connections.dark = false; used = quietly ? .distantPast : Date(); quietly = false
         painter.attach(l)
         host.start()
         status = "Connected"
@@ -616,8 +625,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "prefer": switch w[1] { case "battery": Prefs.shared.battery = w[2] == "on"; case "solid": Prefs.shared.solid = w[2] == "on"; default: Prefs.shared.rest = Int(w[2])! }
                     case "sign": let v = Double(w[2])!; switch w[1] { case "saving": Power.shared.signs.saving = v > 0; case "hot": Power.shared.signs.hot = v > 0; case "battery": Power.shared.signs.battery = v > 0; case "sky": Power.shared.signs.sky = v; case "light": Power.shared.signs.light = v; default: Power.shared.signs.frame = v }
                     case "update": let u = Updates.shared
-                        switch w[1] { case "check": u.check(); case "install": u.install(); case "later": u.later(); case "betas": u.betas(w[2] == "on")
-                        default: print("UPDATE \(w[1]) state=\({ switch u.state { case .quiet: return "quiet"; case .checking: return "checking"; case .latest: return "latest"; case .found: return "found"; case .loading: return "loading"; case .installing: return "installing"; case .failed: return "failed" } }()) offer=\(u.offer?.version ?? "-") beta=\(u.beta) chip=\(u.shown) undone=\(u.undone ?? "-") auto=\(Prefs.shared.updates.map(String.init) ?? "-")") }
+                        switch w[1] { case "check": u.check(); case "install": u.install(); case "fetch": u.install(alone: true); case "since": u.pretend(days: Double(w[2])!); case "doubt": u.doubt(); case "auto": Prefs.shared.updates = true; Prefs.shared.alone = w[2] == "on"; case "told": u.told(); case "later": u.later(); case "betas": u.betas(w[2] == "on")
+                        default: print("UPDATE \(w[1]) state=\({ switch u.state { case .quiet: return "quiet"; case .checking: return "checking"; case .latest: return "latest"; case .found: return "found"; case .loading: return "loading"; case .installing: return "installing"; case .failed: return "failed" } }()) offer=\(u.offer?.version ?? "-") beta=\(u.beta) chip=\(u.shown) undone=\(u.undone ?? "-") auto=\(Prefs.shared.updates.map(String.init) ?? "-") due=\(u.due.map { $0 <= Date() ? "now" : "later" } ?? "-") did=\(Prefs.shared.did.map { $0.version + ($0.undone == true ? " undone" : "") } ?? "-") dark=\(resting)") }
                     case "measure": Power.most = Double(w[1])!; measure()
                     case "powered": print("POWER \(Power.shared.why?.rawValue ?? "full") solid=\(Tilt.works) frames=\(Motion.shared.frames) dark=\(resting) rest=\(Prefs.shared.rest)")
                     case "away": idle = Double(w[1])!; used = Date(timeIntervalSinceNow: -idle!); tick()

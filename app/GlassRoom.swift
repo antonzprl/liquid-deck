@@ -222,7 +222,7 @@ struct SceneView: NSViewRepresentable {
 final class GlassRoom {
     private let board = Board.now, u: CGFloat, W: CGFloat, H: CGFloat          // u: points per key unit
     private var closed = false
-    static var blind = false              // tests: as if the display was asleep
+    static var blind = ENV["NEO_BLIND"] != nil              // tests: as if the display was asleep
     private final class OffWindow: NSWindow { override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r } }
     private let window: NSWindow, root = CALayer(), walls: [CALayer], old: [CALayer], scenes: [SceneLayer], bits: [CALayer]
     private let q = DispatchQueue(label: "glass room", qos: .userInteractive)
@@ -256,9 +256,11 @@ final class GlassRoom {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.park(); self?.refresh(all: true) }
         window.displayIfNeeded(); CATransaction.flush()
         let t0 = Date(); var ok = false
-        while !ok && -t0.timeIntervalSinceNow < 1.5 { ok = Shot.of(window) != nil; if !ok { RunLoop.current.run(until: Date().addingTimeInterval(0.03)) } }
+        while !ok && -t0.timeIntervalSinceNow < 1.5 { ok = !GlassRoom.blind && Shot.of(window) != nil; if !ok { RunLoop.current.run(until: Date().addingTimeInterval(0.03)) } }
         log("glass room: \(ok ? "ready" : "no picture") after \(Int(-t0.timeIntervalSinceNow * 1000)) ms")
-        guard ok else { window.orderOut(nil); return nil }
+        // started while the display sleeps, which an update does when nobody is there: the pictures come once it is on again
+        if !ok, GlassRoom.blind || CGDisplayIsAsleep(CGMainDisplayID()) != 0 || CommandLine.arguments.contains("--quiet") { misses = 4 }
+        else if !ok { window.orderOut(nil); return nil }
     }
     func photo(_ path: String) { if let i = Shot.of(window) { Glass.save(i, path); print("ROOM \(i.width)x\(i.height) marker \(String(describing: read(i))) want \(count)") } }      // tests
     /// another model is there: this room's pictures no longer fit
