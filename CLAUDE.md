@@ -34,7 +34,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Updates.swift` | Looks for a new version, checks it, replaces the app and undoes that if it does not start; `Backup` copies what is yours, `Safe` reads small files |
 | `tools/stats.js` | Downloads and visitors as GitHub counts them (`./neo stats`), saved in a folder of its own, not in the app's data |
 | `tools/clip.sh`, `app/Record.swift` | Films the window for the moving picture in the README |
-| `docs/logo/` | The logo: `shape.py` draws its outline and writes `LiquidDeck.icon`, `name.swift` the logo with the name, `banner.py` (Blender) and `title.swift` the big glass one |
+| `docs/logo/` | The logo: `shape.py` draws its outline and writes `LiquidDeck.icon`, `name.swift` the logo with the name, `banner.py` (Blender) and `title.swift` the big glass one. The name is set in Inter, which is free for logos; the app itself uses SF Pro |
 | `tools/keys.js` | The certificate and the key for releases, both only in the keychain |
 | `app/Settings.swift` | The settings and their file, and the parts panels are made of (`Card`, `Switch`, `Note`, `Dot`) |
 | `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window |
