@@ -42,8 +42,15 @@ final class Updates: ObservableObject {
     private static let desk = BASE + "/update"
     static let page = Report.home + "/releases/latest"
     static let mine = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0"          // the tests run without an app around them
-    /// one you built yourself is signed with your own certificate: a download in its place would lose the permissions
-    static let ownBuild = !FileManager.default.fileExists(atPath: app + "/Contents/Helpers/node")
+    /// the certificate of every download (tools/keys.js)
+    private static let certificate = "a27af372cece83d2d4dff6173edbfe911ea0b9fa"
+    /// one you built yourself is signed with your own certificate: a download in its place would lose the permissions. Only whoever has the project's certificate builds one that can update itself
+    static let ownBuild: Bool = {
+        if ENV["NEO_APP"] != nil { return !FileManager.default.fileExists(atPath: app + "/Contents/Helpers/node") }          // the made-up apps of the tests
+        var me: SecCode?, r: SecRequirement?
+        guard SecCodeCopySelf([], &me) == errSecSuccess, let me, SecRequirementCreateWithString("certificate leaf = H\"\(certificate)\"" as CFString, [], &r) == errSecSuccess, let r else { return true }
+        return SecCodeCheckValidity(me, [], r) != errSecSuccess
+    }()
     private static func url(_ file: String, _ version: String?) -> URL {
         if FAKE != nil { return URL(fileURLWithPath: (ENV["NEO_UPDATE"] ?? "/nowhere") + "/" + (file == "update.json" ? version.map { $0 + "-" } ?? "" : "") + file) }          // a test never asks GitHub
         return URL(string: Report.home + (version.map { "/releases/download/v\($0)/" } ?? "/releases/latest/download/") + file)!       // latest: never a beta
