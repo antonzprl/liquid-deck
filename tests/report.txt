@@ -1,0 +1,23 @@
+answer yes
+wait 1.5
+words The volume button stops working after sleep.|I expected it to change the volume.
+include kinds on
+wait 1
+shot panel
+send first
+wait 0.4
+shot sent
+settings!
+wait 0.3
+report
+wait 0.8
+include picture on
+words Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. Ümläute und 🎛️ brauchen viel Platz. 
+wait 0.8
+shot again
+send second
+wait 0.4
+settings!
+wait 0.4
+shot settings
+state

@@ -110,7 +110,8 @@ final class Apps {
             DispatchQueue.main.async { [self] in
                 asking = false
                 if n?.id == handed?.id, n?.symbol == handed?.symbol { if n != nil { handed = n }; return }
-                handed = n; log(n.map { "handoff: \($0.id) (\($0.symbol))" } ?? "handoff: gone"); onChange()
+                handed = n; onChange()
+                log(n.map { "handoff: from \($0.symbol)" } ?? "handoff: gone")      // not which app: the log can end up in a public report
             }
         }
     }

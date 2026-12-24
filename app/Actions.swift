@@ -4,6 +4,7 @@ import AppKit
 /// the only way to open something outside Liquid Deck. A simulated deck never does: it would take the screen from whoever is working
 enum Outside {
     @discardableResult static func open(_ u: URL) -> Bool { stopped(u) || NSWorkspace.shared.open(u) }
+    static func show(_ l: [URL]) { if let f = l.first, !stopped(f) { NSWorkspace.shared.activateFileViewerSelecting(l) } }
     static func app(_ path: String, failed: @escaping (String) -> Void) {
         let u = URL(fileURLWithPath: path)
         if !stopped(u) { NSWorkspace.shared.openApplication(at: u, configuration: .init()) { _, e in if let e { DispatchQueue.main.async { failed(e.localizedDescription) } } } }

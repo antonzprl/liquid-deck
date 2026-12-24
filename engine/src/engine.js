@@ -523,8 +523,8 @@ function nextLevel() {
   return Math.max(0.06, Math.min(1, env + jitter));
 }
 // ---- real microphone level for the waveform ----
-// The meter is its own little background app next to this file, so macOS asks for the microphone only for it;
-// it talks to us over UDP on localhost, and the dictation detector ignores its process.
+// The meter is its own little background app next to this file. macOS counts it as part of Liquid Deck when it asks for the microphone.
+// It talks to us over UDP on localhost, and the dictation detector ignores its process.
 const dgram = require("dgram");
 const METER_APP = path.join(__dirname, "Liquid Deck Mic Level.app");
 let meterSock = null, meterPid = 0, meterPort = 0, meterPeak = -1, meterOk = false, meterWanted = false, meterPing = null;
@@ -541,7 +541,7 @@ function startMeter() {
       if (parseInt(pid, 10) !== meterPid) { meterPid = parseInt(pid, 10); if (helper) helper.stdin.write(`exclude ${meterPid}\n`); }
       return;
     }
-    if (t === "denied") { log("meter: microphone access denied (System Settings > Privacy & Security > Microphone > Liquid Deck Mic Level)"); stopMeter(); return; }
+    if (t === "denied") { log("meter: microphone access denied (System Settings > Privacy & Security > Microphone > Liquid Deck)"); stopMeter(); return; }
     const v = parseFloat(t);
     if (!isNaN(v)) meterPeak = Math.max(meterPeak, v);
   });
@@ -1187,7 +1187,7 @@ async function spotToken(params) {
       body: new URLSearchParams({ client_id: spotClientId(), ...params }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.access_token) {
-      log("spotify token: " + r.status + " " + JSON.stringify(j).slice(0, 160));
+      log("spotify token: " + r.status + " " + (/^[a-z_]{1,40}$/.test(j.error) ? j.error : "no reason given"));      // never the answer itself: it can hold a login
       if (params.grant_type === "refresh_token" && (r.status === 400 || r.status === 401)) { spotNote = "failed"; spotLogout(); }      // not for a short outage
       return false;
     }
@@ -1204,7 +1204,7 @@ async function spotApi(method, p, body) {
     const r = await fetch("https://api.spotify.com/v1" + p, { method, headers: { authorization: "Bearer " + spotTok.access, ...(body ? { "content-type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined });
     if (r.status === 204 || r.status === 202) return {};
-    if (!r.ok) { log(`spotify api ${method} ${p}: ${r.status}`); return null; }
+    if (!r.ok) { log(`spotify api ${method} ${p.split("?")[0]}: ${r.status}`); return null; }
     return await r.json().catch(() => ({}));
   } catch (e) { log("spotify api: " + e.message); return null; }
 }
@@ -1217,7 +1217,7 @@ async function pollSpotDevice() {
   const d = j && j.device;
   const remote = d && macName && d.name !== macName && (j.is_playing || duckPausedRemote)
     ? { name: d.name, type: d.type, id: d.id, supportsVol: !!d.supports_volume, volume: d.volume_percent } : null;
-  if (remote && (!spRemote || remote.name !== spRemote.name)) log(`spotify connect: playing on ${remote.name} (${remote.type}), volume control ${remote.supportsVol ? "yes" : "no"}`);
+  if (remote && (!spRemote || remote.name !== spRemote.name)) log(`spotify connect: playing on another device (${remote.type}), volume control ${remote.supportsVol ? "yes" : "no"}`);
   const was = remoteVol();
   const key = (r) => JSON.stringify(r ? [r.name, r.type] : null);
   if (key(remote) !== key(spRemote)) { spRemote = remote; lastSpImage = null; spotifyTick(); }

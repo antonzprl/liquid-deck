@@ -14,6 +14,7 @@ struct Inspector: View {
                 case .connections: ConnectionsPanel(s: s, c: s.deck.connections)
                 case .decks: DecksPanel(s: s)
                 case .settings: SettingsPanel(s: s)
+                case .report: ReportPanel(s: s)
                 case .page: PagePanel(s: s).id(s.page.id)
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)

@@ -1,5 +1,6 @@
 // "Liquid Deck Mic Level": tiny background app that measures the microphone level for the Infobar waveform.
-// It is its own app so macOS asks the user for microphone access once.
+// It is its own app so the dictation detector can tell it apart. macOS asks for the microphone in the name of Liquid Deck,
+// because this app lies inside it: the text for that question must also be in app/Info.plist, or macOS stops us at the start.
 // Talks UDP on localhost: sends "pid <pid> <port>", level values "0.123", or "denied";
 // quits when the engine stops sending keep-alives (or sends "q").
 import AVFoundation

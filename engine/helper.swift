@@ -784,8 +784,8 @@ let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
         let sig = others.map(String.init).joined(separator: ",")
         if sig != lastPidSig {
             lastPidSig = sig
-            let names = others.map { "\(name($0))(\($0))" }
-            FileHandle.standardError.write("mic users besides meter \(excludePID): [\(names.joined(separator: ", "))] -> listening: \(now)\n".data(using: .utf8)!)
+            // no names: which apps someone uses is nobody's business, also not in a log
+            FileHandle.standardError.write("mic users besides the meter: \(others.count), Claude's: \(claude.count) -> listening: \(now)\n".data(using: .utf8)!)
         }
     }
     if now != last {

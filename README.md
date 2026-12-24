@@ -119,7 +119,7 @@ Add a photo in the page settings, or select "Follows the Sun", click "Use My Own
 
 ## Your data
 
-Everything stays on your Mac, in `~/Library/Application Support/Liquid Deck`. There is no tracking and no server. The app itself only connects to Spotify: album covers, and the login if you use it. The optional usage check goes through Claude Code. A button that sends a web request goes where you told it to. Plugins you install are programs of their own and connect wherever their makers chose.
+Everything stays on your Mac, in `~/Library/Application Support/Liquid Deck`. There is no tracking and no server. The app itself only connects to Spotify: album covers, and the login if you use it. The optional usage check goes through Claude Code. A button that sends a web request goes where you told it to. A problem report opens in your browser, and only you can send it. Plugins you install are programs of their own and connect wherever their makers chose.
 
 ## Remove it
 
@@ -131,7 +131,15 @@ Switch off both Claude connections, quit Liquid Deck, then delete the app and th
 - **The buttons stopped reacting after an update:** to macOS, every downloaded version is a new app. Remove Liquid Deck from Input Monitoring and Accessibility in System Settings with the minus button, open it again and allow both.
 - **macOS asks for permissions after every build:** without an Apple developer certificate, every build looks like a new app to macOS. A free Apple account is enough: add it in Xcode under Settings, Accounts, and create an "Apple Development" certificate.
 - **The glass looks simpler after a macOS update:** the live glass uses parts of macOS that Apple does not document. If they change, Liquid Deck falls back to calculated glass.
-- **Anything else:** `./neo log` shows what happened.
+- **Anything else:** see below.
+
+## Report a problem
+
+Choose **Report a Problem…** in the menu bar, in the Help menu or in the settings, and describe what happened. Liquid Deck adds the versions of the app and macOS, your Mac's and Stream Deck's model, which permissions and connections are on, the newest lines of its log, and what macOS noted if a part of it crashed. If you like, also which kinds of buttons are on the page and a picture of the window.
+
+You see the exact text first. Then your browser opens it as a new issue on GitHub, and nothing is sent until you create the issue there. **Issues are public**, and you need a free GitHub account. Names, folders, addresses and logins are taken out of the log, but have a look before you send it. A longer version is saved as a file on your Mac, in case you want to add it.
+
+After a crash, Liquid Deck asks once whether you want to report it. You can switch that off in the settings.
 
 ## Changing it
 
