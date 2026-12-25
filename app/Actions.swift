@@ -15,9 +15,10 @@ enum Outside {
 enum Actions {
     static let names: [(String, String)] = [("app", "Open an App"), ("shortcut", "Run a Shortcut"), ("web", "Open a Website"), ("hotkey", "Press a Hotkey"), ("text", "Type Text"),
                                             ("page", "Go to a Page"), ("media", "Control Media"), ("open", "Open a File or Folder"), ("sound", "Play a Sound"),
-                                            ("request", "Send a Web Request"), ("window", "Move the Window")] + (Sidecar.works ? [("ipad", "Connect an iPad")] : []) + [("steps", "Several Steps")]
+                                            ("request", "Send a Web Request"), ("window", "Move the Window"), ("saver", "Start the Screensaver")] + (Sidecar.works ? [("ipad", "Connect an iPad")] : []) + [("steps", "Several Steps")]
     static let media: [(String, String, Int)] = [("play", "Play or Pause", 16), ("next", "Next Track", 17), ("prev", "Previous Track", 18), ("mute", "Mute", 7), ("up", "Volume Up", 0), ("down", "Volume Down", 1), ("bright", "Screen Brighter", 2), ("dim", "Screen Darker", 3)]
 
+    static var saver: () -> Void = {}
     static var front: () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }          // the app whose window is moved
     static func run(_ a: Act, page: @escaping (String) -> Void, shortcut: @escaping (String) -> Void, failed: @escaping (String) -> Void) {
         switch a.kind {
@@ -41,6 +42,8 @@ enum Actions {
         case "request": request(a, failed)
         case "page": page(a.value)
         case "window": Screens.move(a.value, app: front(), failed: failed)
+        case "saver":            // a moment later: starting it lets go of every key, also of the one this comes from
+            if Prefs.shared.saver == nil { failed("no screensaver chosen") } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: saver) }
         case "ipad": Sidecar.toggle(a.value, failed: failed)
         case "media": if let m = media.first(where: { $0.0 == a.value }) { allowed(failed) { mediaKey(m.2) } } else { failed("nothing chosen") }
         case "steps":

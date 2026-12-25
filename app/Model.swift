@@ -130,7 +130,8 @@ struct Kind: Identifiable {
             Kind(id: "skip", name: "Next Track", icon: "forward.fill", detail: "Works with any player", first: Act(kind: "media", value: "next"), many: true)]),
         ("Home and Focus", [
             Kind(id: "lamp", name: "Light", icon: "lightbulb", detail: "Runs a Shortcut and shows if it's on", engine: "lamp", press: "Turn On or Off"),
-            Kind(id: "focus", name: "Focus Timer", icon: "timer", detail: "Hold while idle to change the length", engine: "focus", press: "Start or Pause", hold: "Reset or Change Length")]),
+            Kind(id: "focus", name: "Focus Timer", icon: "timer", detail: "Hold while idle to change the length", engine: "focus", press: "Start or Pause", hold: "Reset or Change Length"),
+            Kind(id: "saver", name: "Screensaver", icon: "sparkles.tv", detail: "Starts the screensaver you chose in the settings", first: Act(kind: "saver"))]),
         ("Claude", [
             Kind(id: "dictate", name: "Dictate", icon: "mic", detail: "Starts and stops Claude voice", engine: "dictate", press: "Start or Stop Dictation", hold: "Dictate Without Sending"),
             Kind(id: "anywhere", name: "Dictate Anywhere", icon: "character.cursor.ibeam", detail: "Hold it and speak: Claude types your words in any app", engine: "dictate", held: "54"),
@@ -144,7 +145,7 @@ struct Kind: Identifiable {
         "blank": "custom text type write sound file folder document multi action request toggle", "app": "program open launch start", "short": "automation siri", "web": "url link internet browser address",
         "keys": "keyboard shortcut keys command press", "folder": "folder next previous back switch", "window": "display screen monitor second app next", "ipad": "sidecar second screen monitor connect", "vol": "sound loud quiet mute speaker audio", "spotify": "music song album playlist", "music": "itunes song album playlist player", "cider": "music song album playlist player",
         "wave": "elgato audio microphone mic mute sound", "waveapp": "elgato audio sound", "play": "music song media stop start", "skip": "music song media forward", "lamp": "lamp bulb home homekit switch",
-        "focus": "pomodoro clock countdown concentrate", "dictate": "microphone mic voice speech speak talk", "anywhere": "microphone mic voice speech talk write", "ask": "microphone mic voice ai rewrite",
+        "saver": "screen saver clock dark away break lock", "focus": "pomodoro clock countdown concentrate", "dictate": "microphone mic voice speech speak talk", "anywhere": "microphone mic voice speech talk write", "ask": "microphone mic voice ai rewrite",
         "newchat": "ai message conversation", "claudeapp": "ai launch", "u5": "limit tokens claude", "u7": "limit tokens claude"]
     /// not in the library: an action of an Elgato plugin, opts say which (plugin, action, name, settings as JSON)
     static let plugin = Kind(id: "plugin", name: "Plugin", icon: "puzzlepiece.extension.fill", detail: "An action of an Elgato plugin", press: "What the Plugin Does", many: true)

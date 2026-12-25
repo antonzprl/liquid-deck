@@ -100,7 +100,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     var record: Record?                                   // tests only: a film of the window
     var item: NSStatusItem!, question: NSWindow?          // question: asks after a crash
     var elgatoUntil = Date.distantPast, sleeping = false, quitting = false
-    var resting = false, trial = false, used = Date(), idle = ENV["NEO_IDLE"].flatMap(Double.init)       // dark because nobody is there; last time the deck was needed; idle: tests say how long the Mac was not used
+    var resting = false, trial = false, used = Date(), idle = ENV["NEO_IDLE"].flatMap(Double.init), shutIn: Bool?, shut: Date?, wasShut = false, under = false       // dark because nobody is there; last time the deck was needed; idle: tests say how long the Mac was not used
 
     func applicationDidFinishLaunching(_ n: Notification) {
         if FAKE == nil, let id = Bundle.main.bundleIdentifier, NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 { exit(0) }
@@ -142,6 +142,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         deck.onPage = { [unowned self] in if FAKE == nil { store.set(deck.page, forKey: Board.now.pageKey) }; studio.pageMoved(); follow(); room?.refresh(); strip() }
         studio.restartEngine = { [unowned self] in restartEngine() }
+        Actions.saver = { [unowned self] in startSaver(byHand: true) }
         studio.preview = { [unowned self] on in if on { startSaver(byHand: true) } else { rouse() } }        // from one to the next without the buttons in between
         studio.report = { [unowned self] in report() }
         studio.openSettings = { [unowned self] t in showSettings(t) }
@@ -252,21 +253,42 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
     /// one of our windows is open
     var looking: Bool { window?.isVisible == true || settings?.isVisible == true }
-    /// seconds since someone used the Mac or the deck
-    var away: Double { min(idle ?? (FAKE != nil ? 0 : CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)), -used.timeIntervalSinceNow) }
+    /// seconds since someone used the Mac, the deck, either of them
+    var macAway: Double { idle ?? (FAKE != nil ? 0 : CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)) }
+    var deckAway: Double { -used.timeIntervalSinceNow }
+    var away: Double { min(macAway, deckAway) }
+    /// the login window or a locked screen lies over everything
+    var locked: Bool { shutIn ?? (FAKE == nil && (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true) }
+    /// how long nobody has been there for the screensaver, and how long that has to be. Which of the two counts is chosen in the settings
+    func quiet(_ p: Prefs) -> (now: Double, enough: Double) {
+        guard p.saver != nil else { return (away, .infinity) }
+        let after = Double(p.saverAfter) * 60
+        switch p.saverStart {
+        case .both: return (away, after)
+        case .deck: return (deckAway, after)
+        case .mac: return (deckAway < min(60, after) ? min(macAway, deckAway) : macAway, after)        // a press shows the buttons for a minute, however long the Mac was not used
+        case .lock:                 // soon after it was locked, but a press while it is shows the buttons for a minute. Started by hand on an open Mac: like any other
+            if let s = shut { return (deckAway, used > s ? 60 : 5) }
+            return (wasShut ? 0 : away, .infinity)
+        case .hand: return (away, .infinity)
+        }
+    }
     /// nobody would notice if the app was gone for a moment
-    var free: Bool { !quitting && !sleeping && !switching && question == nil && !looking && window?.isMiniaturized != true && settings?.isMiniaturized != true && !deck.busy && away >= 300 }
+    var free: Bool { !quitting && !sleeping && !switching && question == nil && !looking && window?.isMiniaturized != true && settings?.isMiniaturized != true && !deck.busy && !(saving && quiet(Prefs.shared).enough == .infinity) && away >= 300 }          // a screensaver started by hand: after a restart nothing would bring it back
     /// shows the screensaver and goes dark after the times you chose, and comes back when someone uses the Mac or the deck
     func rest() {
-        let p = Prefs.shared, after = Double(p.rest) * 60, show = p.saver == nil ? .infinity : Double(p.saverAfter) * 60
-        waiting(show)
+        let p = Prefs.shared, after = Double(p.rest) * 60
+        if p.saverStart == .lock, p.saver != nil, locked { if shut == nil { shut = Date() }; if saving { wasShut = true } } else { shut = nil }
+        // only the deck counts, but you are changing its buttons in our window right now
+        if p.saverStart == .deck, looking, NSApp.isActive || window?.isKeyWindow == true || settings?.isKeyWindow == true, macAway < 60, !saving { used = Date() }
+        let q = quiet(p); if p.saverStart == .both { waiting(q.enough) }
         if deck.busy { used = Date() }                    // the focus timer or dictation: someone looks at it without touching anything
         let away = self.away
         if trial, away > 60 { trial = false }              // you tried it and left: from now on it ends like any other
-        if resting { if after == 0 || away < 3 { rouse() } }
-        else if after > 0, link != nil, away > after { log("nobody there, the deck goes dark"); endSaver(show: false); deck.releaseAll(); painter.sleep(); resting = true; deck.connections.dark = true }
-        else if saving { if !trial && away < 3 || p.saver == nil || link == nil && window?.isVisible != true { rouse() } }
-        else if link != nil, away > show { startSaver() }
+        if resting { if after == 0 || away < 3 { let u = used, back = under; rouse(); if back { again(u) } } }
+        else if after > 0, link != nil, away > after { log("nobody there, the deck goes dark"); under = saving; endSaver(show: false); deck.releaseAll(); painter.sleep(); resting = true; deck.connections.dark = true }
+        else if saving { if !trial && !p.saverStays && q.now < 3 || p.saver == nil || link == nil && window?.isVisible != true { rouse() } }
+        else if link != nil, !deck.busy, q.now > q.enough { startSaver() }
     }
     private var toldWhy = false
     /// says in the log, once, what holds the screensaver back although nobody touches the keyboard, the mouse or the deck: without this a report can't tell
@@ -276,6 +298,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         guard !toldWhy, !saving, !resting, link != nil, hands > show + 30 else { return }
         if let w = deck.why { toldWhy = true; log("the screensaver waits: \(w)") }
         else if away < show, -used.timeIntervalSinceNow > show { toldWhy = true; log("the screensaver waits: a program acts as if someone used the Mac") }
+    }
+    /// the deck was dark in between, but only a press may end the screensaver, and nobody pressed: it comes back. since: when the deck was last used
+    private func again(_ since: Date) {
+        guard Prefs.shared.saver != nil, Prefs.shared.saverHolds else { return }
+        used = since; startSaver()
     }
     func rouse() {
         used = Date(); if FAKE != nil { idle = nil }
@@ -303,7 +330,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     /// show: the buttons come back at once
     func endSaver(show: Bool = true) {
         guard saving else { return }
-        Saver.shared?.stop(); trial = false; studio.saving = false; deck.saving = false; deck.connections.dark = resting || sleeping
+        Saver.shared?.stop(); trial = false; wasShut = false; studio.saving = false; deck.saving = false; deck.connections.dark = resting || sleeping
         log("the screensaver ends")
         if show { painter.cover(false); Motion.shared.poke(); room?.refresh() }
     }
@@ -575,8 +602,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         guard let l = link else { return }
         endSaver(show: false); deck.releaseAll(); painter.detach(logo: true); link = nil; l.close()
     }
-    func sleep() { log("Mac goes to sleep"); endSaver(show: false); deck.releaseAll(); painter.sleep(mac: true); sleeping = true; deck.connections.dark = true }
-    func wake() { log("Mac woke up"); sleeping = false; resting = false; deck.connections.dark = false; used = Date(); Power.shared.signs.sky = 0; painter.wake(); plugins.wake(); tick() }
+    func sleep() { log("Mac goes to sleep"); under = saving || resting && under; endSaver(show: false); deck.releaseAll(); painter.sleep(mac: true); sleeping = true; deck.connections.dark = true }
+    func wake() { log("Mac woke up"); sleeping = false; resting = false; deck.connections.dark = false; let u = used; used = Date(); Power.shared.signs.sky = 0; painter.wake(); plugins.wake(); if under { again(u) }; tick() }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
         if !quitting { quitting = true; Updates.started(); studio.desk?.flush(); layout.save(); letGo(); host.stop(); plugins.stopAll(); log("quit"); logQ.sync {} }
@@ -811,7 +838,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "powered": print("POWER \(Power.shared.why?.rawValue ?? "full") solid=\(Tilt.works) frames=\(Motion.shared.frames) dark=\(resting) rest=\(Prefs.shared.rest)")
                     case "spoke": deck.spoke = Date(timeIntervalSinceNow: -Double(w[1])!)          // dictation began so many seconds ago
                     case "away": idle = Double(w[1])!; used = Date(timeIntervalSinceNow: -idle!); tick()
+                    case "unused": idle = Double(w[1])!; used = Date(timeIntervalSinceNow: -Double(w[2])!); tick()          // seconds the Mac, and the deck, were not used
+                    case "locked": shutIn = w[1] == "on"; tick()
                     case "saver": switch w[1] {                    // saver clock 5: this one, after 5 minutes; none, now, stop, look
+                        case "when": Prefs.shared.saverStart = SaverStart(rawValue: w[2])!
+                        case "stays": Prefs.shared.saverStays = w[2] == "on"
                         case "now": studio.preview(true)
                         case "stop": studio.preview(false)
                         case "adjust": studio.adjusting = w[2] == "on"

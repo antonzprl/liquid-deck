@@ -5,7 +5,7 @@ import SwiftUI
 final class Prefs: ObservableObject {
     static let shared = Prefs(BASE + "/settings.json")
     /// all optional, so files of older and newer versions can be read
-    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int?, saverLooks: [String: SaverLook]?, updates: Bool?, checked: Double?, later: String?, met: Bool?, betas: Bool?, alone: Bool?, since: Since?, failed: String?, did: Did?, recent: [String]?, shut: [String]?, welcomed: Bool? }
+    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int?, saverStart: String?, saverStays: Bool?, saverLooks: [String: SaverLook]?, updates: Bool?, checked: Double?, later: String?, met: Bool?, betas: Bool?, alone: Bool?, since: Since?, failed: String?, did: Did?, recent: [String]?, shut: [String]?, welcomed: Bool? }
     struct Since: Codable { var version: String, at: Double }
     struct Did: Codable, Equatable { var version: String, news: String, undone: Bool? = nil, clicked: Bool? = nil }
     @Published private var file: File
@@ -23,6 +23,9 @@ final class Prefs: ObservableObject {
     var rest: Int { get { file.rest ?? 0 } set { change { $0.rest = newValue > 0 ? newValue : nil } } }     // minutes until the deck goes dark, 0: never
     var saver: String? { get { file.saver.flatMap { s in Saver.all.contains { $0.0 == s } || OwnSavers.exists(s) ? s : nil } } set { change { $0.saver = newValue } } }       // nil: none
     var saverAfter: Int { get { max(1, file.saverAfter ?? 5) } set { change { $0.saverAfter = newValue } } }          // minutes
+    var saverStart: SaverStart { get { file.saverStart.flatMap(SaverStart.init) ?? .both } set { change { $0.saverStart = newValue == .both ? nil : newValue.rawValue } } }      // what makes it start
+    var saverStays: Bool { get { file.saverStays ?? false } set { change { $0.saverStays = newValue ? true : nil } } }       // only a press on the deck ends it
+    var saverHolds: Bool { saverStays || saverStart == .deck }                                               // the same, with what waits for the deck alone
     func look(_ kind: String) -> SaverLook { file.saverLooks?[kind] ?? SaverLook() }                         // how a built-in one is adjusted
     func wear(_ kind: String, _ l: SaverLook) {
         change { f in var a = f.saverLooks ?? [:]; a[kind] = l == SaverLook() ? nil : l; f.saverLooks = a.isEmpty ? nil : a }
@@ -152,6 +155,31 @@ struct CreditsCard: View {
         }
     }
 }
+/// what the screensaver waits for
+enum SaverStart: String, CaseIterable {
+    case both, deck, mac, lock, hand
+    var name: String {
+        switch self {
+        case .both: return "Mac and Stream Deck Unused"
+        case .deck: return "Stream Deck Unused"
+        case .mac: return "Mac Unused"
+        case .lock: return "Mac Is Locked"
+        case .hand: return "Only by Hand"
+        }
+    }
+    var waits: Bool { self == .both || self == .deck || self == .mac }           // for the minutes under Starts After
+    /// what happens, in full sentences. dark: the Stream Deck turns off before it could start
+    func text(_ after: String, stays: Bool) -> String {
+        let end = self == .deck || stays ? " A press on the Stream Deck brings your buttons back, using the Mac doesn’t." : self == .lock ? " Unlocking the Mac brings your buttons back, or a press on the Stream Deck, then they stay for a minute." : " Your buttons are back as soon as you use the Mac or the Stream Deck."
+        switch self {
+        case .both: return "Starts when nobody has used the Mac or the Stream Deck for \(after)." + end
+        case .deck: return "Starts when nobody has pressed the Stream Deck for \(after), also while you work on the Mac." + end
+        case .mac: return "Starts when nobody has used the keyboard, mouse or trackpad for \(after)." + end + " After a press they stay for at least a minute."
+        case .lock: return "Starts a few seconds after the Mac is locked." + end
+        case .hand: return "Starts with Start Now, or with a Screensaver button on a key." + (stays ? end : " It stays until you press the Stream Deck, or come back after a minute away.")
+        }
+    }
+}
 /// the screensaver: small pictures to choose from, like in System Settings
 struct SaverCard: View {
     @ObservedObject var s: Studio
@@ -170,10 +198,12 @@ struct SaverCard: View {
             if s.badSaver { Note("This Mac can’t read that file. Pictures, animated GIFs and videos that play in QuickTime work.") }
             if let k = Saver.all.first(where: { $0.0 == p.saver }) { SaverOptions(s: s, kind: k.0, name: k.1, picture: thumbs[k.0]) }
             if p.saver != nil {
-                HStack { Text("Start After"); Spacer(minLength: 6); Menu1(options: [(1, "1 min"), (2, "2 min"), (5, "5 min"), (10, "10 min"), (20, "20 min"), (30, "30 min"), (60, "1 hour")], value: Binding(get: { p.saverAfter }, set: { p.saverAfter = $0 })) }
+                HStack { Text("Starts When"); Spacer(minLength: 6); Menu1(options: SaverStart.allCases.map { ($0, $0.name) }, value: Binding(get: { p.saverStart }, set: { p.saverStart = $0 })) }
+                if p.saverStart.waits { HStack { Text("Starts After"); Spacer(minLength: 6); Menu1(options: [(1, "1 min"), (2, "2 min"), (3, "3 min"), (5, "5 min"), (10, "10 min"), (15, "15 min"), (20, "20 min"), (30, "30 min"), (60, "1 hour"), (120, "2 hours")], value: Binding(get: { p.saverAfter }, set: { p.saverAfter = $0 })) } }
+                if p.saverStart != .deck { HStack { Text("Ends When"); Spacer(minLength: 6); Menu1(options: [(false, p.saverStart == .lock ? "Mac Is Unlocked" : "Someone Is Back"), (true, "Stream Deck Is Pressed")], value: Binding(get: { p.saverStays }, set: { p.saverStays = $0 })) } }
                 Button(s.saving ? "Stop" : "Start Now") { s.preview(!s.saving) }.foregroundStyle(Color(hex: "#64b5ff"))
-                if p.rest > 0, p.rest <= p.saverAfter { Note("It never starts by itself: the Stream Deck turns off after \(GeneralSettings.span(p.rest)) already.") }
-                else { Note("Starts when nobody has used the Mac or the Stream Deck for \(GeneralSettings.span(p.saverAfter)). The first press only brings your buttons back." + (Power.low ? " In Low Power it holds still." : "")) }
+                if p.saverStart == .both, p.rest > 0, p.rest <= p.saverAfter { Note("It never starts by itself: the Stream Deck turns off after \(GeneralSettings.span(p.rest)) already.") }
+                else { Note(p.saverStart.text(GeneralSettings.span(p.saverAfter), stays: p.saverStays) + " The first press does nothing else." + (Power.low ? " In Low Power it holds still." : "")) }
             }
         }.task(id: "\(s.page.wall) \(Board.now.id) \(s.savers.map(\.0))") { let w = Saver.Scene(s.page.wall); for k in Saver.all.map(\.0) + s.savers.map(\.0) { Saver.shared?.thumb(k, w) { thumbs[k] = $0 } } }
         .task(id: p.saver.map(p.look)) {          // while a slider moves, only its newest place is drawn

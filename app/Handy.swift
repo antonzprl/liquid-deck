@@ -140,6 +140,7 @@ extension Studio {
         case "hotkey": return a.name.isEmpty ? "Record the hotkey it presses." : nil
         case "text": return a.value.isEmpty ? "Type the text it writes." : nil
         case "open", "sound": return a.value.isEmpty ? "Choose the file it opens or plays." : gone ? "The file was moved or removed. Choose it again." : nil
+        case "saver": return Prefs.shared.saver == nil ? "Choose a screensaver in the settings." : nil
         case "page": return ["next", "prev"].contains(a.value) || store.layout.pages.contains { String($0.id) == a.value } ? nil : "The page it opens was deleted. Choose another one."
         default: return nil
         }
@@ -155,6 +156,7 @@ extension Studio {
         if k.kind == "cider", deck.connections.cider == "token" { return Helper(name: "Add Token…") { [weak self] in self?.openSettings(.connections) } }
         if k.kind == "music", deck.connections.music == "denied" { return Helper(name: "Open System Settings…") { Connections.allowMusic() } }
         if let n = deck.connections.needs(k.kind), let name = n.name { return Helper(name: name) { [weak self] in self?.deck.connections.addon(n.id, true) } }
+        if k.press?.kind == "saver", Prefs.shared.saver == nil { return Helper(name: "Choose Screensaver…") { [weak self] in self?.openSettings(.saver) } }
         guard deck.needsSetup(k) else { return nil }
         switch k.kind {
         case "u5", "u7": return Helper(name: "Connect Claude…") { [weak self] in self?.openSettings(.connections) }

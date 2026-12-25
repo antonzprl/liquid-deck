@@ -1,0 +1,135 @@
+wait 1
+saver clock 5
+saver when deck
+unused 0 200
+wait .4
+saver look
+unused 0 400
+wait .4
+saver look
+wait 2
+saver look
+down 7
+up 7
+wait .6
+saver look
+state
+saver when both
+unused 0 400
+wait .4
+saver look
+saver when mac
+unused 400 30
+wait .4
+saver look
+unused 400 100
+wait .4
+saver look
+unused 0 500
+wait .4
+saver look
+saver stays on
+unused 400 400
+wait .4
+saver look
+unused 0 400
+wait .4
+saver look
+down 7
+up 7
+wait .6
+saver look
+saver stays off
+saver when lock
+unused 400 400
+wait .4
+saver look
+locked on
+wait .4
+saver look
+locked off
+wait .4
+saver look
+saver now
+unused 400 400
+wait 1.4
+saver look
+unused 0 400
+wait .4
+saver look
+locked on
+unused 400 400
+wait .4
+saver look
+down 7
+up 7
+wait 6.5
+saver look
+locked off
+wait .4
+prefer rest 10
+saver when deck
+unused 0 400
+wait .4
+saver look
+unused 700 700
+wait .4
+saver look
+unused 0 700
+wait .8
+saver look
+wait 1.5
+saver look
+down 7
+up 7
+wait .4
+saver look
+prefer rest 0
+saver when hand
+away 9999
+wait .4
+saver look
+key 2 {"kind":"saver","press":{"kind":"saver","value":"","name":"","code":0,"mods":0}}
+wait .6
+down 2
+up 2
+wait 1
+saver look
+unused 0 0
+wait .4
+saver look
+down 7
+up 7
+wait .6
+saver look
+state
+saver none
+down 2
+up 2
+wait .6
+saver look
+window
+wait 1
+pick 2
+wait .6
+snap unset
+shot unset
+saver clock 5
+saver when deck
+unused 0 400
+wait .4
+saver look
+settings! saver
+wait .5
+tall 900
+wait .8
+shot deck
+saver when lock
+wait .4
+shot lock
+saver when hand
+wait .4
+shot hand
+saver when mac
+wait .4
+shot mac

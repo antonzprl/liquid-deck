@@ -1,4 +1,3 @@
-2.41.0
-Your own moving wallpapers: add a video or an animated GIF and it plays behind all keys. A small play sign marks every wallpaper that moves. New ones from us: Neon Sunset and Living Sunset.
-Buttons for Apple Music and Cider with album cover, play and next track. Four screensavers: Blossoms, Neon City, Pixels and Clockwork. Dials with bigger bars, your own colors and moving text. Buttons that move a window to another display and connect an iPad as one. Icon packs from Elgato's app show up when you choose an icon.
-Fixed: Wave Link buttons can hide the name of their channel, Turn Off When Away can be changed, and the screensaver no longer waits forever when another app keeps the microphone on. After an update you can now read here what is new.
+2.42.0
+You decide when the screensaver starts: when nobody uses the Mac or the Stream Deck, only the Stream Deck, only the Mac, when the Mac is locked, or only by hand. You also choose if using the Mac ends it, or only a press on the Stream Deck.
+A new Screensaver button starts it from a key.
