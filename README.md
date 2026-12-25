@@ -89,7 +89,7 @@ This builds the app on your Mac (about a minute, the first time) and starts it. 
 
 ## Your data
 
-Everything stays on your Mac, in `~/Library/Application Support/Liquid Deck`. There is no tracking and no server. The app itself only connects to Spotify (album covers, and the login if you use it) and to GitHub when it looks for an update. The optional usage check goes through Claude Code. A button that sends a web request goes where you told it to. A problem report opens in your browser, and only you can send it. Plugins you install are programs of their own and connect wherever their makers chose.
+Everything stays on your Mac, in `~/Library/Application Support/Liquid Deck`. There is no tracking and no server. The app itself only connects to Spotify (album covers, and the login if you use it), to Apple for the album covers of Cider if you use its button, and to GitHub when it looks for an update. The optional usage check goes through Claude Code. A button that sends a web request goes where you told it to. A problem report opens in your browser, and only you can send it. Plugins you install are programs of their own and connect wherever their makers chose.
 
 ## Changing it
 

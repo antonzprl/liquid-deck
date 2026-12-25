@@ -181,6 +181,14 @@ func renderSpec(_ json: String, _ W: Int, _ H: Int, px: Int? = nil, clear: Bool 
         }
         defer { if shadowed { NSGraphicsContext.restoreGraphicsState() } }
         switch t {
+        case "px":        // a picture of n x n big square pixels, cut to the shape of the glass if it says where that is (cx, cy, cw, ch, cr)
+            guard let s = L["d"] as? String, let d = Data(base64Encoded: s), let n = L["n"] as? Int, d.count == n * n * 4, let p = CGDataProvider(data: d as CFData),
+                  let im = CGImage(width: n, height: n, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: n * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: p, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { continue }
+            NSGraphicsContext.saveGraphicsState()
+            if num(L, "cw") > 0 { smoothRect(NSRect(x: num(L, "cx"), y: num(L, "cy"), width: num(L, "cw"), height: num(L, "ch")), num(L, "cr")).addClip() }
+            NSGraphicsContext.current?.imageInterpolation = .none
+            NSImage(cgImage: im, size: NSSize(width: n, height: n)).draw(in: NSRect(x: num(L, "x"), y: num(L, "y"), width: num(L, "w"), height: num(L, "h")), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.none.rawValue])
+            NSGraphicsContext.restoreGraphicsState()
         case "bg", "img":
             guard let p = L["p"] as? String, let im = cachedImage(p) else { continue }
             let r = t == "bg" ? NSRect(x: 0, y: 0, width: W, height: H)

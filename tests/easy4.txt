@@ -1,6 +1,6 @@
 key 5
 window
-wait .8
+wait 2.5
 click 130 82
 wait .2
 typing

@@ -22,6 +22,14 @@ turn 0 3
 wait .5
 snap turned
 wait 2
+key 0 {"kind":"window","press":{"kind":"window","value":"next","name":"","code":0,"mods":0}}
+key 1 {"kind":"ipad","press":{"kind":"ipad","value":"","name":"","code":0,"mods":0}}
+wait .5
+down 0
+up 0
+down 1
+up 1
+wait .5
 window
 wait 1
 pick dial 0
@@ -59,14 +67,6 @@ goal 100 prev
 goal 100 b
 goal 100 a
 goal 100 gone
-key 0 {"kind":"window","press":{"kind":"window","value":"next","name":"","code":0,"mods":0}}
-key 1 {"kind":"ipad","press":{"kind":"ipad","value":"","name":"","code":0,"mods":0}}
-wait .5
-down 0
-up 0
-down 1
-up 1
-wait .5
 pick 0 0
 wait .4
 shot window

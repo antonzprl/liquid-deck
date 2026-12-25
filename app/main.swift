@@ -322,6 +322,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     // ---------- live glass ----------
     func face(_ p: Int, _ i: Int, _ pay: [String: Any]) {
+        if let g = pay["guest"] as? Bool { faces.set(p, i) { $0.guest = g; $0.image = nil }; room?.refresh() }         // an add-on lays something over a key that has no picture of its own
         if let g = pay["glass"] as? [String: Any] {
             let n = Pane(g), key = "\(p)-\(i)", was = faces.now[key]?.glass
             if n == was { return }
@@ -499,7 +500,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         var l = ["Liquid Deck \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "test") (\(FileManager.default.fileExists(atPath: Bundle.main.bundlePath + "/Contents/Helpers/node") ? "download" : "own build")), macOS \(i.operatingSystemVersionString.replacingOccurrences(of: "Version ", with: "")), \(sys("hw.model")), \(sys("machdep.cpu.brand_string")), \(i.physicalMemory >> 30) GB",
                  "\(Board.now.name): \(status)\(sleeping || resting ? " (dark)" : saving ? " (screensaver)" : ""), \(layout.layout.pages.count) pages, \(plugins.installed.count) plugins",
                  "Accessibility \(yes(AXIsProcessTrusted())), Input Monitoring \(yes(IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted))",
-                 "Spotify login \(c.spotify), usage \(yes(c.usage)), usage check \(yes(c.check)), Claude messages \(yes(c.messages)), Wave Link \(c.wave), Apple Music \(c.music), Cider \(c.cider)",
+                 "Spotify login \(c.spotify), usage \(yes(c.usage)), usage check \(yes(c.check)), Claude messages \(yes(c.messages)), add-ons \(AddOn.all.count), Wave Link \(c.wave), Apple Music \(c.music), Cider \(c.cider)",
                  "Performance \(Prefs.shared.power.rawValue), low power \(Power.shared.why?.rawValue ?? "no"), 3D \(yes(Tilt.works)), live glass \(yes(room?.live == true)), wallpaper \(Walls.builtIn.contains { $0.0 == w } ? w : "own")"]
         if kinds { l.append("Buttons: " + deck.now.slots.prefix(Board.now.keys).map { $0.map { all.contains($0.kind) ? $0.kind : "other" } ?? "-" }.joined(separator: ", ") + ", Infobar " + (BarKind.all.contains { $0.id == deck.now.bar.show } ? deck.now.bar.show : "other")) }
         return l.joined(separator: "\n")
@@ -736,6 +737,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     switch w.first {
                     case "down": fake?.onInput?(Int(w[1])!, true)
                     case "up": fake?.onInput?(Int(w[1])!, false)
+                    case "press": fake?.onInput?(Int(w[1])!, true); fake?.onInput?(Int(w[1])!, false)          // in one step: on a busy Mac down and up can lie so far apart that it counts as holding
                     case "snap": fake?.snap("\(BASE)/\(w[1]).png")
                     case "turn": var p = [UInt8](repeating: 0, count: 14); p[0] = 1; p[1] = 3; p[2] = UInt8(Board.now.dials + 1); p[4] = 1; p[5 + Int(w[1])!] = UInt8(bitPattern: Int8(w[2])!); fake?.report(p)
                     case "push", "pull": var p = [UInt8](repeating: 0, count: 14); p[0] = 1; p[1] = 3; p[2] = UInt8(Board.now.dials + 1); if w[0] == "push" { p[5 + Int(w[1])!] = 1 }; fake?.report(p)
@@ -874,6 +876,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "connections": showSettings(.connections)
                     case "pick!": studio.setUp(Int(w[1])!)
                     case "claude": deck.connections.claude(w[1], w[2] == "on")
+                    case "addon": deck.connections.addon(w[1], w[2] == "on")       // the switch of an add-on
                     case "check": deck.connections.check = w[1] == "on"
                     case "wave": deck.connections.useWave = w[1] == "on"
                     case "songs": if w[1] == "music" { deck.connections.useMusic = w[2] == "on" } else { deck.connections.useCider = w[2] == "on" }
@@ -882,7 +885,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "levels": deck.connections.levels = w[1] == "on"
                     case "channels": let c = deck.connections; print("CHANNELS \(c.wave) " + c.channels.map(\.name).joined(separator: ","))
                     case "knob": if w[2] == "wave" { studio.setWaveDial(Int(w[1])!) } else { studio.setDial(Int(w[1])!, w[2], name: w.count > 3 ? w[3...].joined(separator: " ") : nil) }
-                    case "connected": let c = deck.connections; print("CONNECTED spotify=\(c.spotify) usage=\(c.usage) messages=\(c.messages) error=\(c.error)")
+                    case "hear": deck.connections.send("neoHear", ["text": w[1...].map { $0 == "-" ? "" : $0 }.joined(separator: "\t")])       // what another program on this Mac would say to an add-on: hear sample one
+                    case "connected": let c = deck.connections; print("CONNECTED spotify=\(c.spotify) usage=\(c.usage) messages=\(c.messages) addons=\(c.addons.filter { $0.value.on }.keys.sorted().joined(separator: ",")) error=\(c.error)")
                     case "dress": let l = (try? JSONDecoder().decode(KnobLook.self, from: Data(w[2...].joined(separator: " ").utf8))) ?? KnobLook(); studio.dress(dial: w[1] == "all" ? 0 : Int(w[1])!, everywhere: w[1] == "all") { $0 = l }          // dress 0 {"bar":"big"}
                     case "fit": let q = w.dropFirst().map { Double($0)! }, r = { (n: Int) in CGRect(x: q[n], y: q[n + 1], width: q[n + 2], height: q[n + 3]) }, o = Screens.fit(r(0), r(4), r(8)); print("FIT \(Int(o.minX)),\(Int(o.minY)) \(Int(o.width))x\(Int(o.height))")          // a window, the room it is in, the new room
                     case "goal": let l = [("a", 0.0, 1000.0), ("b", 1000, 1500), ("c", -800, 800)].map { Screens.Place(id: $0.0, name: "", frame: CGRect(x: $0.1, y: 0, width: $0.2, height: 900), room: .zero) }; print("GOAL " + (Screens.goal(CGRect(x: Double(w[1])!, y: 100, width: 400, height: 300), l, w[2]).map { $0.from.id + ">" + $0.to.id } ?? "-"))

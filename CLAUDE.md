@@ -56,6 +56,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `engine/src/wavelink.js` | Elgato Wave Link: volume, mute and sound level of its channels, and the app in front, over its local WebSocket |
 | `engine/miclevel.swift` | Small app of its own that measures the microphone level for the waveform |
 | `engine/src/claude.js` | Status line and hooks for Claude Code |
+| `app/AddOns.swift`, `engine/src/addons.js` | Add-ons: buttons of your own in the data folder, which stay with every version |
 
 ## Rules
 
@@ -107,6 +108,7 @@ A new file with something of the user in the data folder is copied by itself. Wh
 - **New kind of layer in an icon:** its picture in `IconArt.piece`, a tile in `LayerList`, its settings in `LayerSettings`. `IconFile.write` turns everything that is not a picture into a PNG.
 - **Something changes how icons are drawn:** raise `IconRender.version`, or the saved pictures stay the old ones.
 - **New line in a log, or a new field someone can type into:** think of the report. Add an example with a made-up name to `tests/report.py` (`SECRET` lists what must never come out), and the field's key to `Tidy.typed`.
+- **Something new for add-ons:** a function in `make` (`engine.js`), a use of it in `tests/addon/addon.js`. `hear NAME …` sends an add-on what a program on this Mac would, `addon NAME on` flips its switch.
 - **New setting:** an optional field in `File` in `Settings.swift`, a property in `Prefs`, a row in the topic it belongs to (`GeneralSettings`, `DeckSettings` and so on). A new topic: a case in `Topic`. Only what belongs to this Mac: what belongs to pages goes into `Layout`.
 - **Something new that moves or costs time:** ask `Power.low` (the engine: `conf.calm`) and do less there. The glass itself never changes.
 - **New Infobar:** `BarKind.all` and its preview in `Infobars.swift`, the face in `infobarExtra` (`look.js`), the choice in `drawBar` (`engine.js`).
@@ -128,6 +130,16 @@ A new file with something of the user in the data folder is copied by itself. Wh
 ## Models
 
 One deck at a time. `Board.now` is the model in use, only `App.use` changes it. It doesn't have to be plugged in: the window and the engine run without one. A model you chose stays until another one is newly plugged in, or the window closes while a different one is there. Every model has its own layout file, its own `GlassRoom` and its own cut of the wallpapers (`walls-xl/`, made on the first use; the Neo's are made by the build). Never write 8, 4 or 2 for keys, columns or rows: ask `Board.now`. Only the Neo is tested here. An owner reported in December 2026 that everything works on a real XL, all others were tested only on simulated ones so far. They follow Elgato's USB documentation. The engine only reports what a dial is worth (`neoStrip`), the app draws the strip, because it moves with every turn. The outside of every case is Elgato's number. Where keys, strip, dials and trough lie was measured on Elgato's product pictures with the perspective taken out, for the + in the 3D view of Elgato's shop, which shows it 1.86 % too large. Estimated are the backs, how thick the slabs are, the distance between the dials of the + XL, and how far keys stick out. Elgato's logo on the face is left out on purpose. A row is always 126 key units, so `Board.mm` differs from model to model. The Mini speaks its own language (`Mini` in `Link.swift`): its picture format follows two drivers that are in use, because Elgato's text describes the turning differently.
+
+## Add-ons
+
+A folder in `addons/` in the data folder with an `addon.json` (what its buttons are called) and an `addon.js` (what they do). `AddOns.swift` reads the first before the layout, `engine/src/addons.js` runs the second; how both look stands at the top of `addons.js`. They belong to the user: they are never part of the project or a release, `Backup` copies them, and they work with every version from 2.38.0 on.
+
+What the engine hands over (`make` in `engine.js`) is a promise: only add to it, never change or remove something, or the add-ons break with an update. `tests/addon/` is a made-up one that uses it. If something really has to change, raise `api` in both files and keep the old one working.
+
+An add-on may lay something over any key (`visit`), in front of its icon or behind it, and move that icon (`hosted` in `engine.js`). It never presses a button. The button below knows nothing of it and works as always. The picture without the visitor is sent twice, because the first may meet a frame that is still on its way.
+
+An add-on runs with the rights of the app, like an Elgato plugin. Nothing installs one: whoever wants one puts it there. A mistake in one is caught; the details go into `log.txt` in its own folder, never into our log.
 
 ## Low power
 

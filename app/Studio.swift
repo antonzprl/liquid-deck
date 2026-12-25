@@ -31,7 +31,7 @@ extension Page {
     }
 }
 /// contents of a key, and the glass below them; without glass the picture is the whole key
-struct Face { var image: CGImage?, glass: Pane? }
+struct Face { var image: CGImage?, glass: Pane?, guest = false }          // guest: an add-on lays something over a key that has no picture of its own
 /// size and light of the glass, in the engine's units: s in 144ths of a key; the volume's w, h, cy in 288ths, level 0...1
 struct Pane: Equatable {
     var s = 118.08, lit = 0.0, on = false, tint = "", k = 1.0, lift = 0.0, w = 154.9, h = 510.4, cy = 338.0, level = 0.5
@@ -152,6 +152,7 @@ final class Studio: ObservableObject {
         self.store = store; self.deck = deck; self.brightness = Double(brightness ?? 75)
         pageIndex = deck.page
         for o in [store.objectWillChange, Power.shared.objectWillChange, Prefs.shared.objectWillChange] { bag.append(o.sink { [weak self] in self?.objectWillChange.send() }) }
+        deck.connections.onReady = { [weak self] in self?.objectWillChange.send() }
     }
     var page: Page { store.layout.pages[min(pageIndex, store.layout.pages.count - 1)] }
     func pageMoved() {

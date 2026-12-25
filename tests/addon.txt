@@ -1,0 +1,40 @@
+key 0 {"kind":"vol"}
+key 1 {"kind":"sample"}
+key 2 {"kind":"newchat"}
+key 5 {"kind":"dictate"}
+key 6 {"kind":"lamp"}
+key 3 -
+wait 1.5
+snap start
+connected
+hear sample one
+hear sample broken
+hear stranger one
+wait .5
+press 1
+wait 2
+snap out
+down 6
+wait .2
+up 6
+wait .6
+snap pressed
+window
+pick 1
+wait 1
+missing
+shot off
+hear sample home
+wait 1
+snap home
+addon sample on
+wait 2
+connected
+missing
+shot on
+settings! connections
+wait 1
+shot card
+addon sample off
+wait 2
+connected

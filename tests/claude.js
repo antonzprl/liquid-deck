@@ -12,18 +12,21 @@ function home(settings) {
 }
 const input = JSON.stringify({ session_id: "secret", cwd: "/x", rate_limits: { five_hour: { used_percentage: 42.5, resets_at: Math.floor(Date.now() / 1000) + 3600 }, seven_day: { used_percentage: 7, resets_at: 1000 } } });
 for (const before of [undefined, "{}", JSON.stringify(own)]) {
-  const { c, D, get } = home(before), old = before ? JSON.parse(before) : {};
+  const { c, D, get, raw } = home(before), old = before ? JSON.parse(before) : {};
   assert.deepEqual([c.status().usage, c.status().messages], [false, false]);
   c.setUsage(true); c.setUsage(true); c.setMessages(true); c.setMessages(true);
   assert.deepEqual([c.status().usage, c.status().messages], [true, true]);
   assert.equal(get().hooks.Stop.length, before && old.hooks ? 2 : 1);
+  const addon = { name: "sample", events: [["Stop", "stop"], ["PreToolUse", "tool"]], file: path.join(D, "claude/it's one.sh"), text: "#!/bin/sh\n# one\n", more: { timeout: 5 } }, on = () => c.hooked(addon.events, addon.file);
+  assert(!on()); c.hook(addon, true); c.hook(addon, true); assert.equal(get().hooks.Stop.length, before && old.hooks ? 3 : 2); assert(on());
+  { const same = raw(); c.rehook({ ...addon, text: "two" }); assert.equal(fs.readFileSync(addon.file, "utf8"), "two"); assert.equal(raw(), same, "a new script, the settings stay as they are"); }
   const out = execFileSync("/bin/sh", ["-c", get().statusLine.command], { input }).toString();
   assert.equal(out.trim(), old.statusLine ? "mine: " + input.length : "", "your own status line");
   const saved = fs.readFileSync(path.join(D, "claude/usage.json"), "utf8");
   assert(!saved.includes("secret"), "only the limits are saved");
   assert.equal(c.usage().five_hour.utilization, 42.5); assert.equal(c.usage().seven_day, null, "a window that is over");
   execFileSync("/bin/sh", ["-c", get().statusLine.command], { input: "{}" }); assert.equal(c.usage().five_hour.utilization, 42.5, "no limits reported: keep the last ones");
-  c.setMessages(false); c.setUsage(false);
+  c.setMessages(false); assert(on(), "an add-on has its own switch"); c.hook(addon, false); assert(!on()); c.setUsage(false);
   assert.deepEqual(get(), old, "everything as before");
 }
 const b = home("{ broken"); assert.throws(() => b.c.setUsage(true)); assert.throws(() => b.c.setMessages(true)); assert.equal(b.raw(), "{ broken"); assert(b.c.status().error);

@@ -67,6 +67,9 @@ state
 shot case
 try on
 tilt
+wait .1
+tilt
+wait .1
 tilt
 wait 1
 tilt

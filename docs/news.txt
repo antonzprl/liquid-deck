@@ -1,3 +1,6 @@
-2.35.1
-Fixes for what people reported. Buttons for Wave Link can hide the name of their channel: switch off Show on the Button. The menus in the settings look like menus again, so Turn Off When Away can be found and changed.
-The screensaver no longer waits forever when another app keeps the microphone on after you dictated, and the settings say which pictures and videos you can use.
+2.39.0
+Music: buttons for Apple Music and Cider with album cover, play and next track. Their songs can also show on the Infobar and the song dial.
+Screensavers: Blossoms, Neon City, Pixels and Clockwork. Wallpapers: Neon Sunset, also as one that moves.
+Dials: bigger bars, your own colors, text in another size, or text that moves. Buttons that move a window to another display and connect an iPad as one.
+Icon packs for Elgato's app show up when you choose an icon, and you can add your own.
+Fixes for what people reported: buttons for Wave Link can hide the name of their channel, the menus in the settings look like menus again, and the screensaver no longer waits forever when another app keeps the microphone on.

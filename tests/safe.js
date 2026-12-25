@@ -1,5 +1,5 @@
 // safe test run: nothing reaches Spotify, Music, Cider, the lamp, Claude, the volume or the screen. NEO_VOLUME_MS: how long macOS takes to say how loud it is
-process.env.NEO_WAVE_PORT=process.env.NEO_WAVE_PORT||"1";      // never the real Wave Link: nothing listens on port 1
+process.env.NEO_HOOKS=process.env.NEO_HOOKS||"off";process.env.NEO_WAVE_PORT=process.env.NEO_WAVE_PORT||"1";      // never the real Wave Link: nothing listens on port 1
 process.env.NEO_CIDER_PORT=process.env.NEO_CIDER_PORT||"1";    // nor the real Cider
 const songs=require("./songs");
 const cp=require("child_process"),real=cp.spawn,{EventEmitter}=require("events");

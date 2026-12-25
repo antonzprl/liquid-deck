@@ -167,7 +167,7 @@ function dress(ctx, layers) {
     const lit = layers.filter((l) => l.t === "tilelit"), rest = layers.filter((l) => l.t !== "tilelit");
     const col = /^#[0-9a-f]{6}$/i.test(k.labelColor || "") ? k.labelColor : "#ffffff", z = Math.max(9, Math.min(40, Number(k.labelSize) || 0));
     if (k.labelAt === "middle") layers = [...lit, ...(k.full ? rest : []), { t: "text", s: k.label, z: z || 24, w: "semibold", c: col, x: 72, y: 72, mw: 124 }];
-    else if (k.full) layers = [...layers, { t: "text", s: k.label, z: z || 17, w: "semibold", c: col, x: 72, y: k.labelAt === "top" ? 22 : 122, mw: 124 }];      // like Elgato: on the picture
+    else if (k.full || layers.some((l) => l.t === "px")) layers = [...layers, { t: "text", s: k.label, z: z || 17, w: "semibold", c: col, x: 72, y: k.labelAt === "top" ? 22 : 122, mw: 124 }];      // like Elgato: on the picture
     else { const top = k.labelAt === "top";
       layers = [...lit, { t: "push", cx: 72, cy: 72, dx: 0, dy: top ? 13 : -13, sx: 0.8, sy: 0.8 }, ...rest, { t: "pop" },
         { t: "text", s: k.label, z: z || 17, w: "semibold", c: col, x: 72, y: top ? 36 : 108, mw: 108 }]; }
@@ -177,10 +177,9 @@ function dress(ctx, layers) {
 const customFace = (ctx) => { const k = looks.get(ctx) || {}; return k.app ? [] : [iconLayer(k.icon || customCtx.get(ctx) || "sparkles", k.color || "#ffffff", k)]; };
 // an empty slot: just the wallpaper
 function blankFace(ctx) {
-  if (GLASS) return;
   const p = pos.get(ctx);
-  if (!helper || !p) return;
-  const spec = JSON.stringify([{ t: "bg", p: path.join(themeOf(ctx).bg, `c${p.c}r${p.r}.png`) }]);
+  if (!helper || !p || GLASS && !guests.has(ctx) && !mirrorSent.has(ctx)) return;
+  const spec = JSON.stringify(hosted(ctx, GLASS ? [] : [{ t: "bg", p: path.join(themeOf(ctx).bg, `c${p.c}r${p.r}.png`) }]));
   if (lastSpec.get(ctx) === spec) return;
   lastSpec.set(ctx, spec);
   const seq = String(++imgSeq);
@@ -283,7 +282,7 @@ function scaleLayers(layers, k) {
   return layers.map((L) => {
     if (L.t === "bg" || L.t === "tile" || L.t === "artglow") return L;
     const o = { ...L };
-    if (L.t === "img" || L.t === "rr") {
+    if (L.t === "img" || L.t === "rr" || L.t === "px") {
       const cx = L.x + L.w / 2, cy = L.y + L.h / 2;
       o.w = L.w * k; o.h = L.h * k; o.x = sc(cx) - o.w / 2; o.y = sc(cy) - o.h / 2;
       if (L.r != null) o.r = L.r * k;
@@ -327,7 +326,8 @@ function face(ctx, layers) {
   const size = st ? B_REST + (B_ON - B_REST) * st.p * grow : 0;
   // the symbol grows along, but less than the glass; rings and covers keep their distance to the rim of the smaller tile
   const fills = layers.some((l) => l.t === "img" || (l.t === "ring" && l.r > 50));
-  const ik = (st ? (fills ? 0.922 : 0.961) * (1 + (B_ON / B_REST - 1) * 0.6 * st.p * grow) : 1) * fxScale(ctx, now);
+  const pixels = layers.some((l) => l.t === "px");       // at rest exactly as big as the key, or its pixels would blur
+  const ik = (st ? (pixels ? 1 : fills ? 0.922 : 0.961) * (1 + (B_ON / B_REST - 1) * 0.6 * st.p * grow) : 1) * fxScale(ctx, now);
   const tileLit = layers.some((l) => l.t === "tilelit"), chosen = layers.some((l) => l.t === "tilelit" && l.on);
   layers = layers.filter((l) => l.t !== "tilelit");
   // error: shake like a wrong passcode on the iPhone, red ✕ for a moment
@@ -343,7 +343,7 @@ function face(ctx, layers) {
   if (ik !== 1 && !(GLASS && st)) layers = scaleLayers(layers, ik);
   if (st) {
     const s = 144 * (GLASS ? B_REST / ik * (st ? 1 + (B_ON / B_REST - 1) * 0.6 * st.p * grow : 1) : size), e = 72 - s / 2;      // the album glow stays inside the glass
-    layers = layers.map((l) => l.t === "artglow" ? { ...l, cx: e, cy: e, cw: s, ch: s, cr: s * 0.26 } : l);
+    layers = layers.map((l) => l.t === "px" ? { ...l, cx: e, cy: e, cw: s, ch: s, cr: s * 0.26 } : l.t === "artglow" ? { ...l, cx: e, cy: e, cw: s, ch: s, cr: s * 0.26 } : l);
     const tn = (looks.get(ctx) || {}).tint;
     const own = looks.get(ctx) || {};
     if (own.app && !GLASS) {      // without live glass the icon is drawn here: as big as the glass, 824 of its 1024 pixels are the icon
@@ -352,7 +352,7 @@ function face(ctx, layers) {
     } else layers = [{ ...bubTile(p, th, size, st, tileLit), ...(tn ? { tn } : {}), ...(chosen ? { on: 1 } : {}), ...(GLASS ? { k: +ik.toFixed(4), p1: +st.p.toFixed(3) } : {}) }].concat(layers);
   }
   layers = layers.map((l) => (l.t === "sym" || l.t === "text" || l.t === "claude") && l.sd === undefined ? { ...l, sd: true } : l);
-  const spec = JSON.stringify(layers);
+  const spec = JSON.stringify(hosted(ctx, layers));
   if (lastSpec.get(ctx) === spec) { framePending.delete(ctx); return true; }   // nothing changed: don't send the same picture again
   lastSpec.set(ctx, spec);
   const seq = String(++imgSeq);
@@ -361,6 +361,22 @@ function face(ctx, layers) {
   return true;
 }
 const lastSpec = new Map();   // ctx -> last spec sent
+// ---------- visitors: an add-on may lay something over any key. The button below knows nothing of it and works as always ----------
+const guests = new Map();     // ctx -> { layers, move: { dx, dy, sx, sy, a } what lies on the glass makes room, under: behind it }
+function hosted(ctx, L) {
+  const g = guests.get(ctx); if (!g) return L;
+  const glass = (l) => l.t === "bg" || l.t === "tile" || l.t === "pill", m = g.move, on = L.filter((l) => !glass(l));
+  const mine = m && on.length ? [{ t: "push", cx: 72, cy: 72, dx: +(m.dx || 0).toFixed(1), dy: +(m.dy || 0).toFixed(1), sx: +(m.sx ?? 1).toFixed(3), sy: +(m.sy ?? 1).toFixed(3), a: +(m.a ?? 1).toFixed(2) }, ...on, { t: "pop" }] : on;
+  return [...L.filter(glass), ...(g.under ? [...g.layers, ...mine] : [...mine, ...g.layers])];
+}
+function again(ctx) { if (blankCtx.has(ctx)) blankFace(ctx); else if (volCtx.has(ctx)) drawVol(); else if (baseLayers.has(ctx)) face(ctx, baseLayers.get(ctx)); }
+function visit(ctx, layers, how = {}) {
+  const bare = GLASS && (blankCtx.has(ctx) || volCtx.get(ctx) === "t"), tell = (on) => { if (bare) { mirrorSent.delete(ctx); lastSpec.delete(ctx); send({ event: "neoMirror", context: ctx, payload: { guest: on } }); } };       // keys without a picture of their own
+  if (!layers) { if (guests.delete(ctx)) { tell(false); if (bare) return; framePending.delete(ctx); again(ctx); setTimeout(() => again(ctx), 120); } return; }       // the last picture has to be one without it
+  if (!pos.has(ctx) || !helper) return;
+  if (!guests.has(ctx)) tell(true);
+  guests.set(ctx, { layers, move: how.move, under: how.under }); if (volCtx.has(ctx) || canFrame(ctx)) again(ctx);
+}
 const BAR = LOOK.BAR;
 function barFace(ctx, layers) {
   if (!helper) return false;
@@ -830,7 +846,7 @@ function drawPill(level) {
       lv: +(volMuted ? 0 : level / 100).toFixed(4), ...(fc ? { fc } : {}),
       w: +w.toFixed(2), h: +h.toFixed(2), cy: +cy.toFixed(2), glow: +pill.l.toFixed(3), q: +Math.max(0, Math.min(1, pill.p)).toFixed(3) }];
     if (which === "b") L.push({ ...(GLASS ? pillSymbolAt(154.88, 510.4, 338, level, volMuted) : pillSymbolAt(w, h, cy, level, volMuted)), ...(fc && !volMuted && level > 20 ? { c: "#ffffffe6" } : {}) }, ...remoteBadge());
-    const spec = JSON.stringify(L);
+    const spec = JSON.stringify(hosted(ctx, L));
     if (lastSpec.get(ctx) === spec) { framePending.delete(ctx); return; }
     lastSpec.set(ctx, spec);
     const seq = String(++imgSeq);
@@ -944,6 +960,7 @@ function longPress(ctx) {
   const p = playerOf(ctx);
   if (p) p.skip(ctx);
   else if (focusCtx.has(ctx)) focusHold(ctx);
+  else if (addons.has(ctx)) addons.on(ctx, "hold");
 }
 
 // ---- Spotify, Apple Music and Cider: what one plays, its buttons, and how the cover moves on them ----
@@ -1408,19 +1425,37 @@ function checkLimitAlerts(before, now) {
 // 1) Claude Code hooks -> UDP 47811
 const ccSock = require("dgram").createSocket("udp4");
 ccSock.on("error", (e) => log("cc listener: " + e.message));
-ccSock.on("message", (m) => {
-  const [tag, ev, proj, msg] = m.toString().split("\t");
-  if (tag !== "cc") return;
+ccSock.on("message", (m) => hear(m.toString()));
+function hear(text) {
+  const [tag, ev, proj, msg] = text.split("\t");
+  if (tag !== "cc") return addons.call(tag, "heard", text.split("\t").slice(1));
   if (ev === "stop") flash("cc-done", { title: "Claude Code finished", sub: proj || "" }, 4500);
   else if (ev === "notify") { flash("cc-wait", { title: "Claude Code needs you", sub: (msg || proj || "").replace(/^Claude /, "") }, 6000); if (!claudeFront) setBadge(Math.min(9, ccBadge + 1)); }
-});
-ccSock.bind(claude.PORT, "127.0.0.1");
+}
+if (process.env.NEO_HOOKS !== "off") ccSock.bind(claude.PORT, "127.0.0.1");       // a simulated deck must not show what the Claude Code of this Mac does
+// 2) add-ons: buttons that live in the data folder (addons.js). What they get here must stay as it is
+const kindOf = (ctx) => { const a = ctxAction.get(ctx) || "", at = volCtx.get(ctx); return at ? (at === "t" ? "volup" : "voldown") : a; };
+const addons = require("./addons")({ dir: path.join(DATA, "addons"), log, make: (own) => ({
+  data: DATA, conf,                                   // conf.calm: low power, draw little. conf.dark: nobody sees the deck
+  draw: (ctx, layers) => { if (canFrame(ctx)) face(ctx, layers); },                       // the face of its own button (layers: look.js)
+  /// all keys of this page. movable: its icon can make room. icon: an SF Symbol, if it has one
+  keys: () => [...pos].filter(([c]) => !barCtx.has(c) && !stripCtx.has(c)).map(([ctx, p]) => { const k = looks.get(ctx) || {}, kind = kindOf(ctx), tall = /^vol/.test(kind);
+    return { ctx, c: p.c, r: p.r, kind, icon: k.icon && !k.icon.includes("/") ? k.icon : customCtx.get(ctx) || "", app: !!k.app, tall, movable: !tall && !k.app && kind !== ACTION_EMPTY, own: addons.has(ctx) }; }),
+  visit,                                              // (ctx, layers or null, { move, under }): something on top of any key
+  nudge: bounce, press: (ctx) => { if (!volCtx.has(ctx) && baseLayers.has(ctx) && !held.has(ctx)) { bubDown(ctx); setTimeout(() => { if (!held.has(ctx)) bubUp(ctx); }, 110); } },        // only how it looks, the button does nothing
+  error: showError,
+  /// what goes on: used is the share of Claude's 5-hour limit, front if Claude is in front
+  now: () => ({ used: (usage && usage.five_hour && usage.five_hour.utilization) || 0, front: claudeFront, dictating: armed && mic, focus: fRunning, music: [spot, ...others].some((p) => fresh(p) && p.now.playing) }),      // nobody asks Spotify without one of its buttons
+  open: (bundle, done = () => {}) => execFile("/usr/bin/open", ["-b", String(bundle)], (e) => done(!e)), openClaude: (done = () => {}) => execFile("/usr/bin/open", ["-a", "Claude"], (e) => done(!e)), looked: () => setBadge(0),
+  claude: { found: claude.installed, hooked: claude.hooked, hook: (o, on) => { try { claude.hook({ ...o, name: "hooks of " + own.no }, on); } catch (e) { claudeState = { ...claudeState, error: e.message }; } }, rehook: claude.rehook },
+  changed: () => tellApp(),                           // tell() has something new
+}) });
 // what the app's Connections page shows
 function tellApp() {
-  send({ event: "neoState", payload: { spotify: spotTok ? "on" : spotNote || "off", claude: claudeState, usageAt: usage ? usage.at : 0, checkNote, timer: fRunning, wave: { state: wave.state(), channels: wave.list() }, music: others[0].state, cider: others[1].state } });
+  send({ event: "neoState", payload: { spotify: spotTok ? "on" : spotNote || "off", claude: claudeState, usageAt: usage ? usage.at : 0, checkNote, addons: addons.tell(), timer: fRunning, wave: { state: wave.state(), channels: wave.list() }, music: others[0].state, cider: others[1].state } });
 }
 function setPlayers() { players.ciderToken(CIDER_TOK); others.forEach((p) => { p.last = null; if (!p.ctx.size && !conf[p.id]) p.state = "off"; else if (!conf.dark) p.tick(true, true); }); }
-function configure(p) { Object.assign(conf, p); wave.use(!!p.wave); waveListen(); waveDrawAll(); spot.last = null; setPlayers(); drawAllUsage(); focusDraw(); checkSetup(); tellApp(); }
+function configure(p) { Object.assign(conf, p); wave.use(!!p.wave); waveListen(); waveDrawAll(); spot.last = null; setPlayers(); drawAllUsage(); focusDraw(); checkSetup(); addons.each("run"); tellApp(); }
 function claudeSwitch(p) {
   let error = "";
   try { if ("usage" in p) claude.setUsage(!!p.usage); if ("messages" in p) claude.setMessages(!!p.messages); } catch (e) { error = e.message; log("claude: " + error); }
@@ -1595,7 +1630,7 @@ function redrawAll() {
     focusDraw();
     blankCtx.forEach(blankFace); customCtx.forEach((_k, c) => face(c, customFace(c))); usageCtx.forEach((_k, c) => drawUsage(c));
     showPlayer(spot); others.forEach((p) => { if (p.ctx.size) showPlayer(p); });
-    drawVol();
+    drawVol(); addons.each("run");
     barCtx.forEach(drawBar);
   } catch (e) { log("redraw: " + e.message); }
 }
@@ -1652,6 +1687,7 @@ function defaultAction(ctx, what) {
   else if (playerOf(ctx)) playerTap(ctx);
   else if (focusCtx.has(ctx)) focusShort();
   else if (usageCtx.has(ctx)) readUsage();
+  else if (addons.has(ctx)) addons.on(ctx, "press");
   else if (lampCtx.has(ctx)) lampPress(ctx);
   else if (waveCtx.has(ctx)) wavePress(ctx);
   else if (contexts.has(ctx)) dictatePress(ctx);
@@ -1685,6 +1721,7 @@ ws.on("message", (raw) => {
         face(m.context, staticLayers(kind));
         break;
       }
+      if (m.action.startsWith("addon:")) { if (!addons.appear(m.context, m.action)) face(m.context, [iconLayer("puzzlepiece.extension.fill", "#ffffff")]); break; }
       { const p = [spot, ...others].find((p) => p.id === m.action); if (p) { p.ctx.add(m.context); showPlayer(p); break; } }
       if (m.action === ACTION_FOCUS) { focusCtx.add(m.context); focusDraw(); break; }
       if (m.action === ACTION_LAMP) {
@@ -1714,7 +1751,7 @@ ws.on("message", (raw) => {
       stripCtx.delete(m.context);
       volCtx.delete(m.context); ctxTheme.delete(m.context);
       [spot, ...others].forEach((p) => p.ctx.delete(m.context));
-      focusCtx.delete(m.context);
+      focusCtx.delete(m.context); addons.disappear(m.context); if (guests.has(m.context)) visit(m.context, null); pos.delete(m.context);
       lampCtx.delete(m.context); waveCtx.delete(m.context); waveApp.delete(m.context); waveWas.delete(m.context); waveListen();
       barCtx.delete(m.context);
       usageCtx.delete(m.context); hotkeys.delete(m.context);
@@ -1736,6 +1773,8 @@ ws.on("message", (raw) => {
       mirrorOn = !!m.payload.on;
       if (mirrorOn) { mirrorSent.clear(); lastSpec.forEach((_s, c) => mirrorSoon(c)); }
       break;
+    case "neoHear": hear(m.payload.text); break;          // tests play Claude Code with it
+    case "neoAddon": addons.call(m.payload.id, "switch", m.payload.on); tellApp(); break;
     case "neoFocus": {
       const v = +m.payload.min;
       if (!FOCUS_PRESETS.includes(v) || fRunning || fPausedMs > 0) break;
@@ -1746,7 +1785,7 @@ ws.on("message", (raw) => {
     }
     case "neoError": showError(m.context); break;
     case "keyDown":
-      held.add(m.context);
+      held.add(m.context); addons.each("touched", m.context);
       if (!volCtx.has(m.context) && baseLayers.has(m.context)) bubDown(m.context);
       if (staticCtx.has(m.context) || customCtx.has(m.context) || blankCtx.has(m.context)) break;
       if (volCtx.has(m.context)) {
@@ -1757,7 +1796,7 @@ ws.on("message", (raw) => {
         repeatDelay = setTimeout(() => { repeatTimer = setInterval(() => { wake(); volChange(d); }, 160); }, 400); // hold to repeat
         break;
       }
-      if (playerOf(m.context) || focusCtx.has(m.context)) {
+      if (playerOf(m.context) || focusCtx.has(m.context) || addons.has(m.context)) {
         const c = m.context;
         downAt.set(c, Date.now());
         clearTimeout(holdTimers.get(c));
@@ -1795,13 +1834,14 @@ ws.on("message", (raw) => {
       }
     }
       if (volCtx.has(m.context)) { volStopRepeat(); break; }
-      if (playerOf(m.context) || focusCtx.has(m.context)) {
+      if (playerOf(m.context) || focusCtx.has(m.context) || addons.has(m.context)) {
         clearTimeout(holdTimers.get(m.context)); holdTimers.delete(m.context);
         downAt.delete(m.context);
         if (longDone.delete(m.context)) break;          // the long press already happened while holding
         if (playerOf(m.context)) {
           playerTap(m.context);
-        } else focusShort();
+        } else if (addons.has(m.context)) addons.on(m.context, "press");
+        else focusShort();
         break;
       }
       if (usageCtx.has(m.context) || lampCtx.has(m.context) || waveCtx.has(m.context) || customCtx.has(m.context) || blankCtx.has(m.context)) break;

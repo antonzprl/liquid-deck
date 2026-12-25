@@ -22,9 +22,9 @@ need([x.split()[-1] for x in re.findall(r'^SUN .*',t,re.M)]==['day','night','day
 st=re.findall(r'^STATE .*',t,re.M)
 case,st,go=st[:-7],st[-7:-3]+st[-1:],st[-3:-1]; need(['page=1' in go[0],'page=0' in go[1]]==[True]*2,'the pages cannot be clicked in Try: %s'%[x[:30] for x in go]); need(['page=1' in st[0],'page=0' in st[1],'page=1' in st[2],'page=0' in st[3],'pick=key(7)' in st[4]]==[True]*5,'clicks on the turned Neo: %s'%[x[:30] for x in st]); st=case
 need('slots=vol,u5,skip,focus,-,lamp,play,dictate' in st[-3],'dragging on the case: '+st[-3]); need('pick=bar' in st[-2] and 'pick=touch' in st[-1],'Infobar or touch points cannot be clicked')
-tl=[float(x) for x in re.findall(r'^TILT (\S+)',t,re.M)]; mid=lambda *v: any(0.02<x<0.98 for x in v)       # one of two looks has to catch it on the way, the Mac is busy during the tests
-need(len(tl)==8 and mid(tl[0],tl[1]) and abs(tl[2]-1)<0.01 and mid(tl[4],tl[5]) and tl[6]<0.01,'tilting is not animated both ways, or Edit cannot be clicked in Try: %s'%tl)
-yw=[int(x) for x in re.findall(r'^TILT .* yaw=(-?\d+)',t,re.M)]; need(yw[2:3]==[-22] and yw[3:4]>[15],'dragging the case does not turn it: %s'%yw)
+tl=[float(x) for x in re.findall(r'^TILT (\S+)',t,re.M)]; mid=lambda *v: any(0.02<x<0.98 for x in v)       # one of the looks has to catch it on the way, the Mac is busy during the tests
+need(len(tl)==9 and mid(*tl[:3]) and abs(tl[3]-1)<0.01 and mid(tl[5],tl[6]) and tl[7]<0.01,'tilting is not animated both ways, or Edit cannot be clicked in Try: %s'%tl)
+yw=[int(x) for x in re.findall(r'^TILT .* yaw=(-?\d+)',t,re.M)]; need(yw[3:4]==[-22] and yw[4:5]>[15],'dragging the case does not turn it: %s'%yw)
 def light(path,x0,y0,x1,y1):
     """brightest pixel of a part of a picture, 0 to 1, the part in fractions of its size"""
     b=open(path,'rb').read(); w,h,deep,kind=struct.unpack('>IIBB',b[16:26]); i=8; z=b''

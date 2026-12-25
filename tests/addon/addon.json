@@ -1,0 +1,9 @@
+{
+  "id": "sample",
+  "name": "Sample Add-On",
+  "api": 1,
+  "buttons": [
+    { "id": "sample", "name": "Sample Ghost", "icon": "sparkle", "detail": "Goes from key to key", "press": "Go Out", "hold": "Come Home", "words": "zzghost", "face": "own", "about": "Only for the tests." }
+  ],
+  "switch": { "name": "Sample Ghost", "note": "Hears what Claude Code does.", "needs": "Switch it on first.", "missing": "Install Claude Code.", "do": "Switch On" }
+}
