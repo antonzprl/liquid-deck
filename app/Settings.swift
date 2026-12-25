@@ -76,7 +76,7 @@ struct GeneralSettings: View {
             Picker("", selection: Binding(get: { p.power }, set: { p.power = $0 })) { Text("Automatic").tag(Power.Mode.auto); Text("Full").tag(Power.Mode.full); Text("Low Power").tag(Power.Mode.low) }
                 .pickerStyle(.segmented).labelsHidden().accessibilityLabel("Performance")
             Dot(now, power.why == nil ? "#30d158" : "#ffd60a")
-            Note("Low Power keeps the glass. Moving wallpapers hold still, the Stream Deck in Try is drawn more simply, and animations are less smooth.")
+            Note("Low Power keeps the glass. Moving wallpapers hold still, the 3D Stream Deck you see under Try has less detail, and animations are less smooth.")
             if p.power == .auto {
                 Note("Automatic switches to it while your Mac is in Low Power Mode, gets hot or can’t keep up.")
                 if Power.hasBattery { Switch("Also on Battery", p.battery) { p.battery = $0 } }
@@ -105,7 +105,7 @@ struct DeckSettings: View {
             HStack { Text("Brightness"); Spacer(minLength: 6); BrightnessSlider(s: s).frame(width: 190) }
             if s.stuck { Note(BrightnessSlider.hint) }
             HStack { Text("Turn Off When Away"); Spacer(minLength: 6); Menu1(options: [(0, "Never"), (5, "5 min"), (15, "15 min"), (30, "30 min"), (60, "1 hour"), (120, "2 hours")], value: Binding(get: { p.rest }, set: { p.rest = $0 })) }
-            if p.rest > 0 { Note("The keys go dark when nobody has used the Mac or the Stream Deck for \(GeneralSettings.span(p.rest)). The first press only turns them back on. They stay on while the focus timer runs.") }
+            if p.rest > 0 { Note("The keys go dark when nobody has used the Mac or the Stream Deck for \(GeneralSettings.span(p.rest)). The first press only turns them back on. They stay on while the focus timer runs.") } else { Note("The keys always stay on. Choose a time and they go dark when nobody has used the Mac or the Stream Deck for that long.") }
         }
         DecksPanel(s: s)
     }
@@ -166,6 +166,7 @@ struct SaverCard: View {
                 Button { s.chooseSaver() } label: { face("Add Your Own…", false) { if s.busySaver { ProgressView().controlSize(.small) } else { Image(systemName: "photo.badge.plus").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white.opacity(0.6)) } } }
                     .disabled(s.busySaver).help("A picture or a video. It fills the whole Stream Deck, a video plays without sound")
             }
+            Note("Your own can be a picture (JPEG, PNG, HEIC), an animated GIF or a video (MP4, MOV). Videos play without sound, the first 10 minutes of them.")
             if s.badSaver { Note("This Mac can’t read that file. Pictures, animated GIFs and videos that play in QuickTime work.") }
             if let k = Saver.all.first(where: { $0.0 == p.saver }) { SaverOptions(s: s, kind: k.0, name: k.1, picture: thumbs[k.0]) }
             if p.saver != nil {

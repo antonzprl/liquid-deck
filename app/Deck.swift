@@ -67,7 +67,7 @@ final class Deck {
             if let i = f.image { icon = i }
             if let t = f.title { label = t.replacingOccurrences(of: "\n", with: " ") }
         }
-        if k.ofWave, (label ?? "").isEmpty { label = k.opts?["channelName"] }
+        if k.ofWave { label = k.labelAt == "none" ? nil : (label ?? "").isEmpty ? k.opts?["channelName"] : label }
         if let f = Apps.face(k) { look["app"] = f.file; look["appOnGlass"] = f.glass ? "1" : nil; icon = nil }           // the app draws it instead of the glass; the engine only without live glass
         else if k.original == false, icon == nil, k.kind == "app", let a = Apps.opens(k) { icon = Apps.shared.file(a) }        // small, on glass
         else if let f = Icons.face(k) { look["app"] = f.file; look["appOnGlass"] = f.glass ? "1" : nil; icon = nil }
@@ -204,7 +204,11 @@ final class Deck {
     private func light(_ v: Int) { let v = max(10, min(100, v)); knobs.brightness = Double(v); knobs.refresh(); setLight(v) }
 
     /// someone needs the deck without touching it: the focus timer runs, or you dictate
-    var busy: Bool { connections.timer || states["dictate"] == 1 }
+    var busy: Bool { why != nil }
+    /// why someone is there although nobody touches anything. Nobody dictates for ten minutes: then another program keeps the microphone on,
+    /// for example Wave Link, and the engine waits for an end that never comes
+    var why: String? { connections.timer ? "the focus timer runs" : states["dictate"] == 1 && Date().timeIntervalSince(spoke) < 600 ? "dictation is on" : nil }
+    var spoke = Date.distantPast                 // when dictation began
 
     // ---------- presses ----------
     let touched = Pressed()                   // for the window: which keys are down
@@ -321,7 +325,8 @@ final class Deck {
         case "neoMirror": onMirror?(p, slot, pay)
         case "setState":
             guard let a = live[slot]?.action, live[slot]?.ctx == c else { return }
-            states[a] = pay["state"] as? Int ?? 0
+            let now = pay["state"] as? Int ?? 0; if a == "dictate", now == 1, states[a] != 1 { spoke = Date() }
+            states[a] = now
             if a == "dictate" { lights() }
         case "showAlert": painter.alert(page: p, slot: slot)
         default: log("engine sent \(e), which Liquid Deck does not know")

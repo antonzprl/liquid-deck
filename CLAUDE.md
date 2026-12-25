@@ -143,7 +143,7 @@ Measured on an M5 with a simulated deck: Living Sky takes 11 % of a core all the
 
 A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`, `sign frame 25`, `prefer rest 5` and `away 400` play it instead, `powered` prints the result, `gpu 2` times the solid deck (`tests/power.txt`).
 
-"Turn Off When Away" (settings, Stream Deck) uses the same black as when the Mac sleeps (`Painter.sleep`). The first press only wakes the deck. The focus timer and dictation count as someone being there.
+"Turn Off When Away" (settings, Stream Deck) uses the same black as when the Mac sleeps (`Painter.sleep`). The first press only wakes the deck. The focus timer and dictation count as someone being there, dictation for ten minutes at most: another program (Wave Link) can keep the microphone on, and then the engine never hears the end of it (`Deck.why`, `tests/waits.txt`). The log says once what holds the screensaver back ("the screensaver waits").
 
 The screensaver works the same way and comes first: `App.rest` decides, `App.endSaver` ends it. `Painter.cover` keeps everything else away from the deck meanwhile, but remembers it, so the buttons are back at once. Started by hand it stays while the Mac is used. In low power it is one still picture, new when the minute changes.
 
@@ -168,6 +168,8 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 - ⌘C, ⌘V and Delete go to the chosen button only while nobody types and no settings page of a plugin has the keyboard (`NSWindow.typing`). A copied button stays on this Mac and out of clipboard managers: the settings of a plugin can hold a login.
 - The welcome comes only when no layout file exists. Until it is over, the deck is not opened without Input Monitoring: opening it makes macOS ask, before we could explain why. macOS likes to restart the app after that permission, `Prefs.welcomed` false makes the welcome go on.
 - With `NEO_ZOOM` the mouse of a test doesn't reach the deck in Try. `swing X Y SECONDS` turns it instead.
+- "Bubbles" in a key are not in its icon: the glass bends an edge in the wallpaper into a closed loop. From about 50 % Bending down the loop opens into a line.
+- The parts in a `Card` have plain buttons. A `Picker` takes that over and loses its arrow, so it looked like text nobody could change: `Menu1` sets the style back.
 - The key grid lies at `Board.place`, the case around it at `Board.pad`: never write 24 or 3 for either. On the + the keys are further apart (172) than the strip's fields are wide (160), on the + XL they reach further out than the strip, so `strip.minX` is not 0 there. Since that is so, the cut wallpapers of both lie in `walls-plus-2` and `walls-plusxl-2`, and the old folders are removed after the first new cut.
 - The case of a + is one skin around the trough of its dials (`Solid.rings`): rays from the middle of the trough meet every outline at the same angles. Rays too close together show the corners of the outline as hairs in the light, so they keep 0.45 mm distance.
 - The holes of the keys are only painted on the case, there is no real hole. The keys of the Classic and the XL stick out so little that a pressed one goes below the case, and the painted black covered it (2.27.0). `blockV` moves its depth towards the eye, not its place on the screen. Look at pressed keys on every model, not only at resting ones.

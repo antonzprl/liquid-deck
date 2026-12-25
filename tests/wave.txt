@@ -44,6 +44,9 @@ up 3
 wait .8
 strip
 snap here
+key 3 {"kind": "waveapp", "labelAt": "none", "opts": {"channel": "GAME-3", "channelName": "Games"}}
+wait .4
+snap noname
 levels off
 wait .4
 strip

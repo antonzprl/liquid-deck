@@ -1,3 +1,3 @@
-2.38.1
-Easier to use. Click + on an empty key and choose a button or one of your apps right there. Copy, paste, duplicate and delete buttons with the keyboard, drop apps, files and links from the Finder onto keys, and drag pages into a new order.
-The settings have their own window, buttons show what they do first and their colors and glass under Style, and whatever still needs setting up is marked. Hold a key on your Stream Deck while the window is open and its button is chosen, and a message with Undo appears when you delete something. Undo shows you the page it changed, ⌘F searches the buttons, and ⌥⌘ with the arrows goes through your pages. A welcome with ready-made pages helps new people start.
+2.38.2
+Fixes for what people reported. Buttons for Wave Link can hide the name of their channel: switch off Show on the Button. The menus in the settings look like menus again, so Turn Off When Away can be found and changed.
+The screensaver no longer waits forever when another app keeps the microphone on after you dictated, and the settings say which pictures and videos you can use.

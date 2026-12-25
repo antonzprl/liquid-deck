@@ -28,7 +28,7 @@ need(re.findall(r'^CONNECTED .*?addons=(\S*)',t,re.M)==['','sample',''],'the swi
 m=re.findall(r'^MISSING (.*)',t,re.M); need([x.split(',')[0]=='1' for x in m]==[True,False],'what is not set up: %s'%m)
 s=d+'/../home-addon/.claude/settings.json'; need(not os.path.exists(s) or json.load(open(s))=={},'settings.json has to be as before')
 log=open(d+'/engine.log').read() if os.path.exists(d+'/engine.log') else ''; need('add-on 1: ready' in log and log.count('a mistake')==1 and 'PRIVATE' not in log and 'sample' not in log,'the log')
-need('PRIVATE' in open(d+'/addons/visitor/log.txt').read(),'its own log has the details')
+own=open(d+'/addons/visitor/log.txt').read(); need('PRIVATE' in own,'its own log has the details'); got=re.findall(r'^\S+ (press|hold)$',own,re.M); need(got==['press'],'one short press has to arrive as one: %s'%got)
 for n in ('off','on','card'): need('SHOT %s 0'%n in t,'no picture of the window: '+n)
 need(all('packetErrors=0' in l for l in p.values()),'packets')
 print('add-ons: '+('; '.join(bad) if bad else 'ok')); sys.exit(bool(bad))
