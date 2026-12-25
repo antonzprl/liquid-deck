@@ -922,7 +922,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "connections": showSettings(.connections)
                     case "pick!": studio.setUp(Int(w[1])!)
                     case "claude": deck.connections.claude(w[1], w[2] == "on")
-                    case "addon": deck.connections.addon(w[1], w[2] == "on")       // the switch of an add-on
+                    case "addon": if w.count > 3 { deck.connections.addon(w[1], option: w[2], w[3] == "on") } else { deck.connections.addon(w[1], w[2] == "on") }       // the switch of an add-on, or what can be chosen: addon axolotl stay on
                     case "check": deck.connections.check = w[1] == "on"
                     case "wave": deck.connections.useWave = w[1] == "on"
                     case "songs": if w[1] == "music" { deck.connections.useMusic = w[2] == "on" } else { deck.connections.useCider = w[2] == "on" }

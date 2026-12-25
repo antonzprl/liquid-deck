@@ -307,7 +307,7 @@ final class Deck {
 
     private func pluginAlert(_ ctx: String, _ ok: Bool) {
         guard let d = ctx.firstIndex(of: "-"), let p = Int(ctx.dropFirst().prefix(upTo: d)), let slot = Int(ctx[ctx.index(after: d)...]) else { return }
-        if ok { if let l = live[slot], l.ctx == ctx { tell("neoPress", l.ctx, ["down": true]); DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.tell("neoPress", l.ctx, ["down": false]) } } }
+        if ok { if let l = live[slot], l.ctx == ctx { tell("neoPress", l.ctx, ["down": true, "shown": true]); DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.tell("neoPress", l.ctx, ["down": false]) } } }
         else { painter.alert(page: p, slot: slot) }
     }
     private func handle(_ m: [String: Any]) {

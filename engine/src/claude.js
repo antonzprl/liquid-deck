@@ -98,11 +98,22 @@ exit 0
 
   // ---------- the optional check, for the Claude desktop app, which runs no status line ----------
   // Asks Claude Code itself for a one-word answer; it reports the limits along with it. Uses a little of the limit (about 600 tokens on Haiku).
-  function program() {
+  function programs() {
     const home = path.dirname(HOME), app = path.join(home, "Library", "Application Support", "Claude", "claude-code");
     let inApp = [];      // the copy inside the desktop app, newest version first
     try { inApp = fs.readdirSync(app).sort((a, b) => b.localeCompare(a, "en", { numeric: true })).map((v) => path.join(app, v, "claude.app", "Contents", "MacOS", "claude")); } catch {}
-    return [path.join(home, ".local", "bin", "claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude", ...inApp].find((p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } });
+    return [path.join(home, ".local", "bin", "claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude", inApp.find(runs)].filter((p) => p && runs(p));
+  }
+  const runs = (p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } }, program = () => programs()[0];
+  /// the oldest Claude Code on this Mac ("2.1.341"), null if one of them doesn't say or there is none. Read from where it lies, never started for it
+  function version() {
+    const l = programs().map((p) => {
+      try {
+        const real = fs.realpathSync(p), m = real.match(/\d+\.\d+\.\d+/g); if (m) return m.pop();
+        for (let d = path.dirname(real), i = 0; i < 3; i++, d = path.dirname(d)) { const f = path.join(d, "package.json"); if (fs.existsSync(f)) { const j = JSON.parse(fs.readFileSync(f, "utf8")); return /claude-code/.test(j.name) && /^\d+\.\d+\.\d+/.test(j.version) ? j.version : null; } }
+      } catch {} return null;
+    });
+    return l.length && l.every(Boolean) ? l.sort((a, b) => a.localeCompare(b, "en", { numeric: true }))[0] : null;
   }
   function ask(done) {           // done(error text or "")
     const bin = program();
@@ -123,5 +134,5 @@ exit 0
   }
   /// calls back when a Claude Code session writes something. Only notices that a file changed, never reads it
   function watch(f) { try { const w = fs.watch(path.join(HOME, "projects"), { recursive: true }, f); w.on("error", () => {}); return w; } catch { return null; } }
-  return { ask, watch, PORT, USAGE, status, setUsage, setMessages, hooked, hook, rehook, installed, usage };
+  return { ask, watch, PORT, USAGE, status, setUsage, setMessages, hooked, hook, rehook, installed, usage, version };
 };

@@ -38,3 +38,7 @@ shot card
 addon sample off
 wait 2
 connected
+key 7 {"kind":"web","press":{"kind":"web","value":"example.com","name":"","code":0,"mods":0}}
+wait 1
+press 7
+wait 1

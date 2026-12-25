@@ -1,0 +1,60 @@
+key 0 {"kind":"axolotl"}
+key 1 {"kind":"newchat"}
+key 2 {"kind":"lamp"}
+key 4 {"kind":"vol"}
+key 5 {"kind":"focus"}
+addon axolotl stay off
+wait 1.5
+snap rest
+connected
+addon axolotl on
+wait 1
+connected
+hear axolotl prompt one
+hear axolotl tool one reading
+wait 1
+snap reading
+hear axolotl tool one testing
+wait 2.5
+snap testing
+hear axolotl asks one
+wait 1
+snap needs
+hear axolotl stop one
+wait 1
+snap finished
+press 0
+wait 4
+hear axolotl leave push
+wait 5
+snap out
+hear axolotl leave sit
+wait 4
+key 0 -
+wait 1
+snap gone
+key 0 {"kind":"axolotl"}
+key 3 {"kind":"web"}
+wait 1
+down 3
+wait .3
+snap looks
+up 3
+addon axolotl stay on
+wait 7
+hear axolotl leave push
+wait 2
+snap stays
+window
+pick 0
+wait 1
+shot button
+hear axolotl prompt two
+hear axolotl asks two
+wait 1
+addon axolotl off
+hear axolotl asks two
+wait 1
+snap forgot
+wait 1
+connected

@@ -8,6 +8,7 @@ module.exports = (api) => {
   return {
     appear(ctx) { mine.add(ctx); draw(); }, disappear(ctx) { mine.delete(ctx); }, run: draw,
     press() { api.log("press"); api.log("now " + Object.entries(api.now()).map(([k, v]) => k + "=" + typeof v).join(" ")); if (!end) { let n = 0; const step = () => { n++; api.keys().forEach((k) => { if (!k.own) api.visit(k.ctx, [square(0, 255, 0, 16, 28)], { move: k.movable ? { dy: -20 - n % 2, sx: 0.7, sy: 0.7 } : null, under: k.c === 0 }); }); }; end = api.every(125, step); step(); } },
+    touched() { api.log("touched"); },
     hold() { api.log("hold"); home(); },
     heard([what]) { heard++; if (what === "home") home(); if (what === "broken") throw new Error("PRIVATE"); api.changed(); },
     switch(on) { api.claude.hook(hook, on); },

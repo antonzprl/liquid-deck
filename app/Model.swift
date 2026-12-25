@@ -151,7 +151,7 @@ struct Kind: Identifiable {
             Kind(id: "newchat", name: "New Chat", icon: "square.and.pencil", detail: "Opens a new Claude chat", engine: "newchat", press: "New Claude Chat"),
             Kind(id: "claudeapp", name: "Open Claude", icon: "claude", detail: "Brings Claude to the front", engine: "claudeapp", press: "Open Claude"),
             Kind(id: "u5", name: "5-Hour Usage", icon: "clock", detail: "How much of the 5-hour limit is used", engine: "usage5h", press: "Refresh"),
-            Kind(id: "u7", name: "Weekly Usage", icon: "calendar", detail: "How much of the weekly limit is used", engine: "usage7d", press: "Refresh")])] + (AddOn.all.isEmpty ? [] : [("Add-Ons", AddOn.all.flatMap(\.kinds))])
+            Kind(id: "u7", name: "Weekly Usage", icon: "calendar", detail: "How much of the weekly limit is used", engine: "usage7d", press: "Refresh")] + AddOn.builtIn.flatMap(\.kinds))] + (AddOn.own.isEmpty ? [] : [("Add-Ons", AddOn.own.flatMap(\.kinds))])
     /// what people also type when they look for it
     static let words = [
         "blank": "custom text type write sound file folder document multi action request toggle", "app": "program open launch start", "short": "automation siri", "web": "url link internet browser address",

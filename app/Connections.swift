@@ -67,6 +67,7 @@ final class Connections: ObservableObject {
     func login(_ on: Bool) { send("neoSpotify", ["do": on ? "login" : "logout"]) }
     func claude(_ what: String, _ on: Bool) { send("neoClaude", [what: on]) }
     func addon(_ id: String, _ on: Bool) { send("neoAddon", ["id": id, "on": on]) }
+    func addon(_ id: String, option: String, _ on: Bool) { send("neoAddon", ["id": id, "option": option, "on": on]) }
     /// what a button of an add-on still needs, nil if nothing
     func needs(_ kind: String) -> (text: String, name: String?, id: String)? {
         guard let (a, _) = AddOn.of(kind), let l = a.switch, let st = addons[a.id], !st.on else { return nil }
@@ -149,7 +150,7 @@ struct ConnectionsPanel: View {
             Card(a.name, a.buttons.first?.icon ?? "puzzlepiece.extension.fill") {
                 Switch(a.switch!.name, c.addons[a.id]?.on == true) { c.addon(a.id, $0) }
                 if let n = a.switch!.note { Note(n) }
-                Note("An add-on in your data folder. It is not part of Liquid Deck.")
+                if AddOn.own.contains(where: { $0.id == a.id }) { Note("An add-on in your data folder. It is not part of Liquid Deck.") }
                 if !c.error.isEmpty { Dot(c.error, "#ff453a") }
             }
         }

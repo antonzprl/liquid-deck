@@ -1433,9 +1433,9 @@ function hear(text) {
   else if (ev === "notify") { flash("cc-wait", { title: "Claude Code needs you", sub: (msg || proj || "").replace(/^Claude /, "") }, 6000); if (!claudeFront) setBadge(Math.min(9, ccBadge + 1)); }
 }
 if (process.env.NEO_HOOKS !== "off") ccSock.bind(claude.PORT, "127.0.0.1");       // a simulated deck must not show what the Claude Code of this Mac does
-// 2) add-ons: buttons that live in the data folder (addons.js). What they get here must stay as it is
+// 2) add-ons: buttons that live in the data folder, and those in engine/addons that come with the app (addons.js). What they get here must stay as it is
 const kindOf = (ctx) => { const a = ctxAction.get(ctx) || "", at = volCtx.get(ctx); return at ? (at === "t" ? "volup" : "voldown") : a; };
-const addons = require("./addons")({ dir: path.join(DATA, "addons"), log, make: (own) => ({
+const addons = require("./addons")({ dir: path.join(DATA, "addons"), ours: path.join(__dirname, "addons"), notes: path.join(DATA, "claude"), log, make: (own) => ({
   data: DATA, conf,                                   // conf.calm: low power, draw little. conf.dark: nobody sees the deck
   draw: (ctx, layers) => { if (canFrame(ctx)) face(ctx, layers); },                       // the face of its own button (layers: look.js)
   /// all keys of this page. movable: its icon can make room. icon: an SF Symbol, if it has one
@@ -1447,7 +1447,7 @@ const addons = require("./addons")({ dir: path.join(DATA, "addons"), log, make: 
   /// what goes on: used is the share of Claude's 5-hour limit, front if Claude is in front
   now: () => ({ used: (usage && usage.five_hour && usage.five_hour.utilization) || 0, front: claudeFront, dictating: armed && mic, focus: fRunning, music: [spot, ...others].some((p) => fresh(p) && p.now.playing) }),      // nobody asks Spotify without one of its buttons
   open: (bundle, done = () => {}) => execFile("/usr/bin/open", ["-b", String(bundle)], (e) => done(!e)), openClaude: (done = () => {}) => execFile("/usr/bin/open", ["-a", "Claude"], (e) => done(!e)), looked: () => setBadge(0),
-  claude: { found: claude.installed, hooked: claude.hooked, hook: (o, on) => { try { claude.hook({ ...o, name: "hooks of " + own.no }, on); } catch (e) { claudeState = { ...claudeState, error: e.message }; } }, rehook: claude.rehook },
+  claude: { found: claude.installed, hooked: claude.hooked, hook: (o, on) => { try { claude.hook({ ...o, name: "hooks of " + own.no }, on); claudeState = claude.status(); } catch (e) { claudeState = { ...claudeState, error: e.message }; } }, rehook: claude.rehook, version: claude.version },
   changed: () => tellApp(),                           // tell() has something new
 }) });
 // what the app's Connections page shows
@@ -1762,8 +1762,8 @@ ws.on("message", (raw) => {
     case "neoClaude": claudeSwitch(m.payload); break;
     case "neoSpotify": if (m.payload.do === "login") spotLogin(); else { spotNote = ""; spotLogout(); } break;
     // ---------- buttons with your own actions ----------
-    case "neoPress":          // only the movement, the app decides what happens
-      if (m.payload.down) { held.add(m.context); if (baseLayers.has(m.context)) bubDown(m.context); }
+    case "neoPress":          // only the movement, the app decides what happens. shown: nobody pressed it, a plugin says that something worked
+      if (m.payload.down) { held.add(m.context); if (!m.payload.shown) addons.each("touched", m.context); if (baseLayers.has(m.context)) bubDown(m.context); }
       else { held.delete(m.context); bubUp(m.context); }
       break;
     case "neoDial": dial(m.context, m.payload); break;
@@ -1774,7 +1774,7 @@ ws.on("message", (raw) => {
       if (mirrorOn) { mirrorSent.clear(); lastSpec.forEach((_s, c) => mirrorSoon(c)); }
       break;
     case "neoHear": hear(m.payload.text); break;          // tests play Claude Code with it
-    case "neoAddon": addons.call(m.payload.id, "switch", m.payload.on); tellApp(); break;
+    case "neoAddon": if (m.payload.option) addons.call(m.payload.id, "option", String(m.payload.option), !!m.payload.on); else addons.call(m.payload.id, "switch", m.payload.on); tellApp(); break;
     case "neoFocus": {
       const v = +m.payload.min;
       if (!FOCUS_PRESETS.includes(v) || fRunning || fPausedMs > 0) break;

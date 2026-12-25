@@ -20,6 +20,7 @@ engine() {     # $1 folder: the engine, its helper and the microphone meter
   local M="$1/Liquid Deck Mic Level.app/Contents"; mkdir -p "$M/MacOS"
   npx esbuild engine/src/engine.js --bundle --platform=node --target=node22 --log-level=warning --outfile="$1/engine.js"
   cp engine/miclevel.plist "$M/Info.plist"
+  rm -rf "$1/addons"; for a in engine/addons/*(/); do mkdir -p "$1/addons/$a:t"; cp $a/*.js* "$1/addons/$a:t/"; done      # without their tests
   compile "$1/helper" engine/helper.swift & local a=$!; compile "$M/MacOS/miclevel" engine/miclevel.swift & local b=$!
   wait $a; wait $b
 }
@@ -118,7 +119,7 @@ run) [[ -d $APP ]] || ./neo build
   echo "Liquid Deck $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") is running";;
 update) ./neo build && ./neo run;;
 test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1 shows them); nothing reaches Spotify, Music, Cider, Wave Link, your light, Claude, the volume or the real Neo
-  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/talk $T/waits $T/starts $T/tour $T/looks $T/icons $T/addon $T/saver $T/painted* $T/packs* $T/easy* $T/songs* $T/players-engine $T/update*; jobs=()
+  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/talk $T/waits $T/starts $T/tour $T/looks $T/icons $T/addon $T/axolotl $T/saver $T/painted* $T/packs* $T/easy* $T/songs* $T/players-engine $T/update*; jobs=()
   for mode in live simple; do mkdir -p $T/home-$mode
     ( [[ $mode == live ]] && { export NEO_GLASS=live; p=28301 } || p=28302
       HOME=$T/home-$mode NEO_DATA=$T/home-$mode/data NEO_PX=96 NODE_OPTIONS="--require=\"$ROOT/tests/safe-nodraw.js\"" node tests/engine.js $p $T/walls/std-violet > $T/engine-$mode.txt 2>&1; c=$?; echo "engine, $mode glass: $(tail -1 $T/engine-$mode.txt)"; exit $c ) & jobs+=$!
@@ -131,6 +132,8 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
   ( NEO_BOARD=xl sim xl < tests/xl.txt > $T/xl.txt; python3 -I tests/xl.py $T/xl.txt $T/xl ) & jobs+=$!
   ( sim apps < tests/apps.txt > $T/apps.txt; python3 -I tests/apps.py $T/apps.txt ) & jobs+=$!
   ( sim talk < tests/talk.txt > $T/talk.txt; python3 -I tests/talk.py $T/talk.txt $T/talk ) & jobs+=$!
+  ( sim axolotl < tests/axolotl.txt > $T/axolotl.txt; python3 -I tests/axolotl.py $T/axolotl.txt $T/axolotl ) & jobs+=$!
+  for t in pet trips hooks; do node engine/addons/axolotl/test/$t.js $T & jobs+=$!; done
   mkdir -p $T/addon/addons; cp -R tests/addon $T/addon/addons/visitor; ( sim addon < tests/addon.txt > $T/addon.txt; python3 -I tests/addon.py $T/addon.txt $T/addon ) & jobs+=$!
   ( sim icons < tests/icons.txt > $T/icons.txt; python3 -I tests/icons.py $T/icons.txt $T/icons ) & jobs+=$!
   ( sim power < tests/power.txt > $T/power.txt; python3 -I tests/power.py $T/power.txt $T/power ) & jobs+=$!

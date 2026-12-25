@@ -400,7 +400,7 @@ struct NewsView: View {
     }
     /// the first word that fits
     private static func icon(_ name: String) -> (String, String) {
-        let l = [("theme", "paintpalette.fill", "#ff375f"), ("tutorial", "graduationcap.fill", "#0a84ff"), ("help", "questionmark.circle.fill", "#ff9f0a"), ("screensaver", "sparkles.tv.fill", "#bf5af2"), ("wallpaper", "photo.fill", "#30b0c7"),
+        let l = [("theme", "paintpalette.fill", "#ff375f"), ("tutorial", "graduationcap.fill", "#0a84ff"), ("help", "questionmark.circle.fill", "#ff9f0a"), ("screensaver", "sparkles.tv.fill", "#bf5af2"), ("wallpaper", "photo.fill", "#30b0c7"), ("axolotl", "pawprint.fill", "#ff375f"),
                  ("music", "music.note", "#fa2d48"), ("dial", "dial.medium.fill", "#5e5ce6"), ("icon", "app.fill", "#ff9f0a"), ("button", "square.grid.2x2.fill", "#0a84ff"), ("fix", "wrench.and.screwdriver.fill", "#8e8e93")], n = name.lowercased()
         return l.first { n.contains($0.0) }.map { ($0.1, $0.2) } ?? ("sparkles", "#30d158")
     }

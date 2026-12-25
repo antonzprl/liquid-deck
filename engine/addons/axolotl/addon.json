@@ -1,0 +1,28 @@
+{
+  "id": "axolotl",
+  "name": "Axolotl",
+  "api": 1,
+  "buttons": [
+    {
+      "id": "axolotl",
+      "name": "Axolotl",
+      "icon": "pawprint.fill",
+      "detail": "Shows what Claude Code is doing, and lives its own life meanwhile",
+      "press": "Open Claude Code",
+      "hold": "Let It Out or Call It Back",
+      "words": "ai claude code agent pet character animal status buddy working",
+      "face": "own",
+      "about": "While Claude Code rests, it does something of its own now and then, or climbs out and visits your other buttons. Hold it to let it out, and hold it again to call it back. It notices when you press other buttons."
+    }
+  ],
+  "options": [
+    { "id": "stay", "name": "Stay in Its Key", "note": "It never visits your other buttons. Holding its button pets it instead." }
+  ],
+  "switch": {
+    "name": "Axolotl",
+    "note": "The axolotl’s button shows what Claude Code is doing. It only hears the kind of work, like reading or testing, never commands, files or messages.",
+    "needs": "Let it hear what Claude Code is doing. Until then it only lives its own life.",
+    "missing": "Install Claude Code, so it has something to show.",
+    "do": "Switch On"
+  }
+}

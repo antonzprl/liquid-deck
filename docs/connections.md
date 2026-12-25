@@ -23,7 +23,9 @@ The Claude desktop app doesn't run status lines. For it, you can switch on **Als
 
 **Claude Code messages.** The Infobar tells you when Claude Code finished or needs you, through [hooks](https://code.claude.com/docs/en/hooks).
 
-Both Claude switches add an entry to `~/.claude/settings.json` and remove it again when switched off. The file as it was before is kept next to it.
+**Axolotl.** A small axolotl on a button shows what Claude Code is doing: thinking, reading, testing, waiting for you or done. While Claude Code rests, it does something of its own now and then, or climbs out and visits your other buttons. It never presses one. Hold its button to let it out, and hold it again to call it back. If you want it to stay where it is, switch on **Stay in Its Key** in the settings of its button. It only hears the kind of work, never commands, files or messages. Without the switch it just lives its own life.
+
+All three Claude switches add an entry to `~/.claude/settings.json` and remove it again when switched off. The file as it was before is kept next to it.
 
 **Wave Link.** Dials for the volume of [Elgato Wave Link](https://www.elgato.com/us/en/s/wave-link-app) 3 channels on the + models, and buttons that mute a channel on every model. A muted channel stays muted when you turn its dial. Green in the bar shows how loud a channel is right now, on buttons the waves of the speaker do. The channel of the app in front is lit, and an **App to Channel** button adds that app to the channel you chose. Its button shows the name of the channel, unless you switch off **Show on the Button**. Elgato offers this connection only to its own Stream Deck app, so an update of Wave Link can break it. Everything stays on your Mac.
 
