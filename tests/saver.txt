@@ -43,9 +43,10 @@ wait 1.5
 saver look
 snap silk
 size 1240 1240
-settings!
+settings! saver
 wait 1
 shot settings
+main
 saver stop
 wait .5
 saver look
@@ -125,9 +126,10 @@ wait 3.2
 snap film1
 wait .3
 snap film2
-settings!
+settings! saver
 wait .3
 shot settings2
+main
 saver forget
 wait .3
 saver look

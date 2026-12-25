@@ -106,7 +106,9 @@ struct RootView: View {
                 Ghost(drag: d, k: max(0.6, s.neo.width / Board.now.face.width)).position(d.at).allowsHitTesting(false)
             }
         }
+        .accessibilityHidden(s.welcome != nil)
         .overlay { if let d = s.barDrag { BarSample(kind: .of(d.kind), wall: s.page.wall, width: max(150, s.neo.width / Board.now.face.width * 248) * 0.8, text: s.page.bar.text ?? "").lifted(true).position(d.at).allowsHitTesting(false) } }
+        .overlay { if s.welcome != nil { WelcomeView(s: s).transition(.opacity) } }.animation(.easeInOut(duration: 0.25), value: s.welcome == nil)
         .coordinateSpace(.named("win"))
         .ignoresSafeArea()
         .frame(minWidth: 1020, minHeight: 640)
@@ -144,28 +146,33 @@ struct TopBar: View {
 /// sits in the window's title bar, which keeps clicks for itself otherwise
 struct TopRight: View {
     @ObservedObject var s: Studio
+    @State private var decks = false
     var body: some View {
         HStack(spacing: 14) {
-            if let d = s.desk { IconButtons(s: s, d: d) } else { usual }
+            if let d = s.desk { IconButtons(s: s, d: d) } else if s.welcome == nil { usual }
         }.font(.system(size: 13)).foregroundStyle(.white).environment(\.colorScheme, .dark).padding(.trailing, 12).padding(.bottom, 14).frame(width: 740, height: 52, alignment: .trailing)
     }
     @ViewBuilder private var usual: some View {
             let quiet = s.connected || s.status == App.absent         // without one you can still set everything up
-            Button { s.pick = s.pick == .decks ? .page : .decks } label: {
+            Button { decks.toggle() } label: {
                 HStack(spacing: 7) {
                     Circle().fill(s.connected ? Color(hex: "#30d158") : quiet ? .white.opacity(0.35) : Color(hex: "#ff9f0a")).frame(width: 8, height: 8)
                     Text(quiet ? Board.now.name : s.status).fontWeight(.medium).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
                 }.padding(.horizontal, 14).frame(height: 30).contentShape(Capsule())
-            }.buttonStyle(.plain).glassEffect(.regular.tint(s.pick == .decks ? .white.opacity(0.18) : nil).interactive(), in: .capsule).help(s.connected ? "Connected. Click to choose or add a Stream Deck" : "\(s.status). Click to choose or add a Stream Deck")
+            }.buttonStyle(.plain).glassEffect(.regular.tint(decks ? .white.opacity(0.18) : nil).interactive(), in: .capsule).help(s.connected ? "Connected. Click to choose or add a Stream Deck" : "\(s.status). Click to choose or add a Stream Deck")
+                .popover(isPresented: $decks, arrowEdge: .bottom) { DeckMenu(s: s) }.onChange(of: s.topic) { decks = false }
             UpdateChip(s: s)
-            SaveChip(store: s.store)
-            Button { s.pick = s.pick == .connections ? .page : .connections } label: { Label("Connections", systemImage: "link").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
-                .buttonStyle(.plain).glassEffect(.regular.tint(s.pick == .connections ? .white.opacity(0.18) : nil).interactive(), in: .capsule).help("Spotify, Claude and permissions")
-            Button { s.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
-                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .capsule).opacity(s.store.past.isEmpty ? 0.4 : 1).disabled(s.store.past.isEmpty).help("Undo the last change (⌘Z)")
-            Button { s.pick = s.pick == .settings ? .page : .settings } label: { Image(systemName: "gearshape.fill").font(.system(size: 14, weight: .semibold)).frame(width: 30, height: 30).contentShape(Circle()) }
-                .buttonStyle(.plain).glassEffect(.regular.tint(s.pick == .settings ? .white.opacity(0.18) : nil).interactive(), in: .circle).help("Settings (⌘,)").accessibilityLabel("Settings")
+            if s.store.state == .failed { SaveChip(store: s.store) }          // everything is saved by itself: only a problem is worth a word
+            HStack(spacing: 0) {
+                small("arrow.uturn.backward", "Undo", "Undo the last change (⌘Z)", !s.store.past.isEmpty) { s.undo() }
+                small("arrow.uturn.forward", "Redo", "Bring it back (⇧⌘Z)", !s.store.future.isEmpty) { s.redo() }
+            }.padding(.horizontal, 4).glassEffect(.regular.interactive(), in: .capsule)
+            Button { s.openSettings(s.topic == .report ? .general : s.topic) } label: { Image(systemName: "gearshape.fill").font(.system(size: 14, weight: .semibold)).frame(width: 30, height: 30).contentShape(Circle()) }
+                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).help("Settings (⌘,)").accessibilityLabel("Settings")
+    }
+    private func small(_ icon: String, _ name: String, _ help: String, _ on: Bool, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { Image(systemName: icon).font(.system(size: 13, weight: .semibold)).frame(width: 34, height: 30).contentShape(Rectangle()) }.buttonStyle(.plain).disabled(!on).opacity(on ? 1 : 0.35).help(help).accessibilityLabel(name)
     }
 }
 
@@ -174,7 +181,7 @@ struct Library: View {
     @ObservedObject var s: Studio
     var body: some View {
         let q = s.query.trimmingCharacters(in: .whitespaces).lowercased()
-        let groups = (Kind.list + [("Plugins", Kind.plugins(s.plugins))]).map { g in (g.0, g.1.filter { q.isEmpty || "\($0.name) \($0.detail)".lowercased().contains(q) }) }.filter { !$0.1.isEmpty }
+        let groups = s.found(q), sug = q.isEmpty ? s.suggested(3, library: true) : [], rec = q.isEmpty ? s.recent(3, without: sug) : []
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.55))
@@ -191,18 +198,33 @@ struct Library: View {
                     }.padding(.vertical, 10).frame(maxWidth: .infinity)
                 } else {
                 VStack(spacing: 18) {
-                    ForEach(groups, id: \.0) { g in
-                        VStack(spacing: 10) {
-                            Text(g.0).title()
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2, alignment: .top), count: 3), spacing: 12) { ForEach(g.1) { LibraryItem(s: s, kind: $0) } }
-                        }
-                    }
+                    if !sug.isEmpty { group("Suggested", sug) }
+                    if !rec.isEmpty { group("Recent", rec) }
+                    ForEach(groups, id: \.0) { g in group(g.0, g.1, folds: q.isEmpty) }
                     if groups.isEmpty { Text("No button called “\(s.query)”.").foregroundStyle(.white.opacity(0.6)).padding(.top, 20) }
-                    if q.isEmpty { Button("Install Elgato Plugin…") { s.choosePlugin() }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium).help("Runs plugins made for Elgato’s Stream Deck app")
-                        Button("My Icons…") { s.openIcon(Icons.shared.all.first) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium).help("Make your own icons with layers of Liquid Glass") }
                 }.padding(14)
                 }
             }.scrollIndicators(.never)
+            if s.shelf == 0 {
+                Rectangle().fill(.white.opacity(0.1)).frame(height: 1)
+                HStack {
+                    Button { s.openIcon(Icons.shared.all.first) } label: { Label("My Icons", systemImage: "square.3.layers.3d") }.help("Make your own icons with layers of Liquid Glass")
+                    Spacer(minLength: 0)
+                    Button { s.choosePlugin() } label: { Label("Add Plugin", systemImage: "puzzlepiece.extension.fill") }.help("Runs plugins made for Elgato’s Stream Deck app")
+                }.buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.8)).padding(.horizontal, 14).frame(height: 40)
+            }
+        }
+    }
+    /// folds: a click on the name folds it up, and it stays that way
+    private func group(_ name: String, _ l: [Kind], folds: Bool = false) -> some View {
+        let shut = folds && Prefs.shared.shut.contains(name)
+        return VStack(spacing: 10) {
+            if folds {
+                Button { withAnimation(.snappy) { Prefs.shared.shut = shut ? Prefs.shared.shut.filter { $0 != name } : Prefs.shared.shut + [name] } } label: {
+                    HStack { Text(name).title(); Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).rotationEffect(.degrees(shut ? -90 : 0)) }.contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel(name).accessibilityValue(shut ? "Folded up" : "Open")
+            } else { Text(name).title() }
+            if !shut { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2, alignment: .top), count: 3), spacing: 12) { ForEach(l) { LibraryItem(s: s, kind: $0) } } }
         }
     }
 }
@@ -268,6 +290,7 @@ struct NeoView: View {
             if s.trying { PressPad(s: s).frame(width: f.width * k, height: f.height * k) }         // its own size: else it grows with the drawing of Try and covers the switch and the pages
             }
             .frame(width: f.width * k, height: f.height * k)
+            .onDrop(of: [.fileURL, .url], delegate: KeyDrop(s: s))
             .onChange(of: s.trying && Tilt.works, initial: true) { _, on in if on { tilted = true } }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("win")) } action: { s.neo = $0 }
             .frame(width: g.size.width, height: g.size.height)
@@ -342,6 +365,7 @@ struct PressPad: View {
 struct Well: View {
     @ObservedObject var s: Studio
     let i: Int, tall: Bool, k: CGFloat
+    @State private var over = false
     var body: some View {
         let free = s.page.key(i) == nil || s.drag?.from == s.page.top(i)
         ZStack {
@@ -355,8 +379,11 @@ struct Well: View {
         // the edges of the clear keys show a little more than the display
         .background { if Board.now.art != nil { Slice(wall: s.page.wall, i: i, tall: tall).scaleEffect(x: 106 / 96, y: tall ? 232 / 222 : 106 / 96) } }
         .background(RoundedRectangle(cornerRadius: 17 * k, style: .continuous).fill(s.covers(i) ? Color(hex: "#0a84ff") : Color(hex: "#0c0c0e")).padding(-3 * k))
-        .contentShape(Rectangle()).onTapGesture { s.pick = .page }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Empty key \(i + 1)").accessibilityHidden(!free)
+        .overlay { if free && (over || s.filling == i) && !s.trying { RoundedRectangle(cornerRadius: 21 * k, style: .continuous).fill(.white.opacity(s.filling == i ? 0.22 : 0.12)).frame(width: 77 * k, height: 77 * k).allowsHitTesting(false) } }
+        .contentShape(Rectangle()).onHover { over = $0 }.onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); s.pick = .page; if free { s.filling = i } }
+        .popover(isPresented: Binding(get: { s.filling == i }, set: { if !$0, s.filling == i { s.filling = nil } }), arrowEdge: .trailing) { KeyPicker(s: s, slot: i) }
+        .contextMenu { if free { Button("Add Button…", systemImage: "plus") { s.filling = i }; Button("Paste", systemImage: "doc.on.clipboard") { s.paste(at: i) }.disabled(!s.canPaste) } }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Empty key \(i + 1)").accessibilityAddTraits(.isButton).accessibilityAction { s.filling = i }.accessibilityHidden(!free)
     }
 }
 /// a button on the deck. While you drag it, it is this very piece of glass that moves
@@ -380,13 +407,23 @@ struct KeyItem: View {
             RoundedRectangle(cornerRadius: tall ? 34 * k : 25 * k, style: .continuous).stroke(.white, lineWidth: 2.5).frame(width: (tall ? 62 : 87) * k, height: (tall ? 182 : 87) * k)
                 .opacity(dragged ? 0 : s.pick == .key(it.slot) ? 1 : over && s.drag == nil ? 0.35 : 0)
         }
+        .overlay(alignment: .topTrailing) { if !s.trying, !dragged, s.missing(it.key) != nil { Image(systemName: "exclamationmark").font(.system(size: 12 * k, weight: .heavy)).frame(width: 22 * k, height: 22 * k).background(Color(hex: "#ff9f0a"), in: .circle).shadow(color: .black.opacity(0.4), radius: 3 * k, y: 1).padding(4 * k).allowsHitTesting(false) } }
         .lifted(dragged)
         .frame(width: 96 * k, height: (tall ? 222 : 96) * k).contentShape(Rectangle()).onHover { over = $0 }
         .gesture(DragGesture(minimumDistance: 5, coordinateSpace: .named("win"))
             .onChanged { g in if s.drag == nil { withAnimation(.pop) { s.drag = Drag(key: it.key, from: it.slot, at: g.location) } }; s.move(g.location) }
             .onEnded { _ in s.drop() })
-        .onTapGesture { s.pick = .key(it.slot) }
-        .contextMenu { Button("Remove from Page", systemImage: "trash") { s.remove(it.slot) } }
+        .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); s.pick = .key(it.slot) }          // or Delete would go on editing the search
+        .contextMenu {
+            Button("Cut", systemImage: "scissors") { s.pick = .key(it.slot); s.cut() }
+            Button("Copy", systemImage: "doc.on.doc") { s.pick = .key(it.slot); s.copy() }
+            Button("Paste to Next Free Key", systemImage: "doc.on.clipboard") { s.pick = .key(it.slot); s.paste() }.disabled(!s.canPaste)
+            Button("Duplicate", systemImage: "plus.square.on.square") { s.duplicate(it.slot) }.disabled(!s.canDuplicate(it.slot))
+            let l = s.store.layout.pages
+            if l.count > 1 { Menu("Move to Page") { ForEach(Array(l.enumerated()), id: \.element.id) { j, p in if j != s.pageIndex { Button(p.name.isEmpty ? "Page" : p.name) { s.move(it.key, from: it.slot, to: j) }.disabled(s.blocked(it.key, p)) } } } }
+            Divider()
+            Button("Remove from Page", systemImage: "trash", role: .destructive) { s.remove(it.slot) }
+        }
         .accessibilityElement(children: .ignore).accessibilityLabel("\(it.key.label ?? Kind.of(it.key).name), key \(it.slot + 1)").accessibilityAddTraits(.isButton).accessibilityAction { if s.trying { s.press(it.slot, true); DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { s.press(it.slot, false) } } else { s.pick = .key(it.slot) } }
         .position(at.map { CGPoint(x: $0.x - s.neo.minX, y: $0.y - s.neo.minY) } ?? home)
         .animation(.pop, value: it.slot)
@@ -511,28 +548,74 @@ struct TouchView: View {
 // ---------- pages ----------
 struct Pages: View {
     @ObservedObject var s: Studio
+    @State private var held: (id: Int, x: CGFloat)?          // a page on its way to another place
     var body: some View {
+        let l = s.store.layout.pages, from = held.flatMap { h in l.firstIndex { $0.id == h.id } }, to = from.map { target($0, l.count) }
         ScrollViewReader { sc in
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 10) {
-                    ForEach(Array(s.store.layout.pages.enumerated()), id: \.element.id) { i, p in
-                        Button { s.show(i) } label: {
-                            VStack(spacing: 5) {
-                                Thumb(page: p).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white, lineWidth: 2.5).opacity(i == s.pageIndex ? 1 : 0))
-                                Text(p.name.isEmpty ? "Page" : p.name).font(.system(size: 12, weight: .medium)).lineLimit(1).foregroundStyle(.white.opacity(i == s.pageIndex ? 1 : 0.62))
-                            }.frame(width: 94)
-                        }.buttonStyle(.plain).id(p.id)
+                    ForEach(Array(l.enumerated()), id: \.element.id) { i, p in
+                        PageTab(s: s, i: i, page: p, count: l.count, lifted: from == i)
+                            .offset(x: shift(i, from, to)).zIndex(from == i ? 1 : 0).animation(held == nil || from == i ? nil : .pop, value: to)
+                            .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .named("win"))
+                                .onChanged { held = (p.id, $0.translation.width) }
+                                .onEnded { _ in let n = l.firstIndex { $0.id == held?.id }, t = n.map { target($0, l.count) }; held = nil; if let n, let t { s.movePage(n, to: t) } })
                     }
                     Button { s.addPage() } label: {
                         VStack(spacing: 5) {
                             RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.09)).frame(width: 94, height: 54).overlay(Image(systemName: "plus").font(.system(size: 18)))
                             Text("New Page").font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.62))
                         }
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.plain).help("An empty page. Right-click for ready-made ones")
+                        .contextMenu {
+                            Button("Empty Page", systemImage: "plus") { s.addPage() }
+                            Divider()
+                            ForEach(Starter.all) { t in Button(t.name, systemImage: t.icon == "claude" ? "sparkles" : t.icon) { s.addPage(t) } }
+                            Divider()
+                            Button("Import Elgato Profile…", systemImage: "square.and.arrow.down") { s.chooseElgatoProfile() }
+                        }
                 }.padding(10)
             }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .onChange(of: s.page.id) { _, id in withAnimation { sc.scrollTo(id) } }
-        }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: CGFloat(s.store.layout.pages.count + 1) * 104 + 10).panel()
+        }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: CGFloat(l.count + 1) * 104 + 10).panel()
+    }
+    private func target(_ i: Int, _ n: Int) -> Int { min(n - 1, max(0, i + Int(((held?.x ?? 0) / 104).rounded()))) }
+    private func shift(_ i: Int, _ from: Int?, _ to: Int?) -> CGFloat {
+        guard let from, let to else { return 0 }
+        return i == from ? held?.x ?? 0 : from < i && i <= to ? -104 : to <= i && i < from ? 104 : 0
+    }
+}
+/// one page: a click opens it, a double click renames it, a button can be dropped on it
+struct PageTab: View {
+    @ObservedObject var s: Studio
+    let i: Int, page: Page, count: Int, lifted: Bool
+    @State private var name = ""
+    @FocusState private var focus: Bool
+    var body: some View {
+        let on = i == s.pageIndex, over = s.over == i && s.drag.map { s.takes($0, i) } == true
+        VStack(spacing: 5) {
+            Thumb(page: page).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(over ? Color(hex: "#0a84ff") : .white, lineWidth: over ? 4 : 2.5).opacity(on || over ? 1 : 0)).scaleEffect(over || lifted ? 1.06 : 1).animation(.pop, value: over)
+            if s.naming == page.id {
+                TextField("Name", text: $name).textFieldStyle(.plain).multilineTextAlignment(.center).font(.system(size: 12, weight: .medium)).focused($focus).frame(height: 15).background(.white.opacity(0.16), in: .rect(cornerRadius: 4))
+                    .onSubmit { s.rename(page.id, name) }.onExitCommand { s.naming = nil }
+                    .onChange(of: focus) { _, f in if !f, s.naming == page.id { s.rename(page.id, name) } }
+                    .onAppear { name = page.name; focus = true }
+            } else { Text(page.name.isEmpty ? "Page" : page.name).font(.system(size: 12, weight: .medium)).lineLimit(1).foregroundStyle(.white.opacity(on ? 1 : 0.62)) }
+        }
+        .frame(width: 94).contentShape(Rectangle())
+        .gesture(TapGesture(count: 2).onEnded { if !s.trying { s.naming = page.id } })
+        .simultaneousGesture(TapGesture().onEnded { if i != s.pageIndex { s.show(i) } else if s.naming == nil { s.pick = .page } })
+        .contextMenu {
+            Button("Rename", systemImage: "pencil") { s.naming = page.id }
+            Button("Duplicate", systemImage: "plus.square.on.square") { s.copyPage(i) }
+            Button("Move Left", systemImage: "arrow.left") { s.movePage(i, to: i - 1) }.disabled(i == 0)
+            Button("Move Right", systemImage: "arrow.right") { s.movePage(i, to: i + 1) }.disabled(i == count - 1)
+            Divider()
+            Button("Delete Page", systemImage: "trash", role: .destructive) { s.deletePage(i) }.disabled(count < 2)
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("win")) } action: { s.tabs[page.id] = $0 }
+        .help("Double-click to rename, drag to move").id(page.id)
+        .accessibilityElement(children: s.naming == page.id ? .contain : .ignore).accessibilityLabel(page.name.isEmpty ? "Page" : page.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton).accessibilityAction { s.show(i) }
     }
 }
 struct Thumb: View {

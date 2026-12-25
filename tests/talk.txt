@@ -39,9 +39,9 @@ down 1
 wait .8
 window
 wait 1
-pick 1 1
+pick 1 0
 wait .6
 shot actions
-pick 2 1
+pick 2 0
 wait .6
 shot ask

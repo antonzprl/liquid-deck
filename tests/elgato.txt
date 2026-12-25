@@ -42,7 +42,7 @@ wait 1
 faces
 settings 2
 snap counted
-pick 2 1
+pick 2 0
 wait 3
 settings 2
 shot pluginpage

@@ -11,10 +11,6 @@ struct Inspector: View {
                 case .bar: BarPanel(s: s)
                 case .touch: TouchPanel(s: s)
                 case .dial(let i): if i < Board.now.dials { DialPanel(s: s, c: s.deck.connections, i: i) }
-                case .connections: ConnectionsPanel(s: s, c: s.deck.connections)
-                case .decks: DecksPanel(s: s)
-                case .settings: SettingsPanel(s: s)
-                case .report: ReportPanel(s: s)
                 case .page: PagePanel(s: s).id(s.page.id)
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -132,66 +128,69 @@ struct KeyPanel: View {
         Head(title: key.label?.isEmpty == false ? key.label! : plugin ?? kind.name, detail: key.kind == "plugin" ? (s.plugins?.plugin(key)?.name ?? key.opts?["pluginName"] ?? key.opts?["plugin"] ?? "") : kind.detail) {
             ZStack { Slice(wall: s.page.wall, i: i); if kind.tall { Tall(key: key, k: 0.31) } else { Chip(key: key, size: 52) } }.frame(width: 62, height: 62).clipShape(.rect(cornerRadius: 15, style: .continuous))
         }
-        Picker("", selection: $s.tab) { Text("Look").tag(0); if GlassLayer.works { Text("Glass").tag(2) }; Text("Actions").tag(1) }.pickerStyle(.segmented).labelsHidden()
-        if s.tab == 0 { look(kind) } else if s.tab == 2 { GlassPanel(s: s, slot: i) } else { actions(kind) }
+        if let t = s.missing(key) { SetupCard(s: s, key: key, text: t) }
+        Picker("", selection: $s.tab) { Text("Button").tag(0); Text("Style").tag(1) }.pickerStyle(.segmented).labelsHidden().accessibilityLabel("Settings of this button")
+        if s.tab == 0 { actions(kind); face(kind) } else { dress(kind) }
         Button("Remove from Page", role: .destructive) { s.remove(i) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#ff6961")).fontWeight(.medium)
     }
-    @ViewBuilder func look(_ kind: Kind) -> some View {
-        if !kind.tall {
-            if kind.engine.hasPrefix("usage") == false {
-                VStack(spacing: 9) {
-                    if !Icons.shared.all.isEmpty || Icons.worn(key) != nil {
-                        HStack(spacing: 14) { Text("My Icons").title(); if Icons.shared.all.count > 11 { Button(every ? "Show Less" : "Show All") { every.toggle() }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium) }; if let w = worn { Button("Edit Icon…") { s.openIcon(w, slot: i) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium) } }
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 7) {
-                            ForEach(Icons.shared.all.prefix(every ? 500 : 11)) { n in OwnCell(s: s, icon: n, on: worn?.id == n.id, size: 39) { s.editKey(i) { $0.icon = Icons.mark + n.id; $0.original = nil; if $0.labelAt == "middle" { $0.labelAt = nil } } } }
-                            Button { s.openIcon(nil, slot: i) } label: { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.09)).frame(height: 37).overlay(Image(systemName: "plus").fontWeight(.medium)) }.buttonStyle(.plain).help("Make a new icon").accessibilityLabel("New icon")
-                        }.padding(.bottom, 6)
-                    } else {
-                        Button { s.openIcon(nil, slot: i) } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "square.3.layers.3d").font(.system(size: 17, weight: .semibold)).frame(width: 24)
-                                VStack(alignment: .leading, spacing: 1) { Text("Make Your Own Icon…").fontWeight(.medium); Text("Layers of Liquid Glass, like an app icon").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)) }
-                                Spacer(minLength: 0)
-                            }.padding(9).background(.white.opacity(0.09), in: .rect(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
-                        }.buttonStyle(.plain).padding(.bottom, 6)
-                    }
-                    HStack { Text("Icon").title()
-                        Button("Picture…") { Studio.choosePicture { p in s.editKey(i) { $0.icon = p; $0.original = nil } } }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).padding(.trailing, 8).help("Your own picture, PNG, SVG, GIF or JPEG")
-                        Button("All Icons…") { more = true }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).popover(isPresented: $more, arrowEdge: .leading) { IconPicker(key: key) { symbol($0) } } }
-                    if let a = Apps.opens(key), Apps.shared.image(a) != nil {
-                        VStack(spacing: 0) {
-                            Row(name: "Show") { Menu1(options: (worn == nil ? [] : [("own", "My Icon")]) + [("app", "App Icon"), ("symbol", "Symbol on Glass")] + (key.kind == "claudeapp" ? [] : [("small", "Small Icon on Glass")]), value: Binding(get: { style }, set: { show($0, a) })) }
-                        }
-                        if isApp, Looks.work { LookPicker(s: s, i: i, key: key, app: a) }
-                    }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 5) {
-                        ForEach(icons(kind), id: \.self) { n in IconCell(name: n, on: !isApp && (worn == nil ? key.icon.flatMap { Icons.worn(key) == nil ? $0 : nil } ?? kind.icon : "") == n, size: 37) { symbol(n) } }
-                    }
+    /// name and icon: what you see on the key
+    @ViewBuilder func face(_ kind: Kind) -> some View {
+        if !kind.tall && !kind.engine.hasPrefix("usage") {
+            VStack(spacing: 9) { Text("Name").title(); Field(hint: "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(24)) } })) }
+            VStack(spacing: 9) {
+                HStack { Text("Icon").title()
+                    Button("Picture…") { Studio.choosePicture { p in s.editKey(i) { $0.icon = p; $0.original = nil } } }.buttonStyle(.plain).foregroundStyle(blue).padding(.trailing, 8).help("Your own picture, PNG, SVG, GIF or JPEG. You can also drop one on the key")
+                    Button("All…") { more = true }.buttonStyle(.plain).foregroundStyle(blue).help("Search all icons, or type letters or an emoji").popover(isPresented: $more, arrowEdge: .leading) { IconPicker(key: key) { symbol($0) } } }
+                if let a = Apps.opens(key), Apps.shared.image(a) != nil {
+                    Row(name: "Show") { Menu1(options: (worn == nil ? [] : [("own", "My Icon")]) + [("app", "App Icon"), ("symbol", "Symbol on Glass")] + (key.kind == "claudeapp" ? [] : [("small", "Small Icon on Glass")]), value: Binding(get: { style }, set: { show($0, a) })) }
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 5) {
+                    ForEach(icons(kind), id: \.self) { n in IconCell(name: n, on: !isApp && (worn == nil ? key.icon.flatMap { Icons.worn(key) == nil ? $0 : nil } ?? kind.icon : "") == n, size: 37) { symbol(n) } }
                 }
                 if key.kind == "plugin" || (key.icon.map(Pictures.isOwn) ?? false) {
                     Row(name: "Picture") { Menu1(options: [(false, key.icon.map { Pictures.isOwn($0) && Pictures.glass($0) == nil } == true ? "Small, on Glass" : "Symbol on Glass"), (true, "Fill the Key")], value: Binding(get: { key.original == true }, set: { v in s.editKey(i) { $0.original = v ? true : nil } })) }
                 }
+            }
+            VStack(spacing: 9) {
+                let all = Icons.shared.all
+                HStack(spacing: 14) { Text("My Icons").title(); if all.count > 5 { Button(every ? "Show Less" : "Show All") { every.toggle() }.buttonStyle(.plain).foregroundStyle(blue) }; if let w = worn { Button("Edit…") { s.openIcon(w, slot: i) }.buttonStyle(.plain).foregroundStyle(blue) } }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 7) {
+                    ForEach(shown(all)) { n in OwnCell(s: s, icon: n, on: worn?.id == n.id, size: 39) { s.editKey(i) { $0.icon = Icons.mark + n.id; $0.original = nil; if $0.labelAt == "middle" { $0.labelAt = nil } } } }
+                    Button { s.openIcon(nil, slot: i) } label: { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.09)).frame(height: 37).overlay(Image(systemName: "plus").fontWeight(.medium)) }.buttonStyle(.plain).help("Make a new icon with layers of Liquid Glass").accessibilityLabel("New icon")
+                }
+            }
+            if kind.id == "spotify" { Note("While music plays, the album cover takes the place of icon and name.") }
+        }
+    }
+    /// the first ones, and always the one it wears
+    private func shown(_ all: [Icon]) -> [Icon] {
+        if every || all.count <= 5 { return all }
+        let l = Array(all.prefix(5)); if let w = worn, !l.contains(where: { $0.id == w.id }) { return Array(l.prefix(4)) + [w] }; return l
+    }
+    /// colors and glass
+    @ViewBuilder func dress(_ kind: Kind) -> some View {
+        if kind.tall {
+            VStack(spacing: 9) { Text("Level Color").title(); Swatches(first: "White", clear: false, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } }
+        } else {
+            if !kind.engine.hasPrefix("usage") {
+                if let a = Apps.opens(key), Apps.shared.image(a) != nil, isApp, Looks.work { LookPicker(s: s, i: i, key: key, app: a) }
                 if !isApp && worn == nil && !(key.icon?.hasPrefix("/") ?? false) && style != "small" { VStack(spacing: 9) { Text("Icon Color").title(); Swatches(first: "White", clear: false, value: key.color) { c in s.editKey(i, "color") { $0.color = c } } } }
             }
             if Apps.face(key).map(\.glass) ?? true && (Icons.face(key).map { $0.glass && $0.icon.look == nil } ?? true) { VStack(spacing: 9) { Text("Glass Tint").title(); Swatches(first: "Clear", clear: true, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } } }
-            if kind.engine.hasPrefix("usage") == false {
-                VStack(spacing: 9) { Text("Name on the Key").title(); Field(hint: "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(24)) } })) }
-                if key.label?.isEmpty == false {
-                    VStack(spacing: 0) {
-                        Row(name: "Place") { Menu1(options: [("", "Below the Icon"), ("top", "Above the Icon")] + (key.ofWave ? [] : [("middle", "Only the Name")]), value: Binding(get: { key.labelAt ?? "" }, set: { v in s.editKey(i) { $0.labelAt = v.isEmpty ? nil : v } })) }
-                        Row(name: "Size") { Menu1(options: [(0.0, "Standard"), (13, "Small"), (22, "Large"), (30, "Very Large")], value: Binding(get: { key.labelSize ?? 0 }, set: { v in s.editKey(i) { $0.labelSize = v == 0 ? nil : v } })) }
-                    }
-                    VStack(spacing: 9) { Text("Name Color").title(); Swatches(first: "White", clear: false, value: key.labelColor) { c in s.editKey(i, "labelColor") { $0.labelColor = c } } }
+            if key.label?.isEmpty == false && !kind.engine.hasPrefix("usage") {
+                VStack(spacing: 9) { Text("Name Color").title(); Swatches(first: "White", clear: false, value: key.labelColor) { c in s.editKey(i, "labelColor") { $0.labelColor = c } } }
+                VStack(spacing: 0) {
+                    Row(name: "Name") { Menu1(options: [("", "Below the Icon"), ("top", "Above the Icon")] + (key.ofWave ? [] : [("middle", "Only the Name")]), value: Binding(get: { key.labelAt ?? "" }, set: { v in s.editKey(i) { $0.labelAt = v.isEmpty ? nil : v } })) }
+                    Row(name: "Name Size") { Menu1(options: [(0.0, "Standard"), (13, "Small"), (22, "Large"), (30, "Very Large")], value: Binding(get: { key.labelSize ?? 0 }, set: { v in s.editKey(i) { $0.labelSize = v == 0 ? nil : v } })) }
                 }
             }
-            if kind.id == "spotify" { Text("While music plays, the album cover takes the place of icon and name.").foregroundStyle(.white.opacity(0.6)) }
-        } else {
-            VStack(spacing: 9) { Text("Level Color").title(); Swatches(first: "White", clear: false, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } }
         }
+        if GlassLayer.works { VStack(alignment: .leading, spacing: 12) { Text("Glass").title(); GlassPanel(s: s, slot: i) } }
         if key.icon != nil || key.color != nil || key.tint != nil || key.label != nil || key.original != nil || key.appLook != nil {
-            Button("Reset Look") { s.editKey(i) { $0.icon = nil; $0.color = nil; $0.tint = nil; $0.label = nil; $0.labelAt = nil; $0.labelSize = nil; $0.labelColor = nil; $0.original = nil; $0.appLook = nil } }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff"))
+            Button("Reset Look") { s.editKey(i) { $0.icon = nil; $0.color = nil; $0.tint = nil; $0.label = nil; $0.labelAt = nil; $0.labelSize = nil; $0.labelColor = nil; $0.original = nil; $0.appLook = nil } }.buttonStyle(.plain).foregroundStyle(blue).help("Standard icon and colors, no name")
         }
     }
+    private var blue: Color { Color(hex: "#64b5ff") }
     // ---------- a button that opens an app ----------
     var isApp: Bool { Apps.path(key) != nil }
     /// one of your own icons
@@ -204,9 +203,9 @@ struct KeyPanel: View {
     /// nil = the standard icon, which for an app is its own
     func symbol(_ n: String) { let k = Kind.of(key), std = n == k.icon && Apps.opens(key) == nil; s.editKey(i) { $0.icon = std ? nil : n; $0.original = nil } }
     func icons(_ kind: Kind) -> [String] {
-        var l = Symbols.common
+        var l = Array(Symbols.common.prefix(12))          // the one it wears and its standard one are always among them
         for n in [key.icon.flatMap { Apps.made($0) || $0.hasPrefix(Icons.mark) ? nil : $0 }, kind.icon].compactMap({ $0 }) where !l.contains(n) { l.insert(n, at: 0) }
-        return Array(l.prefix(36))
+        return Array(l.prefix(12))
     }
     /// "54,61" as people say it
     static func held(_ codes: String) -> String { let n = ["54": "⌘", "61": "⌥", "62": "⌃", "60": "⇧", "63": "fn"]; return (codes == "63" ? "" : "Right ") + codes.split(separator: ",").map { n[String($0)] ?? "?" }.joined(separator: " and ") }
@@ -237,8 +236,6 @@ struct KeyPanel: View {
                     Row(name: "Claude’s Hotkey") { Recorder(name: key.opts?["hotkeyName"] ?? "") { e in s.editKey(i) { $0.opts = ($0.opts ?? [:]).merging(["hotkey": "\(e.keyCode),\(e.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue)", "hotkeyName": Actions.hotkeyName(e)]) { $1 } } } }
                     Text("The keyboard shortcut for dictation from the Claude app’s settings. This button presses it, waits until you are done and sends the text.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
                 }
-                if kind.engine.hasPrefix("usage") && !s.deck.connections.usage { Button("Connect Claude Usage…") { s.pick = .connections }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).padding(.bottom, 10)
-                }
                 if kind.id == "focus" { FocusRow(s: s) }
                 if kind.id == "plugin" { PluginSection(s: s, i: i, key: key).padding(.bottom, 10) }
                 ActRow(s: s, name: "Press", standard: kind.press, act: key.press, icon: icon) { a in s.editKey(i, "press") { $0.press = a } }
@@ -260,7 +257,7 @@ struct WaveSection: View {
     var body: some View {
         if c.useWave {
             Row(name: "Channel") { ChannelMenu(c: c, id: key.opts?["channel"] ?? "", name: key.opts?["channelName"]) { n in s.editKey(i) { $0.opts = ["channel": n.id, "channelName": n.name] } } }
-        } else { Button("Connect Wave Link…") { s.pick = .connections }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).padding(.bottom, 10) }
+        }
     }
 }
 struct ChannelMenu: View {
@@ -355,7 +352,7 @@ struct ActRow: View {
             if let a = act {
                 if a.kind == "steps" { Steps(s: s, act: a, set: set) } else { ActDetail(s: s, act: a, icon: icon, set: set) }
                 if needsKeys(a) && !s.trusted {
-                    Button("Allow Liquid Deck under Accessibility…") { Outside.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#ff9f0a"))
+                    Button("Allow Liquid Deck under Accessibility…") { Access.ask("Accessibility") }.buttonStyle(.plain).foregroundStyle(Color(hex: "#ff9f0a"))
                 }
             }
         }.padding(.bottom, 8)
@@ -521,7 +518,7 @@ struct DialPanel: View {
         }
         if job == "wave" {
             if c.useWave { Row(name: "Channel") { ChannelMenu(c: c, id: String(now.dropFirst(Knob.wave.count)), name: s.page.dials.flatMap { $0.indices.contains(i) ? $0[i].name : nil }) { s.setDial(i, Knob.wave + $0.id, name: $0.name) } } }
-            else { Button("Connect Wave Link…") { s.pick = .connections }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")) }
+            else { Button("Connect Wave Link…") { s.openSettings(.connections) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")) }
         }
         Text("A tap on its field presses it too. Swiping over the strip changes the page.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
     }
@@ -531,8 +528,9 @@ struct PagePanel: View {
     var body: some View {
         let p = s.page, n = s.store.layout.pages.count
         Head(title: p.name.isEmpty ? "Page" : p.name, detail: s.trying ? "Click a button to press it. It really does what it says" : "Click anything on the Stream Deck to change it") { EmptyView() }
-        if GlassLayer.works { Picker("", selection: Binding(get: { s.tab == 2 ? 2 : 0 }, set: { s.tab = $0 })) { Text("Page").tag(0); Text("Glass").tag(2) }.pickerStyle(.segmented).labelsHidden() }
-        if s.tab == 2 && GlassLayer.works { GlassPanel(s: s, slot: nil) } else { settings(p, n) }
+        TodoCard(s: s)
+        if GlassLayer.works { Picker("", selection: $s.tab) { Text("Page").tag(0); Text("Glass").tag(1) }.pickerStyle(.segmented).labelsHidden().accessibilityLabel("Settings of this page") }
+        if s.tab == 1 && GlassLayer.works { GlassPanel(s: s, slot: nil) } else { settings(p, n) }
     }
     @ViewBuilder func settings(_ p: Page, _ n: Int) -> some View {
         VStack(spacing: 9) {
@@ -565,18 +563,12 @@ struct PagePanel: View {
                     if p.app != nil { Button("Never") { s.edit { $0.app = nil; $0.appName = nil } } }
                 }.fixedSize()
             }
-            Row(name: "Brightness") { BrightnessSlider(s: s).frame(width: 150) }
         }
-        if s.stuck { Note(BrightnessSlider.hint) }
         if p.app != nil { Text("This page appears when you switch to \(p.appName ?? "the app"), and the last one comes back when you leave it.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true) }
         HStack(spacing: 16) {
             Button("Duplicate") { s.copyPage() }.foregroundStyle(Color(hex: "#64b5ff"))
-            if n > 1 {
-                Button { s.movePage(-1) } label: { Image(systemName: "arrow.left") }.disabled(s.pageIndex == 0).help("Move page left").accessibilityLabel("Move page left")
-                Button { s.movePage(1) } label: { Image(systemName: "arrow.right") }.disabled(s.pageIndex == n - 1).help("Move page right").accessibilityLabel("Move page right")
-                Spacer()
-                Button("Delete Page") { s.deletePage() }.foregroundStyle(Color(hex: "#ff6961"))
-            }
+            Spacer()
+            if n > 1 { Button("Delete Page") { s.deletePage() }.foregroundStyle(Color(hex: "#ff6961")) }
         }.buttonStyle(.plain).fontWeight(.medium)
         Button("Import Elgato Profile…") { s.chooseElgatoProfile() }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium)
             .help("Brings the pages of a Stream Deck profile in as new pages")

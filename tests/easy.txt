@@ -1,0 +1,63 @@
+window
+pages
+pick 5
+cut
+pages
+paste
+pages
+duplicate
+pages
+undo
+undo
+redo
+pages
+redo
+pages
+pick 6
+type! 51
+type! 51
+pages
+paste 6
+pages
+fill! 0 web
+fill! 5 vol
+pick 3
+duplicate
+pages
+pick 1
+type! 124
+state
+type! 125
+state
+type! 53
+state
+type! 51
+state
+key 6 {"kind": "u5"}
+key 7 {"kind": "blank", "press": {"kind": "app", "value": "/Applications/Gone App.app", "name": "Gone App", "code": 0, "mods": 0}}
+missing
+key 5
+key 6
+key 7
+fill! 5 web
+fill! 6 /System/Applications/Calculator.app
+missing
+suggested
+receive 7 https://www.example.com/page
+receive 7 mailto:someone@example.com
+receive 7 /System/Library/Nothing.txt
+scene 7
+pages
+missing
+receive 6 tests/pictures/star.svg
+wait 1.2
+pages
+receive 5 /System/Library/Sounds
+receive 7 /System/Applications/Calculator.app
+pages
+send! 7 1
+send! 0 1
+pages
+undo
+pages
+wait .3

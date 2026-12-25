@@ -1,7 +1,6 @@
-// Connections: Spotify, Claude and permissions. Everything is off until you switch it on here.
+// Connections: Spotify, Claude and Wave Link. Everything is off until you switch it on here.
 // The engine does the work (engine/src/claude.js and the Spotify part of engine.js); this is the switchboard.
 import ApplicationServices
-import IOKit.hid
 import SwiftUI
 
 final class Connections: ObservableObject {
@@ -63,10 +62,9 @@ struct ConnectionsPanel: View {
     @ObservedObject var s: Studio
     @ObservedObject var c: Connections
     @State private var id = ""
-    private let blue = Color(hex: "#64b5ff"), soft = Color.white.opacity(0.6)
+    private let blue = Color(hex: "#64b5ff")
 
     var body: some View {
-        Head(title: "Connections", detail: "All optional, all off until you want them") { EmptyView() }
         Card("Spotify", "music.note") {
             Note("Covers, play and skip already work with the Spotify app on this Mac. Log in to also control music on your phone or a speaker. This needs Spotify Premium.")
             if c.spotify == "on" {
@@ -111,19 +109,6 @@ struct ConnectionsPanel: View {
                 Note("Uses some power while something plays. Low Power slows them down.")
             }
             Note("Elgato offers this connection only to its own app. It stays on this Mac, and an update of Wave Link can break it.")
-        }
-        Card("Permissions", "hand.raised.fill") {
-            permission("Input Monitoring", "Reads the Stream Deck’s keys", IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted, "ListenEvent")
-            permission("Accessibility", "Media keys, hotkeys, dictation", s.trusted, "Accessibility")
-            Note("macOS asks for the microphone only if you use the Dictate button.")
-        }
-    }
-    private func permission(_ n: String, _ why: String, _ ok: Bool, _ pane: String) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 1) { Text(n); Text(why).font(.system(size: 11)).foregroundStyle(soft) }
-            Spacer(minLength: 6)
-            if ok { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(hex: "#30d158")).accessibilityLabel("Allowed") }
-            else { Button("Allow…") { Outside.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(pane)")!) }.foregroundStyle(blue) }
         }
     }
 }

@@ -36,8 +36,12 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `tools/clip.sh`, `app/Record.swift` | Films the window for the moving picture in the README |
 | `docs/logo/` | The logo: `shape.py` draws its outline and writes `LiquidDeck.icon`, `name.swift` the logo with the name, `banner.py` (Blender) and `title.swift` the big glass one. The name is set in Inter, which is free for logos; the app itself uses SF Pro |
 | `tools/keys.js` | The certificate and the key for releases, both only in the keychain |
-| `app/Settings.swift` | The settings and their file, and the parts panels are made of (`Card`, `Switch`, `Note`, `Dot`) |
-| `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window |
+| `app/Settings.swift` | The settings and their file, the topics General, Stream Deck and Help, and the parts panels are made of (`Card`, `Switch`, `Note`, `Dot`) |
+| `app/Window.swift`, `Studio.swift`, `Inspector.swift`, `GlassPanel.swift`, `Infobars.swift` | The window. Right side: Button (what it does, name, icon) and Style (colors, glass) |
+| `app/Handy.swift` | Copy and paste, the keyboard, moving buttons to other pages, things dropped from Finder, and `missing`: what a button still needs |
+| `app/Picker.swift` | The panel at an empty key, the list of apps on this Mac, what is suggested |
+| `app/SettingsWindow.swift` | The window of the settings and its topics (`Topic`), asking for permissions (`Access`) |
+| `app/Welcome.swift` | The welcome for new people and the ready-made pages (`Starter`) |
 | `app/Tilt.swift` | Try in 3D: the deck in space, turned with the mouse, its keys go down, its dials turn |
 | `app/Solid.swift`, `Render.swift`, `Shader.swift` | The solid decks: their shapes in millimetres, and the Metal renderer with a small ray tracer for the clear keys |
 | `docs/render/neo.py` | The same decks in Blender, for the pictures in the README |
@@ -90,13 +94,14 @@ A new file with something of the user in the data folder is copied by itself. Wh
 ## Common changes
 
 - **New button:** add a `Kind` to the list in `Model.swift`. Without engine code it does one fixed action (`first:`). With a face of its own: its action name in `Kind.engine`, the face in `look.js`, the logic in `engine.js`.
-- **New button that needs setting up first:** add it to `needsSetup` in `Deck.swift` and `setUp` in `Studio.swift`.
+- **New button that needs setting up first:** add it to `needsSetup` in `Deck.swift`, `setUp` in `Studio.swift`, and say in `missing` (`Handy.swift`) what it needs.
+- **New ready-made page:** `Starter.all` in `Welcome.swift`. Only what macOS always has or what `other` finds on this Mac, and look at it on every model.
 - **New action for a press:** `Actions.swift`, its settings in `ActDetail` (`Inspector.swift`).
 - **New glass setting:** a property in `GlassLook`, read it in `init(from:)`, use it in `GlassLayer.show` or `SceneLayer.show`, add a `Dial` in `GlassPanel.swift` and a value in `tests/restart.txt`.
 - **New kind of layer in an icon:** its picture in `IconArt.piece`, a tile in `LayerList`, its settings in `LayerSettings`. `IconFile.write` turns everything that is not a picture into a PNG.
 - **Something changes how icons are drawn:** raise `IconRender.version`, or the saved pictures stay the old ones.
 - **New line in a log, or a new field someone can type into:** think of the report. Add an example with a made-up name to `tests/report.py` (`SECRET` lists what must never come out), and the field's key to `Tidy.typed`.
-- **New setting:** an optional field in `File` in `Settings.swift`, a property in `Prefs`, a row in `SettingsPanel`. Only what belongs to this Mac: what belongs to pages goes into `Layout`.
+- **New setting:** an optional field in `File` in `Settings.swift`, a property in `Prefs`, a row in the topic it belongs to (`GeneralSettings`, `DeckSettings` and so on). A new topic: a case in `Topic`. Only what belongs to this Mac: what belongs to pages goes into `Layout`.
 - **Something new that moves or costs time:** ask `Power.low` (the engine: `conf.calm`) and do less there. The glass itself never changes.
 - **New Infobar:** `BarKind.all` and its preview in `Infobars.swift`, the face in `infobarExtra` (`look.js`), the choice in `drawBar` (`engine.js`).
 - **New job for a dial:** `Knob.all`, `faces` and `target` in `Knobs.swift`; `Deck.dial` if the app does it itself, otherwise `tellStrip` and `dial` in `engine.js`.
@@ -125,7 +130,7 @@ Measured on an M5 with a simulated deck: Living Sky takes 11 % of a core all the
 
 A simulated deck never listens to the Mac it runs on. `power low`, `sign hot 1`, `sign frame 25`, `prefer rest 5` and `away 400` play it instead, `powered` prints the result, `gpu 2` times the solid deck (`tests/power.txt`).
 
-"Turn Off When Away" uses the same black as when the Mac sleeps (`Painter.sleep`). The first press only wakes the deck. The focus timer and dictation count as someone being there.
+"Turn Off When Away" (settings, Stream Deck) uses the same black as when the Mac sleeps (`Painter.sleep`). The first press only wakes the deck. The focus timer and dictation count as someone being there.
 
 The screensaver works the same way and comes first: `App.rest` decides, `App.endSaver` ends it. `Painter.cover` keeps everything else away from the deck meanwhile, but remembers it, so the buttons are back at once. Started by hand it stays while the Mac is used. In low power it is one still picture, new when the minute changes.
 
@@ -137,6 +142,11 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 
 ## Learned the hard way
 
+- Never read `NSApp.currentEvent?.clickCount` in a tap: when the event is not a click (VoiceOver, tests), AppKit throws, and every gesture near it stays stuck. Use two `TapGesture`s.
+- `parts` in a test lists what VoiceOver finds in the front window with its place, `push! NAME` clicks it. That works without a picture and while the display is off. `shot`, `click` and `push!` take the settings while they are open, `main` closes them.
+- A popover is a window of its own and macOS moves it onto the screen, even when ours lies outside: `AwakeWindow.hidePopovers` keeps it clear in tests.
+- ⌘C, ⌘V and Delete go to the chosen button only while nobody types and no settings page of a plugin has the keyboard (`NSWindow.typing`). A copied button stays on this Mac and out of clipboard managers: the settings of a plugin can hold a login.
+- The welcome comes only when no layout file exists. Until it is over, the deck is not opened without Input Monitoring: opening it makes macOS ask, before we could explain why. macOS likes to restart the app after that permission, `Prefs.welcomed` false makes the welcome go on.
 - With `NEO_ZOOM` the mouse of a test doesn't reach the deck in Try. `swing X Y SECONDS` turns it instead.
 - The key grid lies at `Board.place`, the case around it at `Board.pad`: never write 24 or 3 for either. On the + the keys are further apart (172) than the strip's fields are wide (160), on the + XL they reach further out than the strip, so `strip.minX` is not 0 there. Since that is so, the cut wallpapers of both lie in `walls-plus-2` and `walls-plusxl-2`, and the old folders are removed after the first new cut.
 - The case of a + is one skin around the trough of its dials (`Solid.rings`): rays from the middle of the trough meet every outline at the same angles. Rays too close together show the corners of the outline as hairs in the light, so they keep 0.45 mm distance.

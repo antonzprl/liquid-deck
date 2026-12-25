@@ -42,22 +42,22 @@ updates() {    # an update that works, one that doesn't start, four that must no
   local c; node tests/update.js seed $T/update
   play() { NEO_UPDATE=$T/update/$1/web NEO_APP="$T/update/$1/Applications/Liquid Deck.app" NEO_UPDATE_KEY=$(<$T/update/key) NEO_RULE='identifier "dev.liquiddeck.sample"' sim update-$1; }
   for c in good broken forged bent stranger old beta; do ( { print -l "wait 1" "window" "update check" "wait 1" "update first"
-      [[ $c == good ]] && print -l "settings!" "wait 1" "shot card" "wait 1"
-      [[ $c == beta ]] && print -l "update betas on" "wait 1" "update both" "settings!" "wait 1" "shot card" "update betas off" "wait 1" "update full" "update betas on" "wait 1"
+      [[ $c == good ]] && print -l "settings! updates" "wait 1" "shot card" "wait 1"
+      [[ $c == beta ]] && print -l "update betas on" "wait 1" "update both" "settings! updates" "wait 1" "shot card" "update betas off" "wait 1" "update full" "update betas on" "wait 1"
       [[ $c == (good|broken|forged|bent|beta) ]] && print -l "update install" "wait 2" "update after"; true; } | play $c > $T/update-$c.txt
     case $c in      # a second start: after the undo, with the question whether to check, and with ruined settings
     broken) for i in {1..80}; do [[ -f $T/update-broken/update/undone ]] && break; sleep .2; done
-      print -l "update again" "window" "settings!" "wait 1" "shot undone" "update check" "wait 1" "update found" "update later" "update quiet" | play broken >> $T/update-broken.txt;;
+      print -l "update again" "window" "settings! updates" "wait 1" "shot undone" "update check" "wait 1" "update found" "update later" "update quiet" | play broken >> $T/update-broken.txt;;
     old) print -l "answer yes" "wait 1" | play old >> $T/update-old.txt; echo ruined > $T/update-old/settings.json; echo "wait 0" | play old > $T/update-spare.txt;;
     good|beta) for i in {1..80}; do [[ -d $T/update-$c/update ]] || break; sleep .2; done;;
     esac ) & done
-  ( { print -l "wait 1" "window" "update check" "wait 1" "update auto on" "settings!" "wait 1" "shot card" "away 400" "wait 1" "update fresh" "update since 3" "wait 1" "update fetch" "wait 2" "update open" "away 100" "close" "wait 1.5" "update here" "away 400" "wait 3"; } | play alone > $T/update-alone.txt
+  ( { print -l "wait 1" "window" "update check" "wait 1" "update auto on" "settings! updates" "wait 1" "shot card" "away 400" "wait 1" "update fresh" "update since 3" "wait 1" "update fetch" "wait 2" "update open" "away 100" "close" "wait 1.5" "update here" "away 400" "wait 3"; } | play alone > $T/update-alone.txt
     for i in {1..80}; do [[ -d $T/update-alone/update ]] || break; sleep .2; done ) &
   ( print -l "update check" "wait 1" "update auto on" "update since 3" "away 400" "wait 3" | play alonebroken > $T/update-alonebroken.txt; for i in {1..80}; do [[ -f $T/update-alonebroken/update/undone ]] && break; sleep .2; done
-    print -l "update again" "window" "wait 1" "shot chip" "settings!" "wait 1" "shot card" "close" "update check" "wait 1" "update since 3" "away 400" "wait 2" "update tried" | play alonebroken >> $T/update-alonebroken.txt ) &
+    print -l "update again" "window" "wait 1" "shot chip" "settings! updates" "wait 1" "shot card" "close" "update check" "wait 1" "update since 3" "away 400" "wait 2" "update tried" | play alonebroken >> $T/update-alonebroken.txt ) &
   ( { print -l "update check" "wait 1" "update auto on" "update since 3" "update first"; until grep -q "^UPDATE first" $T/update-pulled/out.txt 2>/dev/null; do sleep .2; done      # GitHub offers the one before again
       cp $T/update/old/web/update.json $T/update/pulled/web/; print -l "update doubt" "away 400" "wait 3" "update after"; } | play pulled > $T/update-pulled.txt ) &
-  ( print -l "wait 2" "update first" "blind 0" "wait 2" "window" "wait 1" "shot chip" "settings!" "wait 1" "shot card" "update told" "update after" | NEO_BLIND=1 NEO_IDLE=2000 NEO_ARGS=--quiet play told > $T/update-told.txt ) &
+  ( print -l "wait 2" "update first" "blind 0" "wait 2" "window" "wait 1" "shot chip" "settings! updates" "wait 1" "shot card" "update told" "update after" | NEO_BLIND=1 NEO_IDLE=2000 NEO_ARGS=--quiet play told > $T/update-told.txt ) &
   for v in 2.7.0 2.15.1; do ( D=$T/update-from-$v; mkdir -p $D; cp tests/past/$v.json $D/layout.json; print -r '{"spotifyId":"made-up-id","focusMusic":true,"usage":false,"check":true}' > $D/connections.json      # files those versions wrote
     print -l "touch red" "undo" "wait 1" | sim update-from-$v > $T/update-from-$v.txt ) & done; wait
   node tests/update.js check $T/update $T
@@ -116,7 +116,7 @@ run) [[ -d $APP ]] || ./neo build
   echo "Liquid Deck $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") is running";;
 update) ./neo build && ./neo run;;
 test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1 shows them); nothing reaches Spotify, Wave Link, your light, Claude, the volume or the real Neo
-  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/talk $T/icons $T/saver $T/update*; jobs=()
+  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/talk $T/icons $T/saver $T/easy* $T/update*; jobs=()
   for mode in live simple; do mkdir -p $T/home-$mode
     ( [[ $mode == live ]] && { export NEO_GLASS=live; p=28301 } || p=28302
       HOME=$T/home-$mode NEO_DATA=$T/home-$mode/data NEO_PX=96 NODE_OPTIONS="--require=\"$ROOT/tests/safe-nodraw.js\"" node tests/engine.js $p $T/walls/std-violet > $T/engine-$mode.txt 2>&1; c=$?; echo "engine, $mode glass: $(tail -1 $T/engine-$mode.txt)"; exit $c ) & jobs+=$!
@@ -126,6 +126,7 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
   node tests/wave.js 28311 & jobs+=$!
   ( sim new < tests/new.txt > $T/new.txt; python3 -I tests/new.py $T/new.txt $T/new ) & jobs+=$!
   ( NEO_BOARD=xl sim xl < tests/xl.txt > $T/xl.txt; python3 -I tests/xl.py $T/xl.txt $T/xl ) & jobs+=$!
+  ( sim easy < tests/easy.txt > $T/easy.txt & sim easy2 < tests/easy2.txt > $T/easy2.txt & sim easy3 < tests/easy3.txt > $T/easy3.txt; wait; python3 -I tests/easy.py $T/easy.txt $T/easy2.txt $T/easy3.txt ) & jobs+=$!
   ( sim apps < tests/apps.txt > $T/apps.txt; python3 -I tests/apps.py $T/apps.txt ) & jobs+=$!
   ( sim talk < tests/talk.txt > $T/talk.txt; python3 -I tests/talk.py $T/talk.txt $T/talk ) & jobs+=$!
   ( sim icons < tests/icons.txt > $T/icons.txt; python3 -I tests/icons.py $T/icons.txt $T/icons ) & jobs+=$!

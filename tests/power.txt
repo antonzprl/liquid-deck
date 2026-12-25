@@ -43,6 +43,7 @@ snap still
 settings!
 wait 0.4
 shot settings
+main
 power auto
 wait 1.5
 powered

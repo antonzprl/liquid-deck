@@ -244,7 +244,7 @@ struct ReportPanel: View {
             Note(r.files.count > 1 ? "The picture and a longer log are saved on this Mac. To add them, drag them into the issue. Then everyone can see them, too." : "It is saved as a file on this Mac. To add it, drag it into the issue. Then everyone can read it, too.")
             Button("Show in Finder") { Outside.show(r.files) }.foregroundStyle(blue)
         }
-        big("Done") { s.pick = .page }
+        big("Done") { s.topic = .help }
     }
     private func big(_ t: String, _ f: @escaping () -> Void) -> some View {
         Button(action: f) { Text(t).fontWeight(.semibold).frame(maxWidth: .infinity).frame(height: 34).background(Color(hex: "#0a84ff"), in: .rect(cornerRadius: 11, style: .continuous)).contentShape(Rectangle()) }.buttonStyle(.plain)

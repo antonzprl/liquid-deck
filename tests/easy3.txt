@@ -1,0 +1,65 @@
+key 5
+window
+wait .8
+push! Empty key 6
+wait .8
+shown
+push! Calendar
+wait .6
+state
+push! Style
+wait .3
+push! Own Glass
+wait .3
+parts
+push! Button
+push! Undo
+push! Undo
+wait .4
+pages
+push! Work
+wait .4
+push! New Page
+wait .4
+pages
+push! Home
+wait .5
+drag 440 670 660 670
+wait .7
+pages
+click 690 676
+click 690 676
+wait .4
+parts
+type! 51
+page 2
+drag 60 210 531 387
+wait .7
+pages
+undo
+drag 609 262 435 675
+wait .7
+pages
+settings! general
+wait .3
+push! Connections
+wait .3
+push! Stream Deck
+wait .3
+push! Mini, Beta
+wait 2.3
+main
+state
+welcome 0 fresh
+wait .5
+push! Continue
+wait .3
+push! Continue
+wait .3
+push! Everyday
+push! Music
+push! Work
+wait .3
+push! Start
+wait .5
+pages

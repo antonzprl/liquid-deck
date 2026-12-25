@@ -1,11 +1,11 @@
-// The settings: what belongs to this Mac and not to a page. Kept in settings.json in the data folder.
+// The settings: what belongs to this Mac and not to a page. Their window is in SettingsWindow.swift. Kept in settings.json in the data folder.
 import ServiceManagement
 import SwiftUI
 
 final class Prefs: ObservableObject {
     static let shared = Prefs(BASE + "/settings.json")
     /// all optional, so files of older and newer versions can be read
-    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int?, saverLooks: [String: SaverLook]?, updates: Bool?, checked: Double?, later: String?, met: Bool?, betas: Bool?, alone: Bool?, since: Since?, failed: String?, did: Did? }
+    private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int?, saverLooks: [String: SaverLook]?, updates: Bool?, checked: Double?, later: String?, met: Bool?, betas: Bool?, alone: Bool?, since: Since?, failed: String?, did: Did?, recent: [String]?, shut: [String]?, welcomed: Bool? }
     struct Since: Codable { var version: String, at: Double }
     struct Did: Codable, Equatable { var version: String, news: String, undone: Bool? = nil }
     @Published private var file: File
@@ -38,6 +38,9 @@ final class Prefs: ObservableObject {
     var since: Since? { get { file.since } set { change { $0.since = newValue } } }                           // the version on offer, and when this Mac first heard of it
     var failed: String? { get { file.failed } set { change { $0.failed = newValue } } }                       // did not start here: never again without a click
     var did: Did? { get { file.did } set { change { $0.did = newValue } } }                                   // installed while nobody was there, and not told yet
+    var recent: [String] { get { file.recent ?? [] } set { change { $0.recent = newValue.isEmpty ? nil : newValue } } }        // kinds of buttons you added last, the newest first
+    var shut: [String] { get { file.shut ?? [] } set { change { $0.shut = newValue.isEmpty ? nil : newValue } } }              // groups of the library that are folded up
+    var welcomed: Bool? { get { file.welcomed } set { change { $0.welcomed = newValue } } }                                    // the welcome: nil never, false begun, true done
     var met: Bool { get { file.met ?? false } set { change { $0.met = newValue } } }                          // not the first start any more
 }
 
@@ -51,15 +54,13 @@ enum Login {
     }
 }
 
-struct SettingsPanel: View {
+struct GeneralSettings: View {
     @ObservedObject var s: Studio
     @ObservedObject private var p = Prefs.shared
     @ObservedObject private var power = Power.shared
-    @ObservedObject private var updates = Updates.shared
     @State private var login = false                // asked when the page opens: it takes macOS a moment
     var body: some View {
-        Head(title: "Settings", detail: "For this Mac, the same on every page") { EmptyView() }
-        if news { UpdateCard() }          // news come first
+        Card("Start", "power") { Switch("Open at Login", login) { Login.set($0); login = Login.on }.onAppear { login = Login.on } }
         Card("Performance", "gauge.with.dots.needle.67percent") {
             Picker("", selection: Binding(get: { p.power }, set: { p.power = $0 })) { Text("Automatic").tag(Power.Mode.auto); Text("Full").tag(Power.Mode.full); Text("Low Power").tag(Power.Mode.low) }
                 .pickerStyle(.segmented).labelsHidden().accessibilityLabel("Performance")
@@ -71,29 +72,8 @@ struct SettingsPanel: View {
             }
             if Tilt.can { Switch("3D in Try", p.solid) { p.solid = $0 } }
         }
-        Card("Stream Deck", "square.grid.2x2.fill") {
-            HStack { Text("Brightness"); Spacer(minLength: 6); BrightnessSlider(s: s).frame(width: 130) }
-            if s.stuck { Note(BrightnessSlider.hint) }
-            HStack { Text("Turn Off When Away"); Spacer(minLength: 6); Menu1(options: [(0, "Never"), (5, "5 min"), (15, "15 min"), (30, "30 min"), (60, "1 hour"), (120, "2 hours")], value: Binding(get: { p.rest }, set: { p.rest = $0 })) }
-            if p.rest > 0 { Note("The keys go dark when nobody has used the Mac or the Stream Deck for \(Self.span(p.rest)). The first press only turns them back on. They stay on while the focus timer runs.") }
-        }
-        if Saver.shared != nil { SaverCard(s: s) }
-        Card("General", "gearshape.fill") {
-            Switch("Open at Login", login) { Login.set($0); login = Login.on }.onAppear { login = Login.on }
-        }
-        if !news { UpdateCard() }
-        Card("Help", "questionmark.circle.fill") {
-            Button("Report a Problem…") { s.report() }.foregroundStyle(Color(hex: "#64b5ff")).help("Opens as an issue on GitHub. You see everything before it is sent")
-            Switch("Ask After a Crash", p.ask) { p.ask = $0 }
-            Button("Restart Engine") { s.restartEngine() }.foregroundStyle(Color(hex: "#64b5ff")).help("If buttons hang or show something old. Your pages stay as they are")
-            HStack(spacing: 14) {
-                Button("Show Log") { Outside.open(URL(fileURLWithPath: BASE + "/app.log")) }
-                Button("Show Data Folder") { Outside.open(URL(fileURLWithPath: BASE)) }.help("Your pages, photos and settings. Copy this folder to keep a backup")
-            }.foregroundStyle(Color(hex: "#64b5ff"))
-        }
-        CreditsCard()
+        Card("Permissions", "hand.raised.fill") { AccessRows(); Note("macOS asks for the microphone only if you use the Dictate button.") }
     }
-    private var news: Bool { updates.offer != nil || updates.undone != nil || p.did != nil }
     static func span(_ m: Int) -> String { m == 1 ? "a minute" : m < 60 ? "\(m) minutes" : m == 60 ? "an hour" : "\(m / 60) hours" }
     private var now: String {
         switch power.why {
@@ -104,6 +84,36 @@ struct SettingsPanel: View {
         case .battery: return "Low Power: your Mac is on battery"
         case .slow: return "Low Power: this Mac can’t keep up"
         }
+    }
+}
+struct DeckSettings: View {
+    @ObservedObject var s: Studio
+    @ObservedObject private var p = Prefs.shared
+    var body: some View {
+        Card("Display", "sun.max.fill") {
+            HStack { Text("Brightness"); Spacer(minLength: 6); BrightnessSlider(s: s).frame(width: 190) }
+            if s.stuck { Note(BrightnessSlider.hint) }
+            HStack { Text("Turn Off When Away"); Spacer(minLength: 6); Menu1(options: [(0, "Never"), (5, "5 min"), (15, "15 min"), (30, "30 min"), (60, "1 hour"), (120, "2 hours")], value: Binding(get: { p.rest }, set: { p.rest = $0 })) }
+            if p.rest > 0 { Note("The keys go dark when nobody has used the Mac or the Stream Deck for \(GeneralSettings.span(p.rest)). The first press only turns them back on. They stay on while the focus timer runs.") }
+        }
+        DecksPanel(s: s)
+    }
+}
+struct HelpSettings: View {
+    @ObservedObject var s: Studio
+    @ObservedObject private var p = Prefs.shared
+    var body: some View {
+        Card("Help", "questionmark.circle.fill") {
+            Button("Show the Welcome Again…") { s.showWelcome() }.foregroundStyle(Color(hex: "#64b5ff")).help("Your pages stay. You can add ready-made ones")
+            Button("Report a Problem…") { s.report() }.foregroundStyle(Color(hex: "#64b5ff")).help("Opens as an issue on GitHub. You see everything before it is sent")
+            Switch("Ask After a Crash", p.ask) { p.ask = $0 }
+            Button("Restart Engine") { s.restartEngine() }.foregroundStyle(Color(hex: "#64b5ff")).help("If buttons hang or show something old. Your pages stay as they are")
+            HStack(spacing: 14) {
+                Button("Show Log") { Outside.open(URL(fileURLWithPath: BASE + "/app.log")) }
+                Button("Show Data Folder") { Outside.open(URL(fileURLWithPath: BASE)) }.help("Your pages, photos and settings. Copy this folder to keep a backup")
+            }.foregroundStyle(Color(hex: "#64b5ff"))
+        }
+        CreditsCard()
     }
 }
 /// who helped, and what of others is inside. Only public user names, never real ones
@@ -135,7 +145,7 @@ struct SaverCard: View {
     @ObservedObject private var p = Prefs.shared
     @State private var thumbs: [String: CGImage] = [:]
     var body: some View {
-        Card("Screensaver", "sparkles.tv.fill") {
+        Card("What It Shows", "sparkles.tv.fill") {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
                 tile(nil, "Off", "nosign")
                 ForEach(Saver.all, id: \.0) { tile($0.0, $0.1, $0.2) }
@@ -148,8 +158,8 @@ struct SaverCard: View {
             if p.saver != nil {
                 HStack { Text("Start After"); Spacer(minLength: 6); Menu1(options: [(1, "1 min"), (2, "2 min"), (5, "5 min"), (10, "10 min"), (20, "20 min"), (30, "30 min"), (60, "1 hour")], value: Binding(get: { p.saverAfter }, set: { p.saverAfter = $0 })) }
                 Button(s.saving ? "Stop" : "Start Now") { s.preview(!s.saving) }.foregroundStyle(Color(hex: "#64b5ff"))
-                if p.rest > 0, p.rest <= p.saverAfter { Note("It never starts by itself: the Stream Deck turns off after \(SettingsPanel.span(p.rest)) already.") }
-                else { Note("Starts when nobody has used the Mac or the Stream Deck for \(SettingsPanel.span(p.saverAfter)). The first press only brings your buttons back." + (Power.low ? " In Low Power it holds still." : "")) }
+                if p.rest > 0, p.rest <= p.saverAfter { Note("It never starts by itself: the Stream Deck turns off after \(GeneralSettings.span(p.rest)) already.") }
+                else { Note("Starts when nobody has used the Mac or the Stream Deck for \(GeneralSettings.span(p.saverAfter)). The first press only brings your buttons back." + (Power.low ? " In Low Power it holds still." : "")) }
             }
         }.task(id: "\(s.page.wall) \(Board.now.id) \(s.savers.map(\.0))") { let w = Saver.Scene(s.page.wall); for k in Saver.all.map(\.0) + s.savers.map(\.0) { Saver.shared?.thumb(k, w) { thumbs[k] = $0 } } }
         .task(id: p.saver.map(p.look)) {          // while a slider moves, only its newest place is drawn

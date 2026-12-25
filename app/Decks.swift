@@ -4,7 +4,6 @@ import SwiftUI
 struct DecksPanel: View {
     @ObservedObject var s: Studio
     var body: some View {
-        Head(title: "Stream Decks", detail: "One is in use at a time. Each model keeps its own pages") { EmptyView() }
         VStack(spacing: 9) {
             Text("Yours").title()
             ForEach(s.boards, id: \.id) { b in DeckRow(s: s, b: b, mine: true) }
@@ -16,7 +15,7 @@ struct DecksPanel: View {
                 ForEach(more, id: \.id) { b in DeckRow(s: s, b: b, mine: false) }
             }
         }
-        Text("You don't need the hardware to set one up: use Try above the deck to press its buttons. Plug that model in later and it shows these pages.")
+        Text("You don't need the hardware to set one up: use Try in the main window to press its buttons. Plug that model in later and it shows these pages.")
             .font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
     }
 }

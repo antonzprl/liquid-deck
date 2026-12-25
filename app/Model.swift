@@ -36,6 +36,12 @@ struct Page: Codable, Equatable, Identifiable {
     func own(_ i: Int) -> Key? { slots.indices.contains(i) ? slots[i] : nil }
     func top(_ i: Int) -> Int { let n = Board.now.cols; return i >= n && i < slots.count && slots[i - n].map { Kind.of($0).tall } == true ? i - n : i }
     func key(_ i: Int) -> Key? { slots.indices.contains(i) ? slots[top(i)] : nil }
+    /// the next free place, looking on from i and then from the start. A tall one needs two keys below each other
+    func free(tall: Bool = false, from i: Int = 0) -> Int? {
+        let b = Board.now, all = tall ? b.pairs.filter { key($0) == nil && key($0 + b.cols) == nil } : (0..<b.keys).filter { key($0) == nil }
+        return all.first { $0 >= i } ?? all.first
+    }
+    func has(_ kind: String) -> Bool { slots.contains { $0?.kind == kind } }
 }
 struct Layout: Codable, Equatable {
     var pages: [Page]
@@ -111,14 +117,6 @@ struct Kind: Identifiable {
             Kind(id: "web", name: "Website", icon: "globe", detail: "Opens a web page", first: Act(kind: "web"), many: true),
             Kind(id: "keys", name: "Hotkey", icon: "command", detail: "Presses a keyboard shortcut", first: Act(kind: "hotkey"), many: true),
             Kind(id: "folder", name: "Page Link", icon: "folder.fill", detail: "Jumps to another page", first: Act(kind: "page", value: "next"), many: true)]),
-        ("Claude", [
-            Kind(id: "dictate", name: "Dictate", icon: "mic", detail: "Starts and stops Claude voice", engine: "dictate", press: "Start or Stop Dictation", hold: "Dictate Without Sending"),
-            Kind(id: "anywhere", name: "Dictate Anywhere", icon: "character.cursor.ibeam", detail: "Hold it and speak: Claude types your words in any app", engine: "dictate", held: "54"),
-            Kind(id: "ask", name: "Ask Anywhere", icon: "wand.and.sparkles", detail: "Hold it and say what Claude should write or change, in any app", engine: "dictate", held: "54,61"),
-            Kind(id: "newchat", name: "New Chat", icon: "square.and.pencil", detail: "Opens a new Claude chat", engine: "newchat", press: "New Claude Chat"),
-            Kind(id: "claudeapp", name: "Open Claude", icon: "claude", detail: "Brings Claude to the front", engine: "claudeapp", press: "Open Claude"),
-            Kind(id: "u5", name: "5-Hour Usage", icon: "clock", detail: "How much of the 5-hour limit is used", engine: "usage5h", press: "Refresh"),
-            Kind(id: "u7", name: "Weekly Usage", icon: "calendar", detail: "How much of the weekly limit is used", engine: "usage7d", press: "Refresh")]),
         ("Media", [
             Kind(id: "vol", name: "Volume", icon: "speaker.wave.2.fill", detail: "One slider across two keys", engine: "vol", tall: true),
             Kind(id: "spotify", name: "Spotify", icon: "music.note", detail: "Album cover and playback", engine: "spotify", press: "Play or Pause", hold: "Next Track"),
@@ -128,7 +126,15 @@ struct Kind: Identifiable {
             Kind(id: "skip", name: "Next Track", icon: "forward.fill", detail: "Works with any player", first: Act(kind: "media", value: "next"), many: true)]),
         ("Home and Focus", [
             Kind(id: "lamp", name: "Light", icon: "lightbulb", detail: "Runs a Shortcut and shows if it's on", engine: "lamp", press: "Turn On or Off"),
-            Kind(id: "focus", name: "Focus Timer", icon: "timer", detail: "Hold while idle to change the length", engine: "focus", press: "Start or Pause", hold: "Reset or Change Length")])]
+            Kind(id: "focus", name: "Focus Timer", icon: "timer", detail: "Hold while idle to change the length", engine: "focus", press: "Start or Pause", hold: "Reset or Change Length")]),
+        ("Claude", [
+            Kind(id: "dictate", name: "Dictate", icon: "mic", detail: "Starts and stops Claude voice", engine: "dictate", press: "Start or Stop Dictation", hold: "Dictate Without Sending"),
+            Kind(id: "anywhere", name: "Dictate Anywhere", icon: "character.cursor.ibeam", detail: "Hold it and speak: Claude types your words in any app", engine: "dictate", held: "54"),
+            Kind(id: "ask", name: "Ask Anywhere", icon: "wand.and.sparkles", detail: "Hold it and say what Claude should write or change, in any app", engine: "dictate", held: "54,61"),
+            Kind(id: "newchat", name: "New Chat", icon: "square.and.pencil", detail: "Opens a new Claude chat", engine: "newchat", press: "New Claude Chat"),
+            Kind(id: "claudeapp", name: "Open Claude", icon: "claude", detail: "Brings Claude to the front", engine: "claudeapp", press: "Open Claude"),
+            Kind(id: "u5", name: "5-Hour Usage", icon: "clock", detail: "How much of the 5-hour limit is used", engine: "usage5h", press: "Refresh"),
+            Kind(id: "u7", name: "Weekly Usage", icon: "calendar", detail: "How much of the weekly limit is used", engine: "usage7d", press: "Refresh")])]
     /// not in the library: an action of an Elgato plugin, opts say which (plugin, action, name, settings as JSON)
     static let plugin = Kind(id: "plugin", name: "Plugin", icon: "puzzlepiece.extension.fill", detail: "An action of an Elgato plugin", press: "What the Plugin Does", many: true)
     static let all = Dictionary(uniqueKeysWithValues: (list.flatMap { $0.1 } + [plugin]).map { ($0.id, $0) })
@@ -151,6 +157,7 @@ let LEDS: [String: [UInt8]] = ["off": [0, 0, 0], "red": [255, 0, 0], "orange": [
 final class Store: ObservableObject {
     @Published private(set) var layout: Layout
     @Published private(set) var past: [Layout] = []
+    @Published private(set) var future: [Layout] = []         // what was undone
     var onChange: (() -> Void)?
     private var path: String
     private var lastEdit = ("", Date.distantPast), saving: DispatchWorkItem?
@@ -164,7 +171,7 @@ final class Store: ObservableObject {
     func open(_ new: String) {
         save()
         let old = layout
-        path = new; past = []; lastEdit = ("", .distantPast); state = .saved; last = nil
+        path = new; past = []; future = []; lastEdit = ("", .distantPast); state = .saved; last = nil
         var l = Store.read(new) ?? .standard
         if !FileManager.default.fileExists(atPath: new) { l.glass = old.glass; l.suns = old.suns; l.place = old.place; l.lights = old.lights }
         layout = l.fitted()
@@ -188,12 +195,13 @@ final class Store: ObservableObject {
         change(&l)
         guard l != layout else { return }
         if key.isEmpty || lastEdit.0 != key || Date().timeIntervalSince(lastEdit.1) > 2 { past.append(layout); if past.count > 100 { past.removeFirst() } }
-        lastEdit = (key, Date())
+        lastEdit = (key, Date()); future = []
         layout = l; changed()
     }
     /// a change nobody made by hand (a plugin keeping its settings): saved, but not a step of undo
     func quietly(_ change: (inout Layout) -> Void) { var l = layout; change(&l); guard l != layout else { return }; layout = l; changed() }
-    func undo() { guard let l = past.popLast() else { return }; lastEdit = ("", .distantPast); layout = l; changed() }
+    func undo() { guard let l = past.popLast() else { return }; lastEdit = ("", .distantPast); future.append(layout); layout = l; changed() }
+    func redo() { guard let l = future.popLast() else { return }; lastEdit = ("", .distantPast); past.append(layout); layout = l; changed() }
     private func changed() {
         Walls.suns = layout.suns ?? []; Walls.place = layout.place
         onChange?(); state = .saving

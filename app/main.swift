@@ -52,6 +52,19 @@ final class AwakeWindow: NSWindow {
     @objc(_hasActiveAppearance) func active1() -> Bool { true }
     @objc(_hasKeyAppearance) func active2() -> Bool { true }
     @objc(_hasMainAppearance) func active3() -> Bool { true }
+    /// the small panels at a key would open on the screen, next to the hidden window: they stay clear
+    static func hidePopovers() {
+        guard ENV["NEO_SHOW"] == nil, let c = NSClassFromString("_NSPopoverWindow") else { return }
+        let alpha = #selector(setter: NSWindow.alphaValue), show = #selector(NSWindow.order(_:relativeTo:))
+        guard let a = class_getInstanceMethod(c, alpha), let o = class_getInstanceMethod(c, show) else { return }
+        typealias Set = @convention(c) (AnyObject, Selector, CGFloat) -> Void
+        typealias Order = @convention(c) (AnyObject, Selector, Int, Int) -> Void
+        let set = unsafeBitCast(method_getImplementation(a), to: Set.self), order = unsafeBitCast(method_getImplementation(o), to: Order.self)
+        let clear: @convention(block) (AnyObject, CGFloat) -> Void = { w, _ in set(w, alpha, 0) }
+        let quiet: @convention(block) (AnyObject, Int, Int) -> Void = { w, m, n in set(w, alpha, 0); order(w, show, m, n); set(w, alpha, 0) }
+        class_replaceMethod(c, alpha, imp_implementationWithBlock(clear), method_getTypeEncoding(a))
+        class_replaceMethod(c, show, imp_implementationWithBlock(quiet), method_getTypeEncoding(o))
+    }
     /// NEO_ZOOM=2: everything twice as big and twice as fine, for a sharp picture of the window from a Mac whose displays are not Retina
     static let zoom = CGFloat(Double(ENV["NEO_ZOOM"] ?? "") ?? 1)
     override var backingScaleFactor: CGFloat { max(super.backingScaleFactor, Self.zoom) }
@@ -75,7 +88,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     let layout = Store(path: BASE + "/" + Board.now.file)
     let faces = Faces(), alive = Alive()
     var room: GlassRoom?                                  // live glass; nil = the engine draws
-    var studio: Studio!, window: NSWindow?
+    var studio: Studio!, window: NSWindow?, settings: NSWindow?
     var autoPage: (id: Int, back: Int)?                  // page that came with an app, and where to go back to
     let painter = Painter(), plugins = PluginHost()
     var host: EngineHost!, deck: Deck!
@@ -129,6 +142,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         studio.restartEngine = { [unowned self] in restartEngine() }
         studio.preview = { [unowned self] on in if on { startSaver(byHand: true) } else { rouse() } }        // from one to the next without the buttons in between
         studio.report = { [unowned self] in report() }
+        studio.openSettings = { [unowned self] t in showSettings(t) }
+        studio.raise = { [unowned self] in showWindow() }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] e in e.window === window && press(e.keyCode, e.modifierFlags) ? nil : e }
+        beginWelcome()
         Report.shared.look = { [unowned self] in window.flatMap { $0.isVisible ? Shot.of($0) : nil } }
         Report.shared.tell = { [unowned self] k in facts(k) }
         DispatchQueue.main.asyncAfter(deadline: .now() + (FAKE == nil ? 6 : 1)) { [weak self] in self?.askAboutCrash(); self?.askAboutUpdates() }       // macOS needs a moment to write a crash down
@@ -151,7 +168,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if FAKE == nil {
             painter.brightness(store.object(forKey: "brightness") as? Int)
             makeMenu()
-            AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+            if studio.welcome == nil { AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }          // the welcome explains it first
             let c = NSWorkspace.shared.notificationCenter
             for name in [NSWorkspace.willLaunchApplicationNotification, NSWorkspace.didLaunchApplicationNotification] {
                 c.addObserver(forName: name, object: nil, queue: .main) { [unowned self] n in
@@ -222,14 +239,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             status = "Paused: Elgato's app is running"
             return
         }
-        if link == nil { connect() } else if window?.isVisible == true { look(present()) }
+        // the welcome explains Input Monitoring before macOS asks, which it does as soon as we open the deck
+        if link == nil && !(FAKE == nil && studio.welcome != nil && !Access.keys) { connect() } else if looking { look(present()) }
         if host.noNode && link != nil { status = "Node.js is missing, see the README" }
         if link == nil && window?.isVisible == true { host.start() }       // without a deck the window still shows live keys
     }
+    /// one of our windows is open
+    var looking: Bool { window?.isVisible == true || settings?.isVisible == true }
     /// seconds since someone used the Mac or the deck
     var away: Double { min(idle ?? (FAKE != nil ? 0 : CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)), -used.timeIntervalSinceNow) }
     /// nobody would notice if the app was gone for a moment
-    var free: Bool { !quitting && !sleeping && !switching && question == nil && window?.isVisible != true && window?.isMiniaturized != true && !deck.busy && away >= 300 }
+    var free: Bool { !quitting && !sleeping && !switching && question == nil && !looking && window?.isMiniaturized != true && settings?.isMiniaturized != true && !deck.busy && away >= 300 }
     /// shows the screensaver and goes dark after the times you chose, and comes back when someone uses the Mac or the deck
     func rest() {
         let p = Prefs.shared, after = Double(p.rest) * 60, show = p.saver == nil ? .infinity : Double(p.saverAfter) * 60
@@ -358,8 +378,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
     func measure() { if let w = window, w.isVisible, Tilt.can { let z = Tilt.wide * w.backingScaleFactor; Power.shared.measure(CGSize(width: studio.neo.width * z, height: studio.neo.height * z)) } }
     func windowWillClose(_ n: Notification) {
+        if n.object as? NSWindow === settings { layout.save(); if window?.isVisible != true && window?.isMiniaturized != true { lastClosed() }; return }
         if room == nil { deck.mirror = false; painter.watch(nil); deck.onMirror = nil; faces.now = [:] }
-        studio.closeIcon(keep: false); layout.save(); studio.trying = false
+        studio.closeIcon(keep: false); layout.save(); studio.trying = false; studio.filling = nil
+        if !quitting { studio.endWelcome() }
+        if settings?.isVisible != true && settings?.isMiniaturized != true { lastClosed() }
+    }
+    /// no window left
+    private func lastClosed() {
         if FAKE == nil { NSApp.setActivationPolicy(.accessory) }
         // you only set up a model that isn't there: the real one goes back to work
         if link == nil, !quitting, let b = present().first(where: { $0 !== Board.now }) { DispatchQueue.main.async { self.choose(b) } }
@@ -376,28 +402,68 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         _ = menu("Liquid Deck", [("About Liquid Deck", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Check for Updates…", #selector(checkUpdates), ""), nil, ("Settings…", #selector(openSettings), ","), ("Open at Login", #selector(toggleLogin), ""), nil,
                               ("Hide Liquid Deck", #selector(NSApplication.hide(_:)), "h"), nil, ("Quit Liquid Deck", #selector(quit), "q")])
         _ = menu("File", [("New Page", #selector(newPage), "n"), ("New Icon", #selector(newIcon), ""), ("Save", #selector(saveNow), "s"), nil, ("Close Window", #selector(NSWindow.performClose(_:)), "w")])
-        _ = menu("Edit", [("Undo", #selector(undoChange), "z"), nil, ("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
+        _ = menu("Edit", [("Undo", #selector(undoChange), "z"), ("Redo", #selector(redoChange), "Z"), nil, ("Cut", #selector(cutThis), "x"), ("Copy", #selector(copyThis), "c"), ("Paste", #selector(pasteThis), "v"), ("Duplicate", #selector(duplicateThis), "d"), ("Delete", #selector(deleteThis), ""), nil, ("Select All", #selector(NSText.selectAll(_:)), "a")])
         NSApp.windowsMenu = menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
-        NSApp.helpMenu = menu("Help", [("Report a Problem…", #selector(report), "")])
+        NSApp.helpMenu = menu("Help", [("Welcome to Liquid Deck", #selector(welcomeAgain), ""), ("Report a Problem…", #selector(report), "")])
         NSApp.mainMenu = bar
     }
     @objc func newPage() { showWindow(); studio.closeIcon(keep: false); studio.addPage() }
     @objc func newIcon() { showWindow(); studio.openIcon(nil, slot: studio.desk?.slot) }
     @objc func saveNow() { layout.saveNow() }
     @objc func undoChange() {
-        if let t = window?.firstResponder as? NSTextView, t.undoManager?.canUndo == true { t.undoManager?.undo() } else { studio.undo() }
+        if let t = (NSApp.keyWindow ?? window)?.firstResponder as? NSTextView, t.undoManager?.canUndo == true { t.undoManager?.undo() } else { studio.undo() }
     }
-    @objc func openSettings() { showWindow(); studio.closeIcon(keep: false); studio.pick = .settings }
+    @objc func redoChange() {
+        if let t = (NSApp.keyWindow ?? window)?.firstResponder as? NSTextView, t.undoManager?.canRedo == true { t.undoManager?.redo() } else { studio.redo() }
+    }
+    // ---------- copy, paste and keys: for the chosen button, or for the text somebody types ----------
+    private var onButtons: Bool { guard let w = window, w.isKeyWindow, !w.typing else { return false }; return studio.desk == nil && studio.welcome == nil && !studio.trying }
+    private func pass(_ a: Selector, _ s: Any?, _ f: () -> Void) { if onButtons { f() } else { NSApp.sendAction(a, to: nil, from: s) } }
+    @objc func cutThis(_ s: Any?) { pass(#selector(NSText.cut(_:)), s) { studio.cut() } }
+    @objc func copyThis(_ s: Any?) { pass(#selector(NSText.copy(_:)), s) { studio.copy() } }
+    @objc func pasteThis(_ s: Any?) { pass(#selector(NSText.paste(_:)), s) { studio.paste() } }
+    @objc func deleteThis(_ s: Any?) { pass(#selector(NSText.delete(_:)), s) { if let i = studio.chosen { studio.remove(i) } } }
+    @objc func duplicateThis(_ s: Any?) { if onButtons { studio.duplicate() } }
+    func press(_ code: UInt16, _ m: NSEvent.ModifierFlags) -> Bool { m.intersection([.command, .option, .control]).isEmpty && window?.typing == false && studio.typed(code) }
+    // ---------- settings ----------
+    @objc func openSettings() { showSettings(studio.topic == .report ? .general : studio.topic) }
+    func showSettings(_ t: Topic) {
+        studio.topic = Topic.listed.contains(t) || t == .report ? t : .general
+        if settings == nil {
+            let w = (FAKE == nil ? NSWindow.self : AwakeWindow.self).init(contentRect: NSRect(x: 0, y: 0, width: 780, height: 620), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.title = "Settings"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
+            w.appearance = NSAppearance(named: .darkAqua); w.backgroundColor = .black; w.colorSpace = .sRGB; w.delegate = self; w.tabbingMode = .disallowed
+            w.contentView = FirstClick(rootView: SettingsRoot(s: studio)); w.contentMinSize = NSSize(width: 640, height: 440)
+            w.center(); if FAKE == nil { w.setFrameAutosaveName("settings") }
+            settings = w
+        }
+        studio.refresh(); Saver.shared?.look()
+        if FAKE != nil { (settings as? AwakeWindow)?.hideAway(); settings?.orderFrontRegardless(); return }
+        NSApp.setActivationPolicy(.regular)
+        settings?.makeKeyAndOrderFront(nil); NSApp.activate()
+        tick()
+    }
+    // ---------- welcome ----------
+    @objc func welcomeAgain() { studio.showWelcome() }
+    /// only for new people. macOS likes to restart the app after a permission: then it goes on where it was
+    private func beginWelcome() {
+        guard FAKE == nil else { return }
+        let p = Prefs.shared, new = !Board.all.contains { FileManager.default.fileExists(atPath: BASE + "/" + $0.file) }
+        if p.welcomed == nil { p.welcomed = !new }
+        guard p.welcomed == false else { return }
+        studio.fresh = new || layout.layout == Layout.standard.fitted()
+        studio.welcome = new ? 0 : Access.keys ? 2 : 1
+    }
     // ---------- updates ----------
     @objc func checkUpdates() { openSettings(); if Updates.shared.offer == nil { Updates.shared.check() } }
     func askAboutUpdates() {
         let p = Prefs.shared; if FAKE != nil, ENV["NEO_UPDATE"] == nil { return }
         guard p.met else { p.met = true; return }
-        guard p.updates == nil, question == nil else { return }
+        guard p.updates == nil, question == nil, studio.welcome == nil else { return }
         ask(UpdateQuestion { [weak self] yes in self?.question?.close(); self?.question = nil; if FAKE != nil { print("ANSWER \(yes)") }; p.updates = yes; if yes { Updates.shared.check(quietly: true) } })
     }
     // ---------- report a problem ----------
-    @objc func report() { let before = studio.pick == .report ? Report.shared.photo : Report.shared.look(); showWindow(); studio.closeIcon(keep: false); Report.shared.open(before); studio.pick = .report }
+    @objc func report() { let before = studio.topic == .report && settings?.isVisible == true ? Report.shared.photo : Report.shared.look(); Report.shared.open(before); showSettings(.report) }
     /// how things are, without anything personal. kinds: also which kinds of buttons are on the page
     func facts(_ kinds: Bool) -> String {
         func sys(_ n: String) -> String { var c = 0; sysctlbyname(n, nil, &c, nil, 0); var b = [CChar](repeating: 0, count: max(c, 1)); sysctlbyname(n, &b, &c, nil, 0); return String(cString: b) }
@@ -430,7 +496,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
     @objc func toggleLogin() { Login.set(!Login.on) }
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
-        if i.action == #selector(toggleLogin) { i.state = Login.on ? .on : .off }
+        switch i.action {
+        case #selector(toggleLogin): i.state = Login.on ? .on : .off
+        case #selector(cutThis), #selector(copyThis), #selector(deleteThis): if onButtons { return studio.chosen != nil }
+        case #selector(pasteThis): if onButtons { return studio.canPaste }
+        case #selector(duplicateThis): return onButtons && studio.chosen.map(studio.canDuplicate) == true
+        default: break
+        }
         return true
     }
     func connect() {
@@ -520,7 +592,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     @objc func pickBrightness(_ s: NSMenuItem) { studio.brightness = Double(s.tag); studio.setBrightness(s.tag) }
     @objc func pickBoard(_ s: NSMenuItem) { choose(Board.all[s.tag]) }
     @objc func restartEngine() { host.stop(); if link != nil || window?.isVisible == true { host.start() } }
-    @objc func openConnections() { showWindow(); studio.closeIcon(keep: false); studio.pick = .connections }
+    @objc func openConnections() { showSettings(.connections) }
     @objc func installPlugin() { showWindow(); studio.choosePlugin() }
     @objc func importElgato() { showWindow(); studio.closeIcon(keep: false); studio.chooseElgatoProfile() }
     @objc func showLog() { Outside.open(URL(fileURLWithPath: BASE + "/app.log")) }
@@ -539,7 +611,26 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         let on: @convention(block) (AnyObject, NSEvent?) -> Bool = { _, _ in true }
         for c in ["NSView", "NSScrollView", "NSClipView"] + (window!.contentView.map(allClasses) ?? []) { if let k = NSClassFromString(c) { class_replaceMethod(k, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(on), "B@:@") } }
     }
-    func shot(_ name: String) { if let w = window { shoot(w, name) } }
+    /// the window in front: the settings, if they are open
+    var top: NSWindow? { settings?.isVisible == true ? settings : window }
+    /// what VoiceOver finds in a window: role, name, value and place from the top left. Tests read it without a picture
+    func parts(_ w: NSWindow) -> [(role: String, name: String, value: String, at: CGRect, win: NSWindow)] {
+        var l: [(role: String, name: String, value: String, at: CGRect, win: NSWindow)] = [], seen = Set<ObjectIdentifier>()
+        _ = NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true, with: "AXEnhancedUserInterface")          // SwiftUI builds the list only when somebody listens
+        func go(_ o: Any, _ deep: Int, _ w: NSWindow) {
+            guard deep < 60, let e = o as? NSObject, seen.insert(ObjectIdentifier(e)).inserted else { return }
+            func ask(_ n: String) -> Any? { e.responds(to: Selector(n)) ? e.value(forKey: n) : nil }          // SwiftUI's own parts answer, but don't say that they can
+            func text(_ n: String) -> String { switch ask(n) { case let s as NSAttributedString: return s.string; case let s as String: return s; case let n as NSNumber: return n.stringValue; default: return "" } }
+            let r = (ask("accessibilityFrame") as? NSValue)?.rectValue ?? .zero, role = text("accessibilityRole"), v = text("accessibilityValue"), name = [text("accessibilityLabel"), text("accessibilityTitle")].first { !$0.isEmpty } ?? ""
+            if !name.isEmpty || !v.isEmpty { l.append((role, name, v, CGRect(x: r.minX - w.frame.minX, y: w.frame.maxY - r.maxY, width: r.width, height: r.height), w)) }
+            for c in ask("accessibilityChildren") as? [Any] ?? [] { go(c, deep + 1, w) }
+        }
+        if let v = w.contentView { go(v, 0, w) }
+        for b in w.titlebarAccessoryViewControllers { go(b.view, 0, w) }
+        for p in w.childWindows ?? [] where p.isVisible { if let v = p.contentView { l.append(("POPOVER", "", "", p.frame, p)); go(v, 0, p) } }
+        return l
+    }
+    func shot(_ name: String) { if let w = top { shoot(w, name) } }
     func shoot(_ w: NSWindow, _ name: String) {
         var code: Int32 = 1
         for i in 0..<4 where code != 0 {          // macOS refuses now and then while the Mac is busy
@@ -551,7 +642,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     }
     /// window points from the top left: x y, or x y x2 y2 for a drag, or every point of a way
     func mouse(_ a: [Double], way: [(Double, Double)]? = nil, lift: Bool = true, in q: NSWindow? = nil) {
-        guard let w = q ?? window else { return }
+        guard let w = q ?? top else { return }
         let h = w.contentView!.bounds.height, b = a.count == 4 ? a : a + a
         let pts: [(Double, Double)] = way ?? (a.count == 2 ? [(a[0], a[1])] : (0...12).map { i in let k = Double(i) / 12; return (b[0] + (b[2] - b[0]) * k, b[1] + (b[3] - b[1]) * k) })
         func send(_ t: NSEvent.EventType, _ p: (Double, Double)) {
@@ -593,7 +684,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
     }
     func listenForTestCommands() {
-        setvbuf(stdout, nil, _IONBF, 0); Dial.test = []
+        setvbuf(stdout, nil, _IONBF, 0); Dial.test = []; AwakeWindow.hidePopovers()
         Thread.detachNewThread {
             while let line = readLine() {
                 let w = line.split(separator: " ").map(String.init)
@@ -613,8 +704,32 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "board": plugged = .of(w[1]); fake?.onGone?(); tick()         // unplug this one, plug in another model
                     case "choose": studio.choose(.of(w[1]))
                     case "forget": studio.forget(.of(w[1]))
-                    case "decks": studio.pick = .decks
-                    case "settings!": studio.pick = .settings
+                    case "decks": showSettings(.deck)
+                    case "settings!": showSettings(w.count > 1 ? Topic(rawValue: w[1])! : .general)
+                    case "main": settings?.close()                                  // back to the main window
+                    case "redo": studio.redo()
+                    case "type!": print("TYPED \(press(UInt16(w[1])!, []))")           // a key by its code
+                    case "cut": studio.cut()
+                    case "copy": studio.copy()
+                    case "paste": studio.paste(at: w.count > 1 ? Int(w[1]) : nil)
+                    case "duplicate": studio.duplicate()
+                    case "filling": studio.filling = Int(w[1])
+                    case "fill!": let i = Int(w[1])!; studio.fill(i, w[2].hasPrefix("/") ? Kind.app("App", w[2]) : Kind.all[w[2]]!.make())
+                    case "found": print("FOUND " + studio.found(w.dropFirst().joined(separator: " ")).flatMap(\.1).map(\.id).joined(separator: ","))
+                    case "suggested": print("SUGGESTED " + studio.suggested(5).map(\.id).joined(separator: ",") + " recent=" + studio.recent(5).map(\.id).joined(separator: ","))
+                    case "receive": print("RECEIVE \(studio.receive(w[2].hasPrefix("/") || w[2].hasPrefix("tests") ? URL(fileURLWithPath: w[2...].joined(separator: " ")) : URL(string: w[2])!, at: Int(w[1])))")
+                    case "newpage": if w.count > 1 { studio.addPage(Starter.all.first { $0.id == w[1] }!) } else { studio.addPage() }
+                    case "movepage": studio.movePage(Int(w[1])!, to: Int(w[2])!)
+                    case "rename": studio.rename(studio.store.layout.pages[Int(w[1])!].id, w[2...].joined(separator: " "))
+                    case "dropage": studio.deletePage(Int(w[1]))
+                    case "send!": let i = Int(w[1])!; if let k = studio.page.own(i) { studio.send(Drag(key: k, from: i, at: .zero), to: Int(w[2])!) }
+                    case "welcome": if w.count > 1, w[1] == "begin" { studio.begin(everyday: w[2] == "yes", Starter.all.filter { w[3...].contains($0.id) }) } else { studio.fresh = w.count > 2; studio.showWelcome(); studio.welcome = w.count > 1 ? Int(w[1]) : 0 }
+                    case "pages": print("PAGES at=\(studio.pageIndex) " + layout.layout.pages.map { p in "\(p.name):" + p.slots.prefix(Board.now.keys).map { $0?.kind ?? "-" }.joined(separator: ",") }.joined(separator: " | ") + " redo=\(layout.future.count)")
+                    case "parts": for p in top.map(parts) ?? [] { print("PART \(p.role)|\(p.name)|\(p.value.replacingOccurrences(of: "\n", with: " "))|\(Int(p.at.minX)),\(Int(p.at.minY)) \(Int(p.at.width))x\(Int(p.at.height))") }; print("PARTS end")
+                    case "shown": for i in (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []) where i[kCGWindowOwnerPID as String] as? Int32 == getpid() { let b = i[kCGWindowBounds as String] as? [String: Any] ?? [:]; print("SHOWN \(b["X"] ?? 0),\(b["Y"] ?? 0) \(b["Width"] ?? 0)x\(b["Height"] ?? 0) alpha=\(i[kCGWindowAlpha as String] ?? "")") }          // which of our windows somebody could see
+                    case "push!": let n = w.dropFirst().joined(separator: " "), l = top.map(parts) ?? []          // a click in the middle of what has this name
+                        if let p = l.first(where: { $0.name == n && $0.role == "AXButton" }) ?? l.first(where: { $0.name == n || $0.value == n }) ?? l.first(where: { $0.name.hasPrefix(n) }) { mouse([p.at.midX, p.at.midY], in: p.win) } else { print("NOT THERE \(n)") }
+                    case "missing": print("MISSING " + studio.unfinished.map { "\($0.0)" }.joined(separator: ","))
                     case "report": report()
                     case "words": Report.shared.words = w[1...].joined(separator: " ").replacingOccurrences(of: "|", with: "\n")
                     case "include": if w[1] == "picture" { Report.shared.picture = w[2] == "on"; Report.shared.takePicture() } else { Report.shared.kinds = w[2] == "on" }
@@ -667,7 +782,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "film": if w[1] == "stop" { print("FILM " + (record?.stop() ?? "nothing")); record = nil } else { record = window.flatMap { Record($0, "\(BASE)/\(w[1]).mov") } }          // film NAME, later film stop
                     case "swing": let q = w.dropFirst().map { Double($0)! }, n = Int(q[2] * 60); Tilt.grab()          // turns the deck in Try as if dragged: x y seconds. With NEO_ZOOM the mouse doesn't reach it
                         for i in 0...n { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) / 60) { let k = Double(i) / Double(n), e = k * k * (3 - 2 * k); Tilt.drag(CGSize(width: q[0] * e, height: q[1] * e), free: false) } }
-                    case "close": window?.close()
+                    case "close": window?.close(); settings?.close()
                     case "size": window?.setContentSize(NSSize(width: Double(w[1])!, height: Double(w[2])!))
                     case "hold": let q = w.dropFirst().map { Double($0)! }; mouse(q, lift: false)
                     case "optdrag": Dial.test = .option; mouse(w.dropFirst().map { Double($0)! }); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Dial.test = [] }
@@ -690,7 +805,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "times": let t = (room?.times ?? []).sorted(); if !t.isEmpty { print("TIMES n=\(t.count) median=\(Int(t[t.count / 2] * 1000)) p95=\(Int(t[t.count * 95 / 100] * 1000)) max=\(Int(t.last! * 1000)) ms") }
                     case "album": alive.album = w[1]; moved()
                     case "voice": alive.voice = Double(w[1])!; moved()
-                    case "connections": studio.pick = .connections
+                    case "connections": showSettings(.connections)
                     case "pick!": studio.setUp(Int(w[1])!)
                     case "claude": deck.connections.claude(w[1], w[2] == "on")
                     case "check": deck.connections.check = w[1] == "on"

@@ -307,7 +307,7 @@ struct UpdateCard: View {
     @ObservedObject private var p = Prefs.shared
     private let blue = Color(hex: "#64b5ff")
     var body: some View {
-        Card("Updates", "arrow.down.circle.fill") {
+        Card("Version", "arrow.down.circle.fill") {
             if let v = u.undone { Dot("\(v) didn’t start", "#ff9f0a"); Note("Version \(Updates.mine) is back, with your pages and settings as they were before the update." + (p.did == nil ? "" : " It won’t be installed automatically again.")) }
             else if let d = p.did { Dot("Updated to \(d.version) while you were away", "#30d158"); Note(d.news) }
             if p.did != nil { big("OK", .white.opacity(0.16)) { u.told() } }
@@ -342,7 +342,7 @@ struct UpdateCard: View {
                 if Updates.ownBuild { Note("You built this copy yourself, so it can’t install updates. The one from GitHub can.") }
                 else {
                     Switch("Install Automatically", p.alone) { p.alone = $0 }
-                    if p.alone { Note("Two days after a new version was found, when nobody has used the Mac or the Stream Deck for 5 minutes and this window is closed. The Stream Deck is off for a few seconds.") }
+                    if p.alone { Note("Two days after a new version was found, when nobody has used the Mac or the Stream Deck for 5 minutes and the windows of Liquid Deck are closed. The Stream Deck is off for a few seconds.") }
                 }
             }
         }
@@ -358,11 +358,11 @@ struct UpdateChip: View {
     @ObservedObject private var p = Prefs.shared
     var body: some View {
         if u.shown {
-            Button { s.pick = .settings } label: { Label("Update", systemImage: "arrow.down.circle.fill").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
+            Button { s.openSettings(.updates) } label: { Label("Update", systemImage: "arrow.down.circle.fill").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
                 .buttonStyle(.plain).glassEffect(.regular.tint(Color(hex: "#0a84ff").opacity(0.75)).interactive(), in: .capsule).help("Version \(u.offer?.version ?? "") is available")
         } else if let d = p.did {
             let ok = d.undone != true
-            Button { s.pick = .settings } label: { Label(ok ? "Updated" : "Update Undone", systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
+            Button { s.openSettings(.updates) } label: { Label(ok ? "Updated" : "Update Undone", systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
                 .buttonStyle(.plain).glassEffect(.regular.tint(Color(hex: ok ? "#30d158" : "#ff9f0a").opacity(0.55)).interactive(), in: .capsule).help(ok ? "Version \(d.version) was installed while you were away" : "Version \(d.version) didn’t start")
         }
     }

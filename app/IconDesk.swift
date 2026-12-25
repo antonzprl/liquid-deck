@@ -8,6 +8,7 @@ final class IconDesk: ObservableObject {
     @Published private(set) var icon: Icon
     @Published var sel = Sel.back
     @Published private(set) var past: [Icon] = []
+    private var future: [Icon] = []                           // what was undone
     @Published private(set) var image: CGImage?
     @Published private(set) var thumbs: [Icon.Style: CGImage] = [:]
     @Published var shut = Set<String>()                       // folders whose layers are not listed
@@ -25,9 +26,10 @@ final class IconDesk: ObservableObject {
         var i = icon; f(&i)
         guard i != icon else { return }
         if key.isEmpty || lastEdit.0 != key || Date().timeIntervalSince(lastEdit.1) > 2 { past.append(icon); if past.count > 100 { past.removeFirst() } }
-        lastEdit = (key, Date()); icon = i; changed()
+        lastEdit = (key, Date()); future = []; icon = i; changed()
     }
-    func undo() { guard let i = past.popLast() else { return }; lastEdit = ("", .distantPast); icon = i; settle(); changed() }
+    func undo() { guard let i = past.popLast() else { return }; lastEdit = ("", .distantPast); future.append(icon); icon = i; settle(); changed() }
+    func redo() { guard let i = future.popLast() else { return }; lastEdit = ("", .distantPast); past.append(icon); icon = i; settle(); changed() }
     /// one gesture is one step: forget which one came before
     func pause() { lastEdit = ("", .distantPast) }
     private func changed() {

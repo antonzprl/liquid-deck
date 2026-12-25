@@ -1,0 +1,42 @@
+window
+rename 1 Second Page
+newpage music
+newpage claude
+pages
+movepage 3 1
+pages
+page 0
+movepage 0 2
+pages
+dropage 0
+pages
+dropage 1
+undo
+pages
+found volume
+found zzz
+found dictate claude
+filling 3
+state
+settings! connections
+main
+state
+board plus
+wait 2
+newpage music
+newpage claude
+pages
+board mini
+wait 2
+newpage work
+pages
+board neo
+wait 2
+welcome 0 fresh
+welcome begin no music work
+pages
+undo
+pages
+welcome 2
+welcome begin yes stream
+pages

@@ -1,4 +1,4 @@
-// Glass settings: presets, six main sliders, the rest under "More". For everything, one page or one button.
+// Glass settings: presets, three main sliders, the rest under Advanced. For everything, one page or one button.
 import SwiftUI
 
 extension GlassLook {
@@ -113,15 +113,12 @@ struct GlassPanel: View {
             }
         }
         VStack(spacing: 2) {
-            Dial(name: "Bending", value: bind(\.bend, "bend"), range: 0...3, step: 0.25)
             Dial(name: "Frost", value: bind(\.frost, "frost"), range: 0...1)
-            Dial(name: "Edge Light", value: bind(\.light, "light"), range: 0...2)
-            Dial(name: "Rainbow Edge", value: bind(\.prism, "prism"), range: 0...1)
-            Dial(name: "Roundness", value: bind(\.round, "round"), range: 0...1, home: GlassLook().round)
+            Dial(name: "Bending", value: bind(\.bend, "bend"), range: 0...3, step: 0.25)
             Dial(name: "Size", value: bind(\.size, "size"), range: 0.7...1.1, step: 0.05)
         }
         Button { withAnimation(.snappy) { more.toggle() } } label: {
-            HStack { Text(more ? "Less" : "More").fontWeight(.medium); Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(more ? 180 : 0)) }.contentShape(Rectangle())
+            HStack { Text("Advanced").fontWeight(.medium); Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(more ? 180 : 0)) }.contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff"))
         if more { details(g) }
         if g != GlassLook() { Button("Reset to Apple Clear") { set("") { $0 = GlassLook() } }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")) }
@@ -130,11 +127,14 @@ struct GlassPanel: View {
         VStack(spacing: 2) {
             Text("Glass").title()
             Row(name: "Type") { Menu1(options: [("clear", "Clear"), ("regular", "Regular"), ("bright", "Bright"), ("dark", "Dark")], value: bind(\.type, "type")) }
+            Dial(name: "Roundness", value: bind(\.round, "round"), range: 0...1, home: GlassLook().round)
             Dial(name: "Edge Width", value: bind(\.edge, "edge"), range: 0.2...2.5, step: 0.25)
             Dial(name: "Sharpness", value: bind(\.sharp, "sharp"), range: 0.25...1)
         }
         VStack(spacing: 2) {
             Text("Light").title()
+            Dial(name: "Edge Light", value: bind(\.light, "light"), range: 0...2)
+            Dial(name: "Rainbow Edge", value: bind(\.prism, "prism"), range: 0...1)
             Dial(name: "Thickness", value: bind(\.lightWidth, "lw"), range: 0.5...4, step: 0.5, unit: .plain)
             Dial(name: "Direction", value: bind(\.lightAngle, "la"), range: -180...180, step: 15, unit: .degrees)
         }

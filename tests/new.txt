@@ -39,6 +39,7 @@ wait .8
 snap ready
 wall sun-std
 ownsun
+main
 pick page
 wait .6
 shot sun

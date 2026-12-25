@@ -28,7 +28,7 @@ shot space
 try off
 wait .8
 key 20 {"kind": "lamp"}
-pick 20 2
+pick 20 1
 wait .6
 board neo
 wait 3

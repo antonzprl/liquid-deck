@@ -7,6 +7,7 @@ shot panel
 send first
 wait 0.4
 shot sent
+window
 settings!
 wait 0.3
 report

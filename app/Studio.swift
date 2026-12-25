@@ -2,9 +2,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum Pick: Equatable { case page, key(Int), bar, touch, dial(Int), connections, decks, settings, report
-    var isPanel: Bool { self == .connections || self == .decks || self == .settings || self == .report }        // has nothing to do with the page
-}
+enum Pick: Equatable { case page, key(Int), bar, touch, dial(Int) }
 struct Drag { var key: Key, from: Int?, at: CGPoint }
 extension Animation { static let pop = Animation.spring(response: 0.34, dampingFraction: 0.68) }
 
@@ -48,13 +46,22 @@ final class Studio: ObservableObject {
     let store: Store
     unowned let deck: Deck
     @Published var pick = Pick.page { didSet { if pick != oldValue { if pick == .bar { shelf = 1 } else if case .key = pick { shelf = 0 } } } }
-    @Published var tab = 0
+    @Published var tab = 0                                    // right side: 0 what it is, 1 its style
     @Published var query = ""
     @Published var status = ""
     @Published var connected = false
     @Published var drag: Drag?
     @Published var desk: IconDesk?                            // the icon editor is open
     @Published var hot: Int?
+    @Published var incoming = false                           // something from Finder or a browser is over the deck
+    @Published var filling: Int?                              // the empty key whose picker is open
+    @Published var over: Int?                                 // the page a dragged button is over
+    @Published var naming: Int?                               // id of the page that gets a new name right now
+    @Published var topic = Topic.general                      // open in the settings window
+    @Published var welcome: Int?                              // the step of the welcome, nil: not open
+    var fresh = false                                         // the very first start: the welcome may replace the standard pages
+    var tabs: [Int: CGRect] = [:]                             // the pages below the deck, by their id
+    var openSettings: (Topic) -> Void = { _ in }, raise: () -> Void = {}
     @Published var barDrag: (kind: String, at: CGPoint)?      // an Infobar from the library
     @Published var shelf = 0                                  // library: 0 buttons, 1 Infobars
     @Published var pageIndex = 0
@@ -83,7 +90,7 @@ final class Studio: ObservableObject {
     @Published var adjusting = false                       // the settings of a screensaver are open
     @Published var saving = false                       // the screensaver lies over the buttons
     @Published var stuck = false                        // the deck refuses to change its brightness
-    @Published var trying = false { didSet { if trying != oldValue { deck.releaseAll(); if trying && !pick.isPanel { pick = .page } } } }
+    @Published var trying = false { didSet { if trying != oldValue { deck.releaseAll(); filling = nil; naming = nil; if trying { pick = .page } } } }
     func press(_ i: Int, _ on: Bool) { deck.byMouse = true; deck.input(i, on) }
     /// key or touch point under a point of the window
     func spot(at p: CGPoint) -> Int? {
@@ -138,11 +145,11 @@ final class Studio: ObservableObject {
     var page: Page { store.layout.pages[min(pageIndex, store.layout.pages.count - 1)] }
     func pageMoved() {
         guard pageIndex != deck.page else { return }
-        pageIndex = deck.page; drag = nil; hot = nil
-        if pick != .bar && pick != .touch && !pick.isPanel { pick = .page }
+        pageIndex = deck.page; drag = nil; hot = nil; over = nil; filling = nil
+        if pick != .bar && pick != .touch { pick = .page }
     }
     /// another model was plugged in, with its own pages
-    func boardChanged() { closeIcon(keep: false); pageIndex = deck.page; drag = nil; hot = nil; barDrag = nil; landed = nil; shelf = 0; if !pick.isPanel { pick = .page }; photos = Walls.myPhotos() }
+    func boardChanged() { closeIcon(keep: false); pageIndex = deck.page; drag = nil; hot = nil; over = nil; filling = nil; naming = nil; tabs = [:]; barDrag = nil; landed = nil; shelf = 0; pick = .page; photos = Walls.myPhotos() }
     func edit(_ k: String = "", _ f: (inout Page) -> Void) {
         let i = min(pageIndex, store.layout.pages.count - 1)
         store.edit(k.isEmpty ? "" : "\(page.id)-\(k)") { f(&$0.pages[i]) }
@@ -150,13 +157,17 @@ final class Studio: ObservableObject {
     func editKey(_ slot: Int, _ k: String = "", _ f: (inout Key) -> Void) { edit(k.isEmpty ? "" : "\(slot)-\(k)") { p in if var b = p.own(slot) { f(&b); p.slots[slot] = b } } }
     func undo() {
         if let desk { desk.undo(); return }
-        store.undo()
-        if case .key(let i) = pick, page.slots[i] == nil { pick = .page }
+        store.undo(); settle()
     }
+    func redo() {
+        if let desk { desk.redo(); return }
+        store.redo(); settle()
+    }
+    private func settle() { if case .key(let i) = pick, page.own(i) == nil { pick = .page } }
     /// opens the place where this button can be set up
     func setUp(_ i: Int) {
         guard let k = page.slots[page.top(i)] else { return }
-        if k.kind == "u5" || k.kind == "u7" || k.ofWave && !deck.connections.useWave { pick = .connections } else { pick = .key(page.top(i)); tab = 1 }
+        if k.kind == "u5" || k.kind == "u7" || k.ofWave && !deck.connections.useWave { openSettings(.connections) } else { pick = .key(page.top(i)); tab = 0 }
     }
     func refresh() {
         trusted = AXIsProcessTrusted()
@@ -183,6 +194,7 @@ final class Studio: ObservableObject {
         return (0..<Board.now.keys).first { Studio.rect($0).insetBy(dx: -15, dy: -15).contains(CGPoint(x: x, y: y)) }
     }
     func covers(_ i: Int) -> Bool {
+        if incoming { return hot.map(page.top) == page.top(i) }
         guard let h = hot, let d = drag else { return false }
         return i == h || (tall(d.key) && Board.now.pair(i) != nil && Board.now.pair(i) == Board.now.pair(h))
     }
@@ -192,11 +204,12 @@ final class Studio: ObservableObject {
     func drop() {
         guard let d = drag else { return }
         let to = slot(at: d.at)
-        if let to, to != d.from { place(d.key, from: d.from, to: to, at: d.at) }
+        if let to, to != d.from { place(d.key, from: d.from, to: to, at: d.at); if d.from == nil { note(d.key) } }
+        else if let j = over { send(d, to: j) }
         else if let f = d.from {
             if to == nil && !neo.contains(d.at) { remove(f) } else { landed = (f, d.at) }
         }
-        drag = nil; hot = nil
+        drag = nil; hot = nil; over = nil
         DispatchQueue.main.async { withAnimation(.pop) { self.landed = nil } }
     }
     func place(_ k: Key, from: Int?, to: Int, at point: CGPoint? = nil) {
@@ -221,17 +234,15 @@ final class Studio: ObservableObject {
                 p.slots[to] = k
             }
         }
-        pick = .key(at); tab = k.press != nil && from == nil ? 1 : 0
+        pick = .key(at); tab = 0; filling = nil
         faces.follow(before, page)
         if let point { landed = (at, point) }
     }
     func used(_ k: Kind) -> Bool { !k.many && page.slots.contains { $0?.kind == k.id } }
     /// a click in the library: next free place. One of a kind per page, so it just gets selected if it is there already
     func add(_ k: Kind) {
-        let p = page
-        if !k.many, let i = p.slots.firstIndex(where: { $0?.kind == k.id }) { pick = .key(i); return }
-        let free = k.tall ? Board.now.pairs.first { p.slots[$0] == nil && p.slots[$0 + Board.now.cols] == nil } : (0..<Board.now.keys).first { p.key($0) == nil }
-        if let free { place(k.make(), from: nil, to: free) } else { NSSound.beep() }
+        if !k.many, let i = page.slots.firstIndex(where: { $0?.kind == k.id }) { pick = .key(i); return }
+        if let free = page.free(tall: k.tall) { place(k.make(), from: nil, to: free); note(k.make()) } else { NSSound.beep() }
     }
     func startDrag(_ k: Kind, at: CGPoint) {
         // dragging a button that is already on the page moves it
@@ -242,11 +253,18 @@ final class Studio: ObservableObject {
         drag?.at = at
         let s = slot(at: at)
         if s != hot { hot = s }
+        let j = s != nil || neo.contains(at) ? nil : store.layout.pages.firstIndex { tabs[$0.id]?.insetBy(dx: -5, dy: -8).contains(at) == true }
+        if j != over { over = j }
     }
-    func remove(_ i: Int) { edit { $0.slots[$0.top(i)] = nil }; if pick != .bar && pick != .touch && !pick.isPanel { pick = .page } }
+    func remove(_ i: Int) { edit { $0.slots[$0.top(i)] = nil }; if pick != .bar && pick != .touch { pick = .page } }
 
     // ---------- pages ----------
     func show(_ i: Int) { deck.go(to: i); pick = .page }
+    func addPage(_ starter: Starter) {
+        let id = (store.layout.pages.map(\.id).max() ?? 0) + 1
+        store.edit { $0.pages.append(starter.page(id, link: true)) }
+        show(store.layout.pages.count - 1)
+    }
     func addPage() {
         let id = (store.layout.pages.map(\.id).max() ?? 0) + 1, walls = ["std-dusk", "std-graphite", "std-violet", "std-dawn", "std-night"]
         var p = Page(id: id, name: "Page \(store.layout.pages.count + 1)", wall: walls[store.layout.pages.count % walls.count])
@@ -254,24 +272,35 @@ final class Studio: ObservableObject {
         store.edit { $0.pages.append(p) }
         show(store.layout.pages.count - 1)
     }
-    func copyPage() {
-        let id = (store.layout.pages.map(\.id).max() ?? 0) + 1, i = pageIndex
+    func copyPage(_ at: Int? = nil) {
+        let id = (store.layout.pages.map(\.id).max() ?? 0) + 1, i = at ?? pageIndex
         store.edit { var p = $0.pages[i]; p.id = id; p.name += " Copy"; p.app = nil; p.appName = nil; $0.pages.insert(p, at: i + 1) }
         show(i + 1)
     }
-    func deletePage() {
+    func deletePage(_ at: Int? = nil) {
         guard store.layout.pages.count > 1 else { return }
-        let i = pageIndex
+        let i = at ?? pageIndex, stay = page.id
+        if i != pageIndex {          // another one than you look at
+            store.edit { $0.pages.remove(at: i) }
+            if let n = store.layout.pages.firstIndex(where: { $0.id == stay }) { deck.go(to: n); pageIndex = n }
+            return
+        }
         if i > 0 { deck.go(to: i - 1) } else { deck.go(to: 1) }
         store.edit { $0.pages.remove(at: i) }
         if i == 0 { deck.go(to: 0) }
         pageIndex = deck.page; pick = .page
     }
-    func movePage(_ by: Int) {
-        let i = pageIndex, j = i + by
-        guard store.layout.pages.indices.contains(j) else { return }
-        store.edit { $0.pages.swapAt(i, j) }
-        deck.go(to: j)
+    /// the page you look at stays the one you look at
+    func movePage(_ i: Int, to j: Int) {
+        let n = store.layout.pages.indices, stay = page.id
+        guard i != j, n.contains(i), n.contains(j) else { return }
+        store.edit { let p = $0.pages.remove(at: i); $0.pages.insert(p, at: j) }
+        if let k = store.layout.pages.firstIndex(where: { $0.id == stay }) { deck.go(to: k); pageIndex = k }
+    }
+    func rename(_ id: Int, _ name: String) {
+        let n = String(name.trimmingCharacters(in: .whitespaces).prefix(20)); naming = nil
+        guard !n.isEmpty else { return }
+        store.edit { l in if let i = l.pages.firstIndex(where: { $0.id == id }) { l.pages[i].name = n } }
     }
 
     // ---------- choosing files ----------
@@ -366,11 +395,11 @@ final class Studio: ObservableObject {
         o.message = "Choose a .streamDeckPlugin file or an .sdPlugin folder"
         let mine = ElgatoImport.elgatoFolder + "/Plugins"
         if FileManager.default.fileExists(atPath: mine) { o.directoryURL = URL(fileURLWithPath: mine) }
-        o.begin { [weak self] r in
-            guard r == .OK, let u = o.url, let self else { return }
+        o.begin { [weak self] r in if r == .OK, let u = o.url { self?.installPlugin(u, then: then) } }
+    }
+    func installPlugin(_ u: URL, then: ((Plugin) -> Void)? = nil) {
             if let p = self.plugins?.install(u) { then?(p) } else if self.plugins?.locked == true { self.say("This plugin is locked to Elgato’s app", "Plugins from Elgato’s Marketplace are encrypted so that only Elgato’s app can run them. Many plugins are also published openly, for example on GitHub: those work in Liquid Deck.") }
             else if self.plugins?.unreadable == true { self.say("This is not a plugin Liquid Deck can read", "Choose a .streamDeckPlugin file or an .sdPlugin folder.") }
-        }
     }
     func removePlugin(_ uuid: String) {
         guard let p = plugins?.installed[uuid] else { return }
