@@ -132,7 +132,7 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
   ( NEO_BOARD=xl sim xl < tests/xl.txt > $T/xl.txt; python3 -I tests/xl.py $T/xl.txt $T/xl ) & jobs+=$!
   ( sim apps < tests/apps.txt > $T/apps.txt; python3 -I tests/apps.py $T/apps.txt ) & jobs+=$!
   ( sim talk < tests/talk.txt > $T/talk.txt; python3 -I tests/talk.py $T/talk.txt $T/talk ) & jobs+=$!
-  ( sim axolotl < tests/axolotl.txt > $T/axolotl.txt; python3 -I tests/axolotl.py $T/axolotl.txt $T/axolotl ) & jobs+=$!
+  ( export NEO_CLOCK=10:20; sim axolotl < tests/axolotl.txt > $T/axolotl.txt; python3 -I tests/axolotl.py $T/axolotl.txt $T/axolotl ) & jobs+=$!      # always at the same time: on the hour it shows a clock instead of itself
   for t in pet trips hooks; do node engine/addons/axolotl/test/$t.js $T & jobs+=$!; done
   mkdir -p $T/addon/addons; cp -R tests/addon $T/addon/addons/visitor; ( sim addon < tests/addon.txt > $T/addon.txt; python3 -I tests/addon.py $T/addon.txt $T/addon ) & jobs+=$!
   ( sim icons < tests/icons.txt > $T/icons.txt; python3 -I tests/icons.py $T/icons.txt $T/icons ) & jobs+=$!
