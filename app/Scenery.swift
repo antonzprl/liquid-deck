@@ -15,9 +15,9 @@ enum Scenery {
 
     static func make(into dir: String) {
         for (n, l) in looks { guard Walls.make(draw(l, .neo), dir + "/" + n, .neo) else { print("could not draw \(n)"); exit(1) } }
-        for n in moving { guard let p = picture(n, .neo), Walls.make(p, dir + "/" + n, .neo) else { print("could not draw \(n)"); exit(1) } }
+        for n in ["std-sunset"] + moving { guard let p = picture(n, .neo), Walls.make(p, dir + "/" + n, .neo) else { print("could not draw \(n)"); exit(1) } }
     }
-    static func picture(_ n: String, _ b: Board) -> CGImage? { n == "live-sky" ? LivingSky().poster(b) : looks[n].map { draw($0, b) } }
+    static func picture(_ n: String, _ b: Board) -> CGImage? { n == "live-sky" ? LivingSky().poster(b) : n.hasSuffix("-sunset") ? NeonSunset().poster(b) : looks[n].map { draw($0, b) } }
     static func color(_ h: String, _ a: Double = 1) -> CGColor {
         let v = UInt32(h.dropFirst(), radix: 16)!
         return CGColor(srgbRed: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255, alpha: a)
@@ -57,8 +57,9 @@ enum Scenery {
 }
 
 extension Scenery {
-    /// built-in wallpapers that move; their folder holds a still picture of them for previews and the calculated glass
-    static let moving = ["live-sky"]
+    /// built-in wallpapers that move, and what draws them; their folder holds a still picture of them for previews and the calculated glass
+    static let moving = ["live-sky", "live-sunset"]
+    static func mover(_ n: String) -> Mover { n == "live-sunset" ? NeonSunset() : LivingSky() }
     static func moves(_ n: String) -> Bool { moving.contains(n) }
     /// pictures a second it wants: slow things need few
     static func fps(_ n: String) -> Double { 12 }

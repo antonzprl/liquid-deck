@@ -12,7 +12,7 @@ struct SunSet: Codable, Equatable, Identifiable { var id, name, dawn, day, dusk,
 }
 
 enum Walls {
-    static let builtIn: [(String, String)] = [("std-violet", "Violet"), ("std-graphite", "Graphite"), ("std-dawn", "Dawn"), ("std-day", "Day"), ("std-dusk", "Dusk"), ("std-night", "Night"), ("live-sky", "Living Sky")]
+    static let builtIn: [(String, String)] = [("std-violet", "Violet"), ("std-graphite", "Graphite"), ("std-dawn", "Dawn"), ("std-day", "Day"), ("std-dusk", "Dusk"), ("std-night", "Night"), ("std-sunset", "Neon Sunset"), ("live-sky", "Living Sky"), ("live-sunset", "Living Sunset")]
     static let standardSun = SunSet(id: "sun-std", name: "Follows the Sun", dawn: "std-dawn", day: "std-day", dusk: "std-dusk", night: "std-night")
     /// from the layout: your own sets, and where the sun is watched from (latitude, longitude)
     static var suns: [SunSet] = [], place: [Double]?

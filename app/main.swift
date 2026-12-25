@@ -29,8 +29,8 @@ func log(_ s: String) {
 }
 if CommandLine.arguments.dropFirst().first == "--swap" { exit(Updates.swap(Array(CommandLine.arguments.dropFirst(2)))) }          // while updating, see Updates.swift
 if let i = CommandLine.arguments.firstIndex(of: "--nap") { exit(DeckDevice.nap(Int(CommandLine.arguments[i + 1]) ?? 60)) }
-/// pictures of the screensavers for tests: --savers FOLDER MODEL WALLPAPER [LOOK], a look as in settings.json: '{"frost":0.5}'
-if let i = CommandLine.arguments.firstIndex(of: "--savers") { let a = Array(CommandLine.arguments[(i + 1)...]); exit(Saver.drafts(a[0], .of(a[1]), a[2], a.count > 3 ? a[3] : nil)) }
+/// pictures of the screensavers for tests: --savers FOLDER MODEL WALLPAPER [LOOK [SAVER]], a look as in settings.json: '{"frost":0.5}', and only this one
+if let i = CommandLine.arguments.firstIndex(of: "--savers") { let a = Array(CommandLine.arguments[(i + 1)...]); exit(Saver.drafts(a[0], .of(a[1]), a[2], a.count > 3 ? a[3] : nil, a.count > 4 ? a[4] : nil)) }
 
 /// draws icons of Icon Composer as pictures, to compare them with Apple's: --icon NAME.icon normal|dark|clear|tinted SIDE OUT.png, as many as you like
 if let i = CommandLine.arguments.firstIndex(of: "--solid") { let a = Array(CommandLine.arguments[(i + 1)...]); exit(Render.drafts(a[0], a.count > 1 ? [.of(a[1])] : Board.all, a.dropFirst(2).compactMap(Double.init))) }          // FOLDER [MODEL [YAW PITCH]]
@@ -804,6 +804,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                             case "tintAmount": l.tintAmount = Double(w[3])
                             case "colors": l.colors = w[3]
                             case "date": l.date = w[3] == "on"
+                            case "branch": l.branch = w[3] == "on"
                             default: l[keyPath: SaverLook.parts(k).first { $0.id == w[2] }!.key] = Double(w[3])
                             }
                             Prefs.shared.wear(k, l)
@@ -832,6 +833,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                         for i in 0...n { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) / 60) { let k = Double(i) / Double(n), e = k * k * (3 - 2 * k); Tilt.drag(CGSize(width: q[0] * e, height: q[1] * e), free: false) } }
                     case "close": window?.close(); settings?.close()
                     case "size": window?.setContentSize(NSSize(width: Double(w[1])!, height: Double(w[2])!))
+                    case "tall": settings?.setContentSize(NSSize(width: 780, height: Double(w[1])!))          // the settings, so that a long panel fits into one picture
                     case "hold": let q = w.dropFirst().map { Double($0)! }; mouse(q, lift: false)
                     case "optdrag": Dial.test = .option; mouse(w.dropFirst().map { Double($0)! }); DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Dial.test = [] }
                     case "over": let c = window!.contentView!; var v = c.superview!.hitTest(NSPoint(x: Double(w[1])!, y: c.superview!.bounds.height - Double(w[2])!)), l: [String] = []; while let x = v { l.append("\(type(of: x)) \(x.convert(x.bounds, to: nil))"); v = x.superview }; print("OVER " + l.joined(separator: " < "))
