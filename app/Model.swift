@@ -134,7 +134,7 @@ struct Kind: Identifiable {
             Kind(id: "newchat", name: "New Chat", icon: "square.and.pencil", detail: "Opens a new Claude chat", engine: "newchat", press: "New Claude Chat"),
             Kind(id: "claudeapp", name: "Open Claude", icon: "claude", detail: "Brings Claude to the front", engine: "claudeapp", press: "Open Claude"),
             Kind(id: "u5", name: "5-Hour Usage", icon: "clock", detail: "How much of the 5-hour limit is used", engine: "usage5h", press: "Refresh"),
-            Kind(id: "u7", name: "Weekly Usage", icon: "calendar", detail: "How much of the weekly limit is used", engine: "usage7d", press: "Refresh")])]
+            Kind(id: "u7", name: "Weekly Usage", icon: "calendar", detail: "How much of the weekly limit is used", engine: "usage7d", press: "Refresh")])] + (AddOn.all.isEmpty ? [] : [("Add-Ons", AddOn.all.flatMap(\.kinds))])
     /// what people also type when they look for it
     static let words = [
         "blank": "custom text type write sound file folder document multi action request toggle", "app": "program open launch start", "short": "automation siri", "web": "url link internet browser address",
@@ -144,7 +144,7 @@ struct Kind: Identifiable {
         "newchat": "ai message conversation", "claudeapp": "ai launch", "u5": "limit tokens claude", "u7": "limit tokens claude"]
     /// not in the library: an action of an Elgato plugin, opts say which (plugin, action, name, settings as JSON)
     static let plugin = Kind(id: "plugin", name: "Plugin", icon: "puzzlepiece.extension.fill", detail: "An action of an Elgato plugin", press: "What the Plugin Does", many: true)
-    static let all = Dictionary(uniqueKeysWithValues: (list.flatMap { $0.1 } + [plugin]).map { ($0.id, $0) })
+    static let all = Dictionary((list.flatMap { $0.1 } + [plugin]).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })          // an add-on never takes the place of one of ours
     static func of(_ k: Key) -> Kind { all[k.kind] ?? list[0].1[0] }
     func make() -> Key { opts != nil ? Key(kind: "plugin", opts: opts) : Key(kind: id, press: first) }
     /// the actions of installed plugins, for the library

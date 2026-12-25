@@ -127,6 +127,7 @@ extension Studio {
             default: return deck.connections.useWave ? "Choose a channel of Wave Link." : "Connect Wave Link first."
             }
         }
+        if let n = deck.connections.needs(k.kind) { return n.text }
         guard Kind.of(k).engine == "custom", k.kind != "plugin", let a = k.press else { return nil }
         let gone = !a.value.isEmpty && ["app", "open", "sound"].contains(a.kind) && !Exists.at(a.value)
         switch a.kind {
@@ -148,6 +149,7 @@ extension Studio {
                 Studio.chooseApp { p, n in if self.page.id == id { self.editKey(i) { $0.press?.value = p; $0.press?.name = n } } }
             }
         }
+        if let n = deck.connections.needs(k.kind), let name = n.name { return Helper(name: name) { [weak self] in self?.deck.connections.addon(n.id, true) } }
         guard deck.needsSetup(k) else { return nil }
         switch k.kind {
         case "u5", "u7": return Helper(name: "Connect Claude…") { [weak self] in self?.openSettings(.connections) }

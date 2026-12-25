@@ -137,7 +137,7 @@ struct KeyPanel: View {
     @ViewBuilder func face(_ kind: Kind) -> some View {
         if !kind.tall && !kind.engine.hasPrefix("usage") {
             VStack(spacing: 9) { Text("Name").title(); Field(hint: "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(24)) } })) }
-            VStack(spacing: 9) {
+            if !AddOn.ownFace(kind) { VStack(spacing: 9) {
                 HStack { Text("Icon").title()
                     Button("Picture…") { Studio.choosePicture { p in s.editKey(i) { $0.icon = p; $0.original = nil } } }.buttonStyle(.plain).foregroundStyle(blue).padding(.trailing, 8).help("Your own picture, PNG, SVG, GIF or JPEG. You can also drop one on the key")
                     Button("All…") { more = true }.buttonStyle(.plain).foregroundStyle(blue).help("Search all icons, or type letters or an emoji").popover(isPresented: $more, arrowEdge: .leading) { IconPicker(key: key) { symbol($0) } } }
@@ -158,7 +158,7 @@ struct KeyPanel: View {
                     ForEach(shown(all)) { n in OwnCell(s: s, icon: n, on: worn?.id == n.id, size: 39) { s.editKey(i) { $0.icon = Icons.mark + n.id; $0.original = nil; if $0.labelAt == "middle" { $0.labelAt = nil } } } }
                     Button { s.openIcon(nil, slot: i) } label: { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.09)).frame(height: 37).overlay(Image(systemName: "plus").fontWeight(.medium)) }.buttonStyle(.plain).help("Make a new icon with layers of Liquid Glass").accessibilityLabel("New icon")
                 }
-            }
+            } }
             if kind.id == "spotify" { Note("While music plays, the album cover takes the place of icon and name.") }
         }
     }
@@ -172,7 +172,7 @@ struct KeyPanel: View {
         if kind.tall {
             VStack(spacing: 9) { Text("Level Color").title(); Swatches(first: "White", clear: false, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } }
         } else {
-            if !kind.engine.hasPrefix("usage") {
+            if !kind.engine.hasPrefix("usage"), !AddOn.ownFace(kind) {
                 if let a = Apps.opens(key), Apps.shared.image(a) != nil, isApp, Looks.work { LookPicker(s: s, i: i, key: key, app: a) }
                 if !isApp && worn == nil && !(key.icon?.hasPrefix("/") ?? false) && style != "small" { VStack(spacing: 9) { Text("Icon Color").title(); Swatches(first: "White", clear: false, value: key.color) { c in s.editKey(i, "color") { $0.color = c } } } }
             }
@@ -236,6 +236,7 @@ struct KeyPanel: View {
                     Row(name: "Claude’s Hotkey") { Recorder(name: key.opts?["hotkeyName"] ?? "") { e in s.editKey(i) { $0.opts = ($0.opts ?? [:]).merging(["hotkey": "\(e.keyCode),\(e.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue)", "hotkeyName": Actions.hotkeyName(e)]) { $1 } } } }
                     Text("The keyboard shortcut for dictation from the Claude app’s settings. This button presses it, waits until you are done and sends the text.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
                 }
+                if kind.engine.hasPrefix("addon:") { AddOnSection(c: s.deck.connections, kind: kind.id) }
                 if kind.id == "focus" { FocusRow(s: s) }
                 if kind.id == "plugin" { PluginSection(s: s, i: i, key: key).padding(.bottom, 10) }
                 ActRow(s: s, name: "Press", standard: kind.press, act: key.press, icon: icon) { a in s.editKey(i, "press") { $0.press = a } }

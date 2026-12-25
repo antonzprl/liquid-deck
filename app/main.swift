@@ -312,6 +312,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
 
     // ---------- live glass ----------
     func face(_ p: Int, _ i: Int, _ pay: [String: Any]) {
+        if let g = pay["guest"] as? Bool { faces.set(p, i) { $0.guest = g; $0.image = nil }; room?.refresh() }         // an add-on lays something over a key that has no picture of its own
         if let g = pay["glass"] as? [String: Any] {
             let n = Pane(g), key = "\(p)-\(i)", was = faces.now[key]?.glass
             if n == was { return }
@@ -489,7 +490,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         var l = ["Liquid Deck \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "test") (\(FileManager.default.fileExists(atPath: Bundle.main.bundlePath + "/Contents/Helpers/node") ? "download" : "own build")), macOS \(i.operatingSystemVersionString.replacingOccurrences(of: "Version ", with: "")), \(sys("hw.model")), \(sys("machdep.cpu.brand_string")), \(i.physicalMemory >> 30) GB",
                  "\(Board.now.name): \(status)\(sleeping || resting ? " (dark)" : saving ? " (screensaver)" : ""), \(layout.layout.pages.count) pages, \(plugins.installed.count) plugins",
                  "Accessibility \(yes(AXIsProcessTrusted())), Input Monitoring \(yes(IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted))",
-                 "Spotify login \(c.spotify), usage \(yes(c.usage)), usage check \(yes(c.check)), Claude messages \(yes(c.messages)), Wave Link \(c.wave)",
+                 "Spotify login \(c.spotify), usage \(yes(c.usage)), usage check \(yes(c.check)), Claude messages \(yes(c.messages)), add-ons \(AddOn.all.count), Wave Link \(c.wave)",
                  "Performance \(Prefs.shared.power.rawValue), low power \(Power.shared.why?.rawValue ?? "no"), 3D \(yes(Tilt.works)), live glass \(yes(room?.live == true)), wallpaper \(Walls.builtIn.contains { $0.0 == w } ? w : "own")"]
         if kinds { l.append("Buttons: " + deck.now.slots.prefix(Board.now.keys).map { $0.map { all.contains($0.kind) ? $0.kind : "other" } ?? "-" }.joined(separator: ", ") + ", Infobar " + (BarKind.all.contains { $0.id == deck.now.bar.show } ? deck.now.bar.show : "other")) }
         return l.joined(separator: "\n")
@@ -845,12 +846,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "connections": showSettings(.connections)
                     case "pick!": studio.setUp(Int(w[1])!)
                     case "claude": deck.connections.claude(w[1], w[2] == "on")
+                    case "addon": deck.connections.addon(w[1], w[2] == "on")       // the switch of an add-on
                     case "check": deck.connections.check = w[1] == "on"
                     case "wave": deck.connections.useWave = w[1] == "on"
                     case "levels": deck.connections.levels = w[1] == "on"
                     case "channels": let c = deck.connections; print("CHANNELS \(c.wave) " + c.channels.map(\.name).joined(separator: ","))
                     case "knob": if w[2] == "wave" { studio.setWaveDial(Int(w[1])!) } else { studio.setDial(Int(w[1])!, w[2], name: w.count > 3 ? w[3...].joined(separator: " ") : nil) }
-                    case "connected": let c = deck.connections; print("CONNECTED spotify=\(c.spotify) usage=\(c.usage) messages=\(c.messages) error=\(c.error)")
+                    case "hear": deck.connections.send("neoHear", ["text": w[1...].map { $0 == "-" ? "" : $0 }.joined(separator: "\t")])       // what another program on this Mac would say to an add-on: hear sample one
+                    case "connected": let c = deck.connections; print("CONNECTED spotify=\(c.spotify) usage=\(c.usage) messages=\(c.messages) addons=\(c.addons.filter { $0.value.on }.keys.sorted().joined(separator: ",")) error=\(c.error)")
                     case "opt": let i = Int(w[1])!; studio.editKey(i) { $0.opts = ($0.opts ?? [:]).merging([w[2]: w[3...].joined(separator: " ")]) { $1 } }
                     case "handed": Apps.shared.test(handed: w[1] == "none" ? nil : w[1], w.count > 2 ? w[2] : "")
                     case "wall": studio.edit { $0.wall = w[1] }

@@ -8,7 +8,7 @@ up 1
 turn 0 3
 wait .02
 snap moving
-wait .6
+wait .4
 strip
 snap volume
 wait 1.7

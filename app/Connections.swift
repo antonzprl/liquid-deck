@@ -14,6 +14,7 @@ final class Connections: ObservableObject {
     @Published private(set) var spotify = "off"          // off, waiting, failed, on
     @Published private(set) var found = true
     @Published private(set) var messages = false
+    @Published private(set) var addons: [String: AddOn.State] = [:]
     @Published private(set) var error = ""
     @Published private(set) var usageAt: Date?
     @Published private(set) var checkNote = ""
@@ -22,6 +23,7 @@ final class Connections: ObservableObject {
     var timer = false                                    // the focus timer runs
     var send: (String, [String: Any]) -> Void = { _, _ in }
     var onChange: () -> Void = {}
+    var onReady: () -> Void = {}                         // a button has what it needs now, or no longer: the window shows it
     private let path: String
 
     init(path: String) {
@@ -43,18 +45,27 @@ final class Connections: ObservableObject {
     func tellEngine() { send("neoConfig", ["levels": levels, "dark": dark, "h12": Connections.h12, "monthFirst": Connections.monthFirst, "spotifyId": file.spotifyId, "focusMusic": file.focusMusic, "check": check, "wave": useWave, "calm": Power.low]) }
     func login(_ on: Bool) { send("neoSpotify", ["do": on ? "login" : "logout"]) }
     func claude(_ what: String, _ on: Bool) { send("neoClaude", [what: on]) }
+    func addon(_ id: String, _ on: Bool) { send("neoAddon", ["id": id, "on": on]) }
+    /// what a button of an add-on still needs, nil if nothing
+    func needs(_ kind: String) -> (text: String, name: String?, id: String)? {
+        guard let (a, _) = AddOn.of(kind), let l = a.switch, let st = addons[a.id], !st.on else { return nil }
+        return st.found ? l.needs.map { ($0, l.do ?? "Switch On", a.id) } : l.missing.map { ($0, nil, a.id) }
+    }
 
     func heard(_ p: [String: Any]) {
         spotify = p["spotify"] as? String ?? "off"
         let c = p["claude"] as? [String: Any] ?? [:]
+        let was = [found, file.usage], had = addons.mapValues(\.on)
         found = c["found"] as? Bool ?? false; messages = c["messages"] as? Bool ?? false; error = c["error"] as? String ?? ""; checkNote = p["checkNote"] as? String ?? ""
         let at = (p["usageAt"] as? NSNumber)?.doubleValue ?? 0; usageAt = at > 0 ? Date(timeIntervalSince1970: at / 1000) : nil
+        let now = (p["addons"] as? [String: [String: Any]] ?? [:]).mapValues { AddOn.State($0) }; if now != addons { addons = now }
         timer = p["timer"] as? Bool ?? false
         let w = p["wave"] as? [String: Any] ?? [:]
         wave = w["state"] as? String ?? "off"
         channels = (w["channels"] as? [[String: Any]] ?? []).compactMap { c in (c["id"] as? String).map { Channel(id: $0, name: c["name"] as? String ?? $0) } }
         let u = c["usage"] as? Bool ?? false
         if u != file.usage { change { $0.usage = u }; onChange() }
+        if was != [found, u] || had != addons.mapValues(\.on) { onReady() }
     }
 }
 
@@ -109,6 +120,14 @@ struct ConnectionsPanel: View {
                 Note("Uses some power while something plays. Low Power slows them down.")
             }
             Note("Elgato offers this connection only to its own app. It stays on this Mac, and an update of Wave Link can break it.")
+        }
+        ForEach(AddOn.all.filter { $0.switch != nil && c.addons[$0.id]?.found == true }, id: \.id) { a in
+            Card(a.name, a.buttons.first?.icon ?? "puzzlepiece.extension.fill") {
+                Switch(a.switch!.name, c.addons[a.id]?.on == true) { c.addon(a.id, $0) }
+                if let n = a.switch!.note { Note(n) }
+                Note("An add-on in your data folder. It is not part of Liquid Deck.")
+                if !c.error.isEmpty { Dot(c.error, "#ff453a") }
+            }
         }
     }
 }

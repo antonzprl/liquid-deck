@@ -3,3 +3,5 @@ node_modules/
 build/
 .test/
 CLAUDE.local.md
+/pet/
+guy.js

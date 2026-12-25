@@ -1,6 +1,6 @@
 {
   "name": "liquid-deck",
-  "version": "2.35.0",
+  "version": "2.38.0",
   "private": true,
   "license": "MIT",
   "description": "Liquid Glass buttons for the Stream Deck Neo, no Elgato app needed",

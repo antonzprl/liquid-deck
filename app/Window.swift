@@ -279,6 +279,7 @@ struct NeoView: View {
                 }
                 if b.touch { ForEach(0..<2, id: \.self) { i in TouchView(s: s, lamps: s.deck.lamps, side: i, k: k).offset(x: (b.pad.x + (i == 0 ? 3 : 381)) * k, y: (b.pad.y + 272) * k).zIndex(6) } }
                 ForEach(s.page.items()) { it in KeyItem(s: s, faces: s.faces, it: it, k: k).zIndex(s.drag?.from == it.slot ? 8 : s.landed?.slot == it.slot || s.settling == it.slot ? 7 : s.alive.owner == "\(s.page.id)-\(it.slot)" ? 1 : 2) }
+                ForEach((0..<b.keys).filter { s.page.key($0) == nil }, id: \.self) { i in Guest(faces: s.faces, page: s.page.id, slot: i, k: k).zIndex(3) }
                 if s.saving { SaverFace().frame(width: f.width * k, height: f.height * k).overlay { Color.clear.contentShape(.rect).onTapGesture { s.preview(false) } }.zIndex(4.5) }
                 if let art = b.art {          // the case: lets the glass through where the clear keys are
                     Image(decorative: art, scale: 2).resizable().interpolation(.high).frame(width: f.width * k, height: f.height * k).allowsHitTesting(false).zIndex(5)
@@ -387,6 +388,16 @@ struct Well: View {
         .popover(isPresented: Binding(get: { s.filling == i }, set: { if !$0, s.filling == i { s.filling = nil } }), arrowEdge: .trailing) { KeyPicker(s: s, slot: i) }
         .contextMenu { if free { Button("Add Button…", systemImage: "plus") { s.filling = i }; PasteHere(s: s, i: i) } }
         .accessibilityElement(children: .ignore).accessibilityLabel("Empty key \(i + 1)").accessibilityAddTraits(.isButton).accessibilityAction { s.filling = i }.accessibilityHidden(!free)
+    }
+}
+/// what an add-on lays over an empty key
+struct Guest: View {
+    @ObservedObject var faces: Faces
+    let page, slot: Int, k: CGFloat
+    var body: some View {
+        if let f = faces.now["\(page)-\(slot)"], f.guest, let im = f.image {
+            let r = Studio.rect(slot); Image(decorative: im, scale: 2).resizable().interpolation(.high).frame(width: 96 * k, height: 96 * k).offset(x: r.minX * k, y: r.minY * k).allowsHitTesting(false)
+        }
     }
 }
 /// a button on the deck. While you drag it, it is this very piece of glass that moves

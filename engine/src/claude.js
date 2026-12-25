@@ -20,10 +20,10 @@ module.exports = (DATA, log) => {
     if (fs.existsSync(FILE) && !fs.existsSync(keep)) fs.copyFileSync(FILE, keep);
     fs.writeFileSync(FILE, JSON.stringify(c, null, 2) + "\n");
   }
-  function script(file, text) { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(file, text); fs.chmodSync(file, 0o755); }
+  function script(file, text) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + ".new", text); fs.chmodSync(file + ".new", 0o755); fs.renameSync(file + ".new", file); }      // Claude Code may be running the old one
   const hasLine = (c) => !!c.statusLine && c.statusLine.command === quoted(LINE);
-  const hookOf = (arg) => `${quoted(HOOK)} ${arg}`;
-  const hasHook = (c, [ev, arg]) => ((c.hooks || {})[ev] || []).some((g) => (g.hooks || []).some((h) => h.command === hookOf(arg)));
+  const hookOf = (arg, file = HOOK) => `${quoted(file)} ${arg}`;
+  const hasHook = (c, [ev, arg], file) => ((c.hooks || {})[ev] || []).some((g) => (g.hooks || []).some((h) => h.command === hookOf(arg, file)));
 
   function status() {
     try { const c = read(); return { found: installed(), usage: hasLine(c), messages: EVENTS.every((e) => hasHook(c, e)) }; }
@@ -63,21 +63,30 @@ msg=$(printf '%s' "$input" | /usr/bin/plutil -extract message raw -o - - 2>/dev/
 ( printf 'cc\\t%s\\t%s\\t%s' "$1" "$(basename "$PWD")" "$msg" | /usr/bin/nc -u -w0 127.0.0.1 ${PORT} >/dev/null 2>&1 & )
 exit 0
 `);
+    setHooks(c, EVENTS, HOOK, on, "messages");
+  }
+  function setHooks(c, events, file, on, name, more = {}) {
     c.hooks = c.hooks || {};
     let changed = false;
-    for (const e of EVENTS) {
-      if (hasHook(c, e) === on) continue;
+    for (const e of events) {
+      if (hasHook(c, e, file) === on) continue;
       changed = true;
-      const list = c.hooks[e[0]] || [];
-      if (on) c.hooks[e[0]] = [...list, { hooks: [{ type: "command", command: hookOf(e[1]) }] }];
+      const list = c.hooks[e[0]] || [], own = hookOf(e[1], file);
+      if (on) c.hooks[e[0]] = [...list, { hooks: [{ type: "command", command: own, ...more }] }];
       else {
-        c.hooks[e[0]] = list.map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => h.command !== hookOf(e[1])) })).filter((g) => g.hooks.length);
+        const ours = (g) => (g.hooks || []).some((h) => h.command === own);          // everything else stays as it is, also an empty group
+        c.hooks[e[0]] = list.map((g) => (ours(g) ? { ...g, hooks: g.hooks.filter((h) => h.command !== own) } : g)).filter((g, i) => !ours(list[i]) || g.hooks.length);
         if (!c.hooks[e[0]].length) delete c.hooks[e[0]];
       }
     }
     if (!Object.keys(c.hooks).length) delete c.hooks;
-    if (changed) { write(c); log("claude messages: " + (on ? "on" : "off")); }
+    if (changed) { write(c); log("claude " + name + ": " + (on ? "on" : "off")); }
   }
+  /// for add-ons: hooks of their own, with the same care. events: [[Claude Code's name, argument]], file and text: the script it starts
+  const hooked = (events, file) => { try { const c = read(); return events.every((e) => hasHook(c, e, file)); } catch { return false; } };
+  function hook({ name, events, file, text, more }, on) { const c = read(); if (on) script(file, text); setHooks(c, events, file, on, name, more); }
+  /// a new version of its script, without touching Claude Code's settings
+  const rehook = ({ file, text }) => script(file, text);
   /// the newest numbers; a window that is over has none until Claude Code reports again
   function usage() {
     try {
@@ -114,5 +123,5 @@ exit 0
   }
   /// calls back when a Claude Code session writes something. Only notices that a file changed, never reads it
   function watch(f) { try { const w = fs.watch(path.join(HOME, "projects"), { recursive: true }, f); w.on("error", () => {}); return w; } catch { return null; } }
-  return { ask, watch, PORT, USAGE, status, setUsage, setMessages, usage };
+  return { ask, watch, PORT, USAGE, status, setUsage, setMessages, hooked, hook, rehook, installed, usage };
 };

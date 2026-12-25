@@ -13,17 +13,18 @@ struct SceneInput: Equatable {
     var strip: [KnobFace] = []              // the fields of the touch strip
     var below = ""                          // wallpaper under the glass
     var icon: CGImage?, named = 0           // an app's icon instead of glass, or your own one, which may lie on glass; its name: 1 below it, -1 above it
+    var over: CGImage?                      // a visitor on the upper key of the volume (add-ons)
     var badge = ""                          // another device hands the app over: which kind
     static func == (a: SceneInput, b: SceneInput) -> Bool {
         guard a.strip == b.strip else { return false }
         return a.form == b.form && a.look == b.look && a.pane == b.pane && a.image === b.image && a.fill == b.fill && a.near == b.near && a.hidden == b.hidden
             && a.ripple == b.ripple && a.voice == b.voice && a.turn == b.turn && a.glass == b.glass && a.below == b.below
-            && a.icon === b.icon && a.named == b.named && a.badge == b.badge
+            && a.icon === b.icon && a.named == b.named && a.badge == b.badge && a.over === b.over
     }
 }
 
 final class SceneLayer: CALayer {
-    fileprivate let top = CALayer()
+    fileprivate let top = CALayer(), guest = CALayer()
     private var glass = GlassLayer()
     private let shade = CALayer(), hole = CAShapeLayer(), clip = CALayer(), fill = CALayer(), glow = CAGradientLayer(), ring = CAGradientLayer(), edge = CAGradientLayer()
     fileprivate let art = CALayer(), frame2 = CALayer(), badge = CALayer()        // an app's icon, cut by frame2 when the glass is rounder
@@ -36,9 +37,9 @@ final class SceneLayer: CALayer {
         top.contentsGravity = .resize; top.minificationFilter = .trilinear; top.magnificationFilter = .linear
         art.contentsGravity = .resize; art.minificationFilter = .trilinear; badge.contentsGravity = .resize; badge.minificationFilter = .trilinear; frame2.cornerCurve = .continuous
         frame2.addSublayer(art)
-        for l in [shade, glass, frame2, clip, top, badge] { addSublayer(l) }
+        for l in [shade, glass, frame2, clip, top, badge, guest] { addSublayer(l) }
         for l in [fill, edge, glow, ring] { clip.addSublayer(l) }
-        for l in [shade, hole, clip, fill, glow, ring, edge, top, glass, art, frame2, badge] { l.delegate = Still.shared }
+        for l in [shade, hole, clip, fill, glow, ring, edge, top, glass, art, frame2, badge, guest] { l.delegate = Still.shared }
     }
     override init(layer: Any) { super.init(layer: layer) }
     required init?(coder: NSCoder) { fatalError() }
@@ -121,6 +122,7 @@ final class SceneLayer: CALayer {
         }
         // what the engine draws, growing along with the glass
         top.contents = i.image; top.isHidden = i.image == nil
+        guest.contents = i.over; guest.isHidden = i.over == nil; guest.frame = px(CGRect(x: 0, y: 0, width: 96, height: 96))
         switch i.form {
         case .strip: break
         case .bar: top.frame = px(CGRect(x: 5, y: 4, width: 232, height: 50))
@@ -182,6 +184,7 @@ extension Layout {
         i.form = slot == b.bar ? .bar : tall ? .tall : .tile; i.below = Walls.slices(p.wall)
         i.look = look(p, slot); i.pane = f?.glass ?? Pane(); i.image = f?.image
         if tall { i.fill = k?.tint ?? "#f8f8f8" } else if let t = k?.tint { i.look.tint = t; i.look.tintAmount = 0.8 }
+        if tall { i.over = faces.now["\(p.id)-\(slot)"].flatMap { $0.guest ? $0.image : nil } } else if k == nil, f?.guest == true { i.glass = false }          // an empty key has no glass, only its visitor
         if let k, let f = Apps.face(k) {
             i.icon = f.image; i.glass = f.glass
             i.named = (k.label ?? "").isEmpty ? 0 : k.labelAt == "top" ? -1 : 1
@@ -291,7 +294,7 @@ final class GlassRoom {
         page = p.id
         var dirty: [Int] = []
         for i in board.slots {
-            let empty = i < board.keys && p.slots[i] == nil, s: SceneInput? = empty ? nil : { var x = lay.scene(p, i, faces, alive); if old[0].opacity > 0 { x.below += "~" }; return x }()
+            let empty = i < board.keys && p.slots[i] == nil && !(faces.now["\(p.id)-\(i)"]?.guest == true && p.top(i) == i), s: SceneInput? = empty ? nil : { var x = lay.scene(p, i, faces, alive); if old[0].opacity > 0 { x.below += "~" }; return x }()
             if !every, let l = shown[i], l.0 == s { continue }
             shown[i] = (s, dir); dirty.append(i)
             if let s, s.form == .tall { dirty.append(i + board.cols) }
