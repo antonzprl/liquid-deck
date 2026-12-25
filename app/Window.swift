@@ -109,6 +109,7 @@ struct RootView: View {
         .accessibilityHidden(s.welcome != nil)
         .overlay { if let d = s.barDrag { BarSample(kind: .of(d.kind), wall: s.page.wall, width: max(150, s.neo.width / Board.now.face.width * 248) * 0.8, text: s.page.bar.text ?? "").lifted(true).position(d.at).allowsHitTesting(false) } }
         .overlay { if s.welcome != nil { WelcomeView(s: s).transition(.opacity) } }.animation(.easeInOut(duration: 0.25), value: s.welcome == nil)
+        .onDrop(of: [.fileURL], delegate: PackDrop(s: s))
         .coordinateSpace(.named("win"))
         .ignoresSafeArea()
         .frame(minWidth: 1020, minHeight: 640)

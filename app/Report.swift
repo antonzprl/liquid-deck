@@ -11,6 +11,7 @@ struct Tidy {
     /// in this order: whole kinds of lines first, then what can be anywhere in a line
     private static let rules: [(NSRegularExpression, String)] = [
         (#"^import: (nothing|\d+ pages).*$"#, "import: $1"),
+        (#"^icon pack: (added, \d+ icons|removed$|locked$|not readable$|too large$|error \d+$)?.*$"#, "icon pack: $1"),
         (#"^plugin (\S+): (?!Node\.js not found$|made as a web page).*$"#, "plugin $1: <what the plugin said>"),
         (#"playing on .+ \((\w+)\), volume"#, "playing on <device> ($1), volume"),          // lines of versions before 2.17
         (#"(mic users besides meter \d+): \[.*\]"#, "$1: <apps>"),

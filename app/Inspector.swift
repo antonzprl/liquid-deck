@@ -120,6 +120,7 @@ final class ColorPanel: NSObject {
 struct KeyPanel: View {
     @ObservedObject var s: Studio
     let i: Int, key: Key
+    @ObservedObject private var packs = Packs.shared
     @State private var more = false
     @State private var every = false                          // all of your own icons
     var body: some View {
@@ -142,7 +143,8 @@ struct KeyPanel: View {
             VStack(spacing: 9) {
                 HStack { Text("Icon").title()
                     Button("Picture…") { Studio.choosePicture { p in s.editKey(i) { $0.icon = p; $0.original = nil } } }.buttonStyle(.plain).foregroundStyle(blue).padding(.trailing, 8).help("Your own picture: PNG, JPEG, HEIC, SVG or GIF. You can also drop one on the key")
-                    Button("All…") { more = true }.buttonStyle(.plain).foregroundStyle(blue).help("Search all icons, or type letters or an emoji").popover(isPresented: $more, arrowEdge: .leading) { IconPicker(key: key) { symbol($0) } } }
+                    Button("All…") { more = true }.buttonStyle(.plain).foregroundStyle(blue).help("Search all icons, or type letters or an emoji").popover(isPresented: $more, arrowEdge: .leading) { IconPicker(key: key, s: s, slot: i) { symbol($0) } }
+                        .onAppear { if packs.fresh { packs.fresh = false; more = true } }.onChange(of: packs.fresh) { _, v in if v { packs.fresh = false; more = true } } }
                 if let a = Apps.opens(key), Apps.shared.image(a) != nil {
                     Row(name: "Show") { Menu1(options: (worn == nil ? [] : [("own", "My Icon")]) + [("app", "App Icon"), ("symbol", "Symbol on Glass")] + (key.kind == "claudeapp" ? [] : [("small", "Small Icon on Glass")]), value: Binding(get: { style }, set: { show($0, a) })) }
                 }
@@ -293,19 +295,28 @@ struct IconCell: View {
 struct IconPicker: View {
     let key: Key
     var letters = true
+    var s: Studio?, slot = 0                                  // with them it also shows icon packs, whose icons are pictures
+    @State var q = ""
     let set: (String) -> Void
-    @State private var q = ""
+    @ObservedObject private var packs = Packs.shared
     @State private var found: [String] = []
     @State private var own = ""
     var body: some View {
         VStack(spacing: 10) {
-            Field(hint: "Search icons, for example “light” or “car”", text: $q)
-            ScrollView {
+            let p = s == nil ? nil : packs.all.first { $0.id == packs.tab }
+            if s != nil && !packs.all.isEmpty { PackTabs(packs: packs) }
+            if p?.locked != true { Field(hint: p.map { "Search \($0.name)" } ?? "Search icons, for example “light” or “car”", text: $q) }
+            if let s, let p { PackView(s: s, packs: packs, pack: p, key: key, slot: slot, q: q).id(p.id) } else { ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(42), spacing: 5), count: 8), spacing: 5) { ForEach(found, id: \.self) { n in IconCell(name: n, on: key.icon == n, size: 42) { set(n) } } }
                 if found.isEmpty && !q.isEmpty { Text("No icon found").foregroundStyle(.secondary).padding(30) }
-            }.frame(height: 300)
-            if letters { HStack { Text("Or an emoji or letters"); Field(hint: "🚀", text: $own).frame(width: 90).onChange(of: own) { _, v in if !v.isEmpty { set("text:" + v.prefix(3)) } }; Spacer() } }
-        }.padding(14).frame(width: 400).font(.system(size: 13)).task(id: q) {
+            }.frame(height: 300) }
+            if letters && p == nil { HStack { Text("Or an emoji or letters"); Field(hint: "🚀", text: $own).frame(width: 90).onChange(of: own) { _, v in if !v.isEmpty { set("text:" + v.prefix(3)) } }; Spacer() } }
+            if let s {
+                Rectangle().fill(.white.opacity(0.1)).frame(height: 1)
+                HStack(spacing: 12) { Text("Icon packs from Elgato’s Marketplace appear here once Elgato’s app has installed them.").font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0)
+                    Button("Add Pack…") { s.choosePack() }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fixedSize().help("A .streamDeckIconPack file or an .sdIconPack folder. You can also drop one on the window") }
+            }
+        }.padding(14).frame(width: 400).font(.system(size: 13)).onAppear { if s != nil { packs.load() } }.task(id: q) {
             let w = q; if !w.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
             if Task.isCancelled { return }
             let r = await Task.detached { Symbols.find(w) }.value

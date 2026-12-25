@@ -6,6 +6,14 @@
 
 **Pictures on glass.** A picture with a plain background, which most Elgato icons have, loses the background so its symbol sits on the glass. Choose **Fill the Key** under Picture to show it as it is. Your own pictures work the same way: **Picture…** next to Icon.
 
+**Icon packs.** Click a button, then **All…** next to Icon. Next to Apple's symbols you find the icon packs Elgato's app has on this Mac, also those it installed from the Marketplace. Search them by name or tag. **Add Pack…** takes a `.streamDeckIconPack` file or an `.sdIconPack` folder you downloaded, or drop it on the window. An icon you choose is copied and lies on the glass like your own pictures, or turn on **Fill the Key**. Some details:
+
+- Liquid Deck only reads the packs in Elgato's folder and never changes them. Packs you added yourself can be removed again, buttons keep their icons.
+- **License** shows the terms the author put into the pack.
+- If a pack is encrypted for Elgato's app, you only see its name with a lock.
+- Animated icons are shown as a still picture.
+- An icon can be an SVG, PNG, JPG, GIF or WEBP file of up to 20 MB, a pack up to 300 MB.
+
 **Plugins.** Liquid Deck runs plugins made for Elgato's app, with their own settings page. Choose **Install Elgato Plugin…** and pick a `.streamDeckPlugin` file or an `.sdPlugin` folder. They appear under Plugins in the button library. Imported buttons of a plugin start working once it is installed. Some limits:
 
 - A plugin is a program that runs with your rights. Only install plugins you trust.

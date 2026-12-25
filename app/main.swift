@@ -672,6 +672,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         }
         print("SHOT \(name) \(code)")
     }
+    /// a picture of a panel at a key: in a hidden window of its own, because the real one stays clear in tests
+    func still<V: View>(_ view: V, _ size: NSSize, _ name: String) {
+        let p = AwakeWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        p.titlebarAppearsTransparent = true; p.titleVisibility = .hidden; p.appearance = NSAppearance(named: .darkAqua); p.backgroundColor = NSColor(white: 0.16, alpha: 1); p.isReleasedWhenClosed = false
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { p.standardWindowButton(b)?.isHidden = true }
+        let v = NSHostingView(rootView: view), z = AwakeWindow.zoom
+        if z > 1 { v.safeAreaRegions = []; let big = NSSize(width: size.width * z, height: size.height * z), box = NSView(frame: NSRect(origin: .zero, size: big)); p.setContentSize(big); p.contentView = box; box.setBoundsSize(size); v.frame = NSRect(origin: .zero, size: size); box.addSubview(v) } else { p.contentView = v }
+        p.hideAway(); p.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.shoot(p, name); p.close() }
+    }
     /// window points from the top left: x y, or x y x2 y2 for a drag, or every point of a way
     func mouse(_ a: [Double], way: [(Double, Double)]? = nil, lift: Bool = true, in q: NSWindow? = nil) {
         guard let w = q ?? top else { return }
@@ -766,13 +776,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "parts": for p in top.map(parts) ?? [] { print("PART \(p.role)|\(p.name)|\(p.value.replacingOccurrences(of: "\n", with: " "))|\(Int(p.at.minX)),\(Int(p.at.minY)) \(Int(p.at.width))x\(Int(p.at.height))") }; print("PARTS end")
                     case "typing": print("TYPING \(window?.typing == true)")          // does a text field have the keyboard?
                     case "picker":                                                   // the panel of an empty key in a hidden window, a picture of the real one would be clear
-                        let p = AwakeWindow(contentRect: NSRect(x: 0, y: 0, width: 366, height: 432), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
-                        p.titlebarAppearsTransparent = true; p.titleVisibility = .hidden; p.appearance = NSAppearance(named: .darkAqua); p.backgroundColor = NSColor(white: 0.16, alpha: 1); p.isReleasedWhenClosed = false
-                        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { p.standardWindowButton(b)?.isHidden = true }
-                        let v = NSHostingView(rootView: KeyPicker(s: studio, slot: Int(w[1])!).ignoresSafeArea()), size = NSSize(width: 366, height: 432), z = AwakeWindow.zoom
-                        if z > 1 { v.safeAreaRegions = []; let big = NSSize(width: size.width * z, height: size.height * z), box = NSView(frame: NSRect(origin: .zero, size: big)); p.setContentSize(big); p.contentView = box; box.setBoundsSize(size); v.frame = NSRect(origin: .zero, size: size); box.addSubview(v) } else { p.contentView = v }
-                        p.hideAway(); p.orderFrontRegardless()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.shoot(p, w[2]); p.close() }
+                        still(KeyPicker(s: studio, slot: Int(w[1])!).ignoresSafeArea(), NSSize(width: 366, height: 432), w[2])
+                    case "icons!": let i = Int(w[1])!          // the picker for the icon of a key, the same way: icons! KEY NAME, then what is searched for
+                        if let k = studio.page.own(i) { let v = IconPicker(key: k, s: studio, slot: i, q: w[3...].joined(separator: " ")) { _ in }.foregroundStyle(.white).ignoresSafeArea(); let h = NSHostingView(rootView: v); h.safeAreaRegions = []; still(v, h.fittingSize, w[2]) }
+                    case "pack": switch w[1] {                  // icon packs: list, add FILE, open NAME, find WORDS, remove, wear KEY NAME
+                        case "list": Packs.shared.load { print("PACKS " + Packs.shared.all.map { "\($0.name):\($0.icons.count):\($0.author):\($0.mine ? "mine" : "elgato")\($0.locked ? ":locked" : "")\($0.terms == nil ? "" : ":license")" }.joined(separator: "|") + " tab=\(Packs.shared.all.first { $0.id == Packs.shared.tab }?.name ?? "symbols")") }
+                        case "add": studio.addPack(URL(fileURLWithPath: w[2...].joined(separator: " ")))
+                        case "open": let n = w[2...].joined(separator: " "); Packs.shared.load { Packs.shared.tab = Packs.shared.all.first { $0.name == n }?.id ?? "" }
+                        case "find": let t = DispatchTime.now().uptimeNanoseconds, l = Packs.shared.all.first { $0.id == Packs.shared.tab }?.find(w[2...].joined(separator: " ")) ?? []; print("FOUND \(l.count) " + l.prefix(4).map(\.name).joined(separator: ",") + " ms=\((DispatchTime.now().uptimeNanoseconds - t) / 1_000_000)")
+                        case "remove": if let p = Packs.shared.all.first(where: { $0.id == Packs.shared.tab }) { studio.removePack(p) }
+                        case "worn": let k = studio.page.own(Int(w[2])!); print("WORN \(w[2]) own=\(k?.icon.map(Pictures.isOwn) == true) glass=\(k?.icon.flatMap(Pictures.glass) != nil) full=\(k?.original == true) there=\(k?.icon.map { FileManager.default.fileExists(atPath: $0) } == true)")
+                        default: let l = Packs.shared.all.first { $0.id == Packs.shared.tab }?.icons ?? []; if let i = l.first(where: { $0.name == w[3...].joined(separator: " ").replacingOccurrences(of: " full", with: "") }) { studio.wear(i, fill: w.last == "full", on: Int(w[2])!) } else { print("NO ICON") }
+                        }
                     case "shown": for i in (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []) where i[kCGWindowOwnerPID as String] as? Int32 == getpid() { let b = i[kCGWindowBounds as String] as? [String: Any] ?? [:]; print("SHOWN \(b["X"] ?? 0),\(b["Y"] ?? 0) \(b["Width"] ?? 0)x\(b["Height"] ?? 0) alpha=\(i[kCGWindowAlpha as String] ?? "")") }          // which of our windows somebody could see
                     case "push!": let n = w.dropFirst().joined(separator: " "), l = top.map(parts) ?? []          // a click in the middle of what has this name
                         if let p = l.first(where: { $0.name == n && $0.role == "AXButton" }) ?? l.first(where: { $0.name == n || $0.value == n }) ?? l.first(where: { $0.name.hasPrefix(n) }) { mouse([p.at.midX, p.at.midY], in: p.win) } else { print("NOT THERE \(n)") }

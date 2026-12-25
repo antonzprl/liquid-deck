@@ -116,7 +116,7 @@ run) [[ -d $APP ]] || ./neo build
   echo "Liquid Deck $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") is running";;
 update) ./neo build && ./neo run;;
 test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1 shows them); nothing reaches Spotify, Music, Cider, Wave Link, your light, Claude, the volume or the real Neo
-  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/talk $T/waits $T/looks $T/icons $T/saver $T/painted* $T/easy* $T/songs* $T/players-engine $T/update*; jobs=()
+  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/talk $T/waits $T/looks $T/icons $T/saver $T/painted* $T/packs* $T/easy* $T/songs* $T/players-engine $T/update*; jobs=()
   for mode in live simple; do mkdir -p $T/home-$mode
     ( [[ $mode == live ]] && { export NEO_GLASS=live; p=28301 } || p=28302
       HOME=$T/home-$mode NEO_DATA=$T/home-$mode/data NEO_PX=96 NODE_OPTIONS="--require=\"$ROOT/tests/safe-nodraw.js\"" node tests/engine.js $p $T/walls/std-violet > $T/engine-$mode.txt 2>&1; c=$?; echo "engine, $mode glass: $(tail -1 $T/engine-$mode.txt)"; exit $c ) & jobs+=$!
@@ -153,6 +153,7 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
   mkdir -p $T/saver-files; python3 -I tests/saver.py seed $T/saver-files; sed "s|HERE|$T/saver-files|; s|TURNED|$ROOT/tests/turned.mov|" tests/saver.txt | sim saver > $T/saver.txt; python3 -I tests/saver.py $T/saver.txt $T/saver || bad=1
   sim painted < tests/painted.txt > $T/painted.txt; for b in neo xl plus; do NEO_FAKE=$T/painted NEO_WALLS=$T/walls $T/LiquidDeck --savers $T/painted $b std-sunset '{}'; done > $T/painted-chip.txt 2>&1
   python3 -I tests/painted.py $T/painted.txt $T/painted-chip.txt $T/painted || bad=1
+  python3 -I tests/packs.py seed $T/packs-files; sed "s|HERE|$T/packs-files|" tests/packs.txt | NEO_ICON_PACKS=$T/packs-files/elgato sim packs > $T/packs.txt; python3 -I tests/packs.py $T/packs.txt $T/packs || bad=1
   updates || bad=1
   sim motion < tests/motion.txt > $T/motion.txt; python3 -I tests/motion.py $T/motion.txt || bad=1
   [[ $bad == 0 ]] && echo "ALL TESTS PASSED" || { echo "SOMETHING FAILED, details in .test/"; exit 1; };;
