@@ -23,7 +23,13 @@ Click **Try** and the Stream Deck tips back. Its keys go down when you click the
 
 ## Wallpapers
 
-Add a photo in the page settings, or select "Follows the Sun", click "Use My Own Pictures…" and choose one for each time of day. Sunrise is calculated for your time zone's main city. For exact times, enter your latitude and longitude.
+Choose one in the page settings. The ones with a small play sign in the corner move.
+
+**Your own.** Click **Add…** and choose a picture, an animated GIF or a video (MP4, MOV and whatever else plays in QuickTime). It fills all keys, the Infobar or touch strip and the touch lights, and what is too much is cut off. A video plays without sound, over and over (the first 10 minutes of it), with up to 30 pictures a second. If a video doesn't end the way it begins, the end fades into the beginning. Very light pictures get a little darker, so you can read the buttons. The app keeps its own small copy, so you can move or delete the original. A right-click moves a wallpaper of yours to the Trash.
+
+Moving wallpapers keep your Mac a little busy. They stop when nobody has used the Mac or the Stream Deck for 5 minutes, while the screensaver runs, and in Low Power.
+
+**With the sun.** Select "Follows the Sun", click "Use My Own Pictures…" and choose one for each time of day. They can move too. Sunrise is calculated for your time zone's main city. For exact times, enter your latitude and longitude.
 
 ## Your own icons
 

@@ -32,6 +32,7 @@ final class Motion {
         let m = Walls.moving(w)
         if m == wall && (m == nil || frame?.board === Board.now) { return }
         wall = m; frame = nil
+        q.async { [self] in movers = movers.filter { !($0.value is ClipMover) } }          // a video begins anew with the picture that shows first
         pace()
     }
     /// full or low power
@@ -56,12 +57,12 @@ final class Motion {
         guard let w = wall, !busy else { return }
         held = !allowed() || away
         let state = LivingSky.now().rounded
-        if frame != nil && (held || Power.low && state == sun) { return }
+        if frame != nil && (held || Power.low && (state == sun || !Walls.isBuiltIn(w))) { return }
         busy = true; n += 1; sun = state
-        let b = Board.now, num = n, t = stopped ?? Date().timeIntervalSince(started)
+        let b = Board.now, num = n, t = stopped ?? Date().timeIntervalSince(started), rests = Power.low
         q.async { [self] in
             let t0 = Date()
-            let m = movers[w] ?? Scenery.mover(w); movers = [w: m]
+            let m = movers[w] ?? Scenery.mover(w); movers = [w: m]; (m as? ClipMover)?.rests = rests
             let im = m.frame(b, k: Motion.k, at: t, state)
             var pieces: [String: CGImage] = [:], tall: [Int: CGImage] = [:]
             let cut = Walls.pieces(b, Motion.k), at = Dictionary(cut) { a, _ in a }

@@ -109,7 +109,7 @@ final class Saver {
     // ---------- what is in it ----------
     /// The wallpaper in one piece. Only cut ones are on disk: each piece also fills the gap around it, which only shows bent through the glass
     private static func whole(_ s: Scene, _ b: Board, _ now: Date) -> CGImage? {
-        if s.moves { return Scenery.mover(s.id).frame(b, k: k, at: 0, LivingSky.now(now)) }
+        if s.moves, Walls.isBuiltIn(s.id) { return Scenery.mover(s.id).frame(b, k: k, at: 0, LivingSky.now(now)) }
         let (W, H) = Walls.size(b), g = Glass.context(Int(Double(W) * k), Int(Double(H) * k)), all = CGRect(x: 0, y: 0, width: g.width, height: g.height)
         g.interpolationQuality = .high
         if Walls.isBuiltIn(s.id), let im = Scenery.picture(s.id, b) {
@@ -118,7 +118,7 @@ final class Saver {
         }
         if let im = Glass.load("\(Walls.photos)/\(s.id)/full.jpg") {
             let z = max(CGFloat(g.width) / CGFloat(im.width), CGFloat(g.height) / CGFloat(im.height)), w = CGFloat(im.width) * z, h = CGFloat(im.height) * z
-            g.draw(im, in: CGRect(x: (CGFloat(g.width) - w) / 2, y: (CGFloat(g.height) - h) / 2, width: w, height: h)); let c = Walls.dim(im); if c > 0 { g.setFillColor(CGColor(gray: 0, alpha: c)); g.fill(all) }
+            g.draw(im, in: CGRect(x: (CGFloat(g.width) - w) / 2, y: (CGFloat(g.height) - h) / 2, width: w, height: h)); let c = Walls.dim(s.id, im); if c > 0 { g.setFillColor(CGColor(gray: 0, alpha: c)); g.fill(all) }
             return g.makeImage()
         }
         let parts = Walls.pieces(b, k).compactMap { n, r in Glass.load(s.dir + n + ".png").map { ($0, CGRect(x: r.minX, y: CGFloat(g.height) - r.maxY, width: r.width, height: r.height)) } }

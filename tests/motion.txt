@@ -36,3 +36,47 @@ snap sea1
 wait 1
 snap sea
 motion
+board neo
+wait 2
+photo HERE/pause.gif
+wait 1
+photo HERE/colors.gif
+wait 3
+snap gif1
+wait 1.2
+snap gif
+motion
+photo TURNED
+wait 4
+snap film1
+wait 1
+snap film
+motion
+photo HERE/broken Annas.mov
+wait 1
+window
+wait 1
+shot own
+power low
+wait 1
+snap low1
+wait 1.5
+snap low
+photo HERE/colors.gif
+wait 3
+snap calm
+motion
+shot calm
+power full
+wait 2
+snap on1
+wait 1
+snap on
+board xl
+wait 3
+photo TURNED
+wait 5
+snap xl1
+wait 1
+snap xl
+motion

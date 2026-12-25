@@ -51,12 +51,12 @@ enum OwnSavers {
         CGImageSourceCreateThumbnailAtIndex(s, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 2560] as CFDictionary)
     }
     /// an animated picture. Other files hold several pictures too, a photo with its preview for example
-    private static func moves(_ s: CGImageSource) -> Bool {
+    static func moves(_ s: CGImageSource) -> Bool {
         guard CGImageSourceGetCount(s) > 1, let t = (CGImageSourceGetType(s) as String?).flatMap({ UTType($0) }) else { return false }
         return t == .gif || t == .png || t == .webP
     }
-    /// the video alone: upright, without sound, at most as big as Full HD
-    private static func shrink(_ url: URL, to out: URL) async throws {
+    /// the video alone: upright, without sound, at most as big as Full HD. One with more pictures a second than `most` keeps every second one
+    static func shrink(_ url: URL, to out: URL, most fps: Float = 1000) async throws {
         let file = AVURLAsset(url: url); defer { withExtendedLifetime(file) {} }          // a track doesn't keep its file: without this nothing can be read
         let c = AVMutableComposition()
         guard let v = try await file.loadTracks(withMediaType: .video).first,
@@ -65,11 +65,13 @@ enum OwnSavers {
         try t.insertTimeRange(CMTimeRange(start: all.start, duration: min(all.duration, CMTime(seconds: longest, preferredTimescale: 600))), of: v, at: .zero); t.preferredTransform = turn
         c.naturalSize = CGRect(origin: .zero, size: size).applying(turn).size           // a phone saves upright videos lying down: without this they are cut off
         guard let s = AVAssetExportSession(asset: c, presetName: AVAssetExportPreset1920x1080) else { throw CocoaError(.featureUnsupported) }
-        s.videoComposition = try await AVVideoComposition.videoComposition(withPropertiesOf: c)
+        var how = try await AVVideoComposition.Configuration(for: c); let rate = try await v.load(.nominalFrameRate)
+        if rate > fps + 1 { how.frameDuration = CMTime(seconds: Double(((rate - 0.5) / fps).rounded(.up) / rate), preferredTimescale: 60000); how.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid }          // without the last one the length of a frame is ignored
+        s.videoComposition = AVVideoComposition(configuration: how)
         try await s.export(to: out, as: .mp4)
     }
     /// an animated picture as a video. A short one is repeated, so it doesn't have to start over all the time
-    private static func film(_ s: CGImageSource, to out: URL) async throws {
+    static func film(_ s: CGImageSource, to out: URL) async throws {
         guard let first = picture(s) else { throw CocoaError(.fileReadCorruptFile) }
         let k = min(1, 1920 / Double(max(first.width, first.height))), w = max(2, Int(Double(first.width) * k) / 2 * 2), h = max(2, Int(Double(first.height) * k) / 2 * 2), n = CGImageSourceGetCount(s)
         let waits = (0..<n).map { i -> Double in
@@ -111,20 +113,35 @@ enum OwnSavers {
 /// Reads a video frame by frame, over and over. Without a player: that would keep the Mac's display on. Always on the same thread
 final class Film {
     private let asset: AVURLAsset
-    private var track: AVAssetTrack?, long = 0.0
+    private var track: AVAssetTrack?, skip: Double
+    private(set) var long = 0.0
+    /// the second of the video that was asked for last
+    var position: Double { last - began }
     private var reader: AVAssetReader?, out: AVAssetReaderTrackOutput?
     private var next: CMSampleBuffer?, now: CVPixelBuffer?, began = 0.0, last = 0.0
-    init?(_ url: URL) {
-        asset = AVURLAsset(url: url); let d = DispatchSemaphore(value: 0)
-        Task.detached { [self] in track = try? await asset.loadTracks(withMediaType: .video).first; long = (try? await asset.load(.duration).seconds) ?? 0; d.signal() }
+    private let cover: (Int, Int)?
+    private var size: [String: Any] = [:]
+    /// from: where it begins the first time, afterwards it runs from the start. cover: the frames come just big enough to fill this; the decoder does that for nearly nothing
+    init?(_ url: URL, from: Double = 0, cover: (Int, Int)? = nil) {
+        skip = from; self.cover = cover; asset = AVURLAsset(url: url); let d = DispatchSemaphore(value: 0)
+        Task.detached { [self] in
+            track = try? await asset.loadTracks(withMediaType: .video).first; long = (try? await asset.load(.duration).seconds) ?? 0
+            if let (w, h) = cover, let n = try? await track?.load(.naturalSize), n.width > 0, n.height > 0 {
+                let k = min(1, max(Double(w) / n.width, Double(h) / n.height)); if k < 1 { size = [kCVPixelBufferWidthKey as String: Int((n.width * k).rounded(.up)), kCVPixelBufferHeightKey as String: Int((n.height * k).rounded(.up))] }
+            }
+            // in sRGB like all our pictures, or the video is darker than its own still picture
+            if cover != nil { size[AVVideoColorPropertiesKey] = [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_IEC_sRGB, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2] }
+            d.signal()
+        }
         d.wait(); if track == nil || !(long > 0) { return nil }
     }
     private func open(_ t: Double) -> Bool {
         reader?.cancelReading(); next = nil; out = nil
         guard let track, let r = try? AVAssetReader(asset: asset) else { reader = nil; return false }
-        let o = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferMetalCompatibilityKey as String: true])
+        let o = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferMetalCompatibilityKey as String: true].merging(size) { $1 })
+        if skip > 0 { r.timeRange = CMTimeRange(start: CMTime(seconds: skip, preferredTimescale: 6000), duration: .positiveInfinity) }
         o.alwaysCopiesSampleData = false; r.add(o); guard r.startReading() else { reader = nil; return false }
-        reader = r; out = o; began = t; return true
+        reader = r; out = o; began = t - skip; skip = 0; return true
     }
     /// the frame to show at a time that only ever grows. nil: it cannot be read
     func frame(at t: Double) -> CVPixelBuffer? {

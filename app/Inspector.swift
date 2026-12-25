@@ -593,19 +593,23 @@ struct PagePanel: View {
                     Button { s.edit { $0.wall = w.0 } } label: {
                         VStack(spacing: 4) {
                             RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.clear).frame(height: 46).overlay { if let i = Walls.whole(w.0) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill) } }.clipShape(.rect(cornerRadius: 11, style: .continuous))
-                                .overlay(alignment: .topTrailing) { if Walls.sun(w.0) != nil { Image(systemName: "sun.horizon.fill").font(.system(size: 11)).padding(5) } }
+                                .overlay(alignment: .topTrailing) { HStack(spacing: 3) { if Walls.sun(w.0) != nil { Badge("sun.horizon.fill") }; if Walls.moving(w.0) != nil { Badge("play.fill") } }.padding(4) }
                                 .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(.white, lineWidth: 2.5).opacity(p.wall == w.0 ? 1 : 0))
                             Text(w.1).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.85).foregroundStyle(.white.opacity(p.wall == w.0 ? 1 : 0.62))
                         }
-                    }.buttonStyle(.plain).contextMenu { if w.0.hasPrefix("photo-") { Button("Move Photo to Trash") { s.forget(photo: w.0) } } }
+                    }.buttonStyle(.plain).help(Walls.moving(w.0) == nil ? w.1 : "\(w.1), moves").accessibilityLabel(Walls.moving(w.0) == nil ? w.1 : "\(w.1), moves").accessibilityAddTraits(p.wall == w.0 ? .isSelected : [])
+                        .contextMenu { if w.0.hasPrefix("photo-") { Button("Move to Trash") { s.forget(photo: w.0) } } }
                 }
                 Button { s.choosePhoto() } label: {
                     VStack(spacing: 4) {
                         RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.white.opacity(0.09)).frame(height: 46).overlay { if s.busyPhoto { ProgressView().controlSize(.small) } else { Image(systemName: "photo.badge.plus").font(.system(size: 16)) } }
-                        Text("Add Photo…").font(.system(size: 11)).foregroundStyle(.white.opacity(0.62))
+                        Text("Add…").font(.system(size: 11)).foregroundStyle(.white.opacity(0.62))
                     }
-                }.buttonStyle(.plain).disabled(s.busyPhoto).help("A picture: JPEG, PNG, HEIC and whatever else your Mac can open")
+                }.buttonStyle(.plain).disabled(s.busyPhoto).help("A picture, an animated GIF or a video")
             }
+            if s.busyPhoto { Note("Getting it ready. A long video can take a minute.") }
+            else if let bad = s.badPhoto { Note(bad) }
+            if Walls.moving(p.wall) != nil { MovingNote() }
         }
         if let sun = Walls.sun(p.wall) { SunPanel(s: s, sun: sun) }
         VStack(spacing: 0) {
@@ -627,6 +631,17 @@ struct PagePanel: View {
             .help("Brings the pages of a Stream Deck profile in as new pages")
     }
 }
+/// a small mark in the corner of a wallpaper: it moves, or it follows the sun
+struct Badge: View {
+    let symbol: String
+    init(_ s: String) { symbol = s }
+    var body: some View { Image(systemName: symbol).font(.system(size: 8, weight: .bold)).foregroundStyle(.white).frame(width: 17, height: 17).background(.black.opacity(0.45), in: .circle).overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.5)) }
+}
+/// below the wallpapers while one is chosen that moves
+struct MovingNote: View {
+    @ObservedObject private var power = Power.shared
+    var body: some View { Note(power.why == nil ? "This wallpaper moves, which keeps your Mac a little busy. It stops when nobody has used the Mac or the Stream Deck for 5 minutes, and in Low Power." : "This wallpaper moves, but holds still now because of Low Power.") }
+}
 /// which wallpaper at which time of day
 struct SunPanel: View {
     @ObservedObject var s: Studio
@@ -641,13 +656,14 @@ struct SunPanel: View {
                 HStack(spacing: 8) {
                     ForEach(SunSet.phases, id: \.0) { ph in
                         Menu {
-                            Button("Choose Photo…") { s.choosePhoto(for: sun.id, ph.0) }
+                            Button("Choose Your Own…") { s.choosePhoto(for: sun.id, ph.0) }
                             Divider()
-                            ForEach(s.photos.map { ($0, Walls.name($0)) } + Walls.builtIn, id: \.0) { w in Button(w.1) { s.editSun(sun.id) { $0[ph.0] = w.0 } } }
+                            ForEach(s.photos.map { ($0, Walls.name($0)) } + Walls.builtIn, id: \.0) { w in Button { s.editSun(sun.id) { $0[ph.0] = w.0 } } label: { if Walls.moving(w.0) != nil { Label(w.1, systemImage: "play.fill") } else { Text(w.1) } } }
                         } label: {
                             VStack(spacing: 4) {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.09)).frame(height: 42).overlay { if let i = Walls.whole(sun[ph.0]) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill) } }.clipShape(.rect(cornerRadius: 10, style: .continuous))
                                     .overlay { Image(systemName: ph.2).font(.system(size: 13, weight: .semibold)).shadow(radius: 3) }
+                                    .overlay(alignment: .topTrailing) { if Walls.moving(sun[ph.0]) != nil { Badge("play.fill").padding(3) } }
                                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white, lineWidth: 2).opacity(Walls.phase() == ph.0 ? 1 : 0))
                                 Text(ph.1).font(.system(size: 11)).foregroundStyle(.white.opacity(0.62))
                             }.contentShape(Rectangle())

@@ -59,11 +59,15 @@ enum Scenery {
 extension Scenery {
     /// built-in wallpapers that move, and what draws them; their folder holds a still picture of them for previews and the calculated glass
     static let moving = ["live-sky", "live-sunset"]
-    static func mover(_ n: String) -> Mover { n == "live-sunset" ? NeonSunset() : LivingSky() }
+    static func mover(_ n: String) -> Mover { if Walls.clip(n) != nil { return ClipMover(n) }; return n == "live-sunset" ? NeonSunset() : LivingSky() }
     static func moves(_ n: String) -> Bool { moving.contains(n) }
     static func followsSun(_ n: String) -> Bool { n == "live-sky" }          // its still picture is another one every minute
     /// pictures a second it wants: slow things need few
-    static func fps(_ n: String) -> Double { 12 }
+    static func fps(_ n: String) -> Double {
+        guard let c = Walls.clip(n) else { return 12 }
+        let most = Board.now.keys > 15 ? 15.0 : 30          // 32 keys at 30 pictures a second would take more than a whole core
+        return c.fps / (c.fps / most).rounded(.up)
+    }
 }
 
 /// Living Sky: the sky follows the real sun. Night, dawn or dusk and day blend by how high it stands, the sun moves

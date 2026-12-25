@@ -28,6 +28,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Walls.swift`, `Scenery.swift` | Wallpapers, the sun, drawing the built-in wallpapers (Living Sky too) |
 | `app/NeonSunset.swift` | The wallpapers Neon Sunset (still) and Living Sunset (moving) |
 | `app/Motion.swift` | Wallpapers that move: draws frames, cuts them for the glass room, the window and the touch lights |
+| `app/OwnWalls.swift` | Your own wallpapers that move: takes in a video or an animated picture, and `ClipMover`, which draws its frames |
 | `app/Saver.swift` | Screensavers: draws the whole deck on the graphics chip, cuts it like a wallpaper, sends it to the deck and shows it in the window |
 | `app/Painted.swift`, `PaintedShaders.swift` | The screensavers Blossoms, Neon City, Pixels and Clockwork: where petals and gears are, and the shaders that paint them |
 | `app/SaverLook.swift` | What can be adjusted for each built-in screensaver, and its panel in the settings |
@@ -254,4 +255,7 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 - A bar that fills a field of the strip lies under its text. While the field rests, `StripLayer.bars` draws all of it (`under`), so the sound level doesn't redraw the text 20 times a second. Text that moves does redraw it, 15 times a second: 13 % of a core on an M5.
 - A simulated deck must never open anything on the Mac it runs on: the tests once brought Safari and Mail to the front with every run. Open apps, pages and files only through `Outside` (`Actions.swift`), which prints `WOULD open …` on a simulated deck.
 - `tests/elgato.txt` and `tests/motion.txt` run after the other tests, not beside them: they slow down the others' timing checks.
+- An own moving wallpaper is a photo (`walls/photo-ID/`, with the usual cuts and `full.jpg`) plus `video.mp4` and `clip.json`. So everything that wants a still picture works, also an older version of the app. The video begins at the second `full.jpg` shows (`Clip.at`), or it would jump when a page appears. It gets the same darkness all the time (`Clip.light`), or it would seem to breathe.
+- An export ignores `frameDuration` as long as `sourceTrackIDForFrameTiming` names a track. Frames from `AVAssetReader` are Rec. 709 and look darker than those of `AVAssetImageGenerator` if you call them sRGB: `Film` asks the decoder for sRGB (`AVVideoColorPropertiesKey`). `nominalFrameRate` is an average, a GIF with a pause at its end says 6 instead of 20 (`Walls.pace`).
+- The decoder scales the frames of a video (`Film(cover:)`). Core Graphics did it first and took more than half of the drawing time. Measured on an M5 with a simulated deck at 30 pictures a second: 32 % of a core on the Neo. 32 keys took 110 %, so `Scenery.fps` halves the pictures above 15 keys.
 - A moving wallpaper is never cut into files per frame: `Walls.pieces` cuts each frame in memory, `GlassRoom` puts the pieces under the glass and photographs every key anew. Frames stop while the Mac sleeps, the display is off (no photo comes back), nobody used the Mac or the deck for 5 minutes, or neither a deck nor the window is there.

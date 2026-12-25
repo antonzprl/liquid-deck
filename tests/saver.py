@@ -16,6 +16,9 @@ if sys.argv[1]=='seed':       # made-up files to add: an animated GIF (red, gree
     g=b'GIF89a'+struct.pack('<HHBBB',w,h,0xf6,0,0)+bytes([255,0,0, 0,255,0, 0,0,255])+bytes(125*3)+b'\x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0'
     for c in range(3): g+=b'\x21\xf9\x04\x04'+struct.pack('<H',40)+b'\0\0'+b'\x2c'+struct.pack('<HHHHB',0,0,w,h,0)+lzw(c)
     open(D+'/colors.gif','wb').write(g+b';')
+    p=b'GIF89a'+struct.pack('<HHBBB',w,h,0xf6,0,0)+bytes([255,0,0, 0,255,0, 0,0,255])+bytes(125*3)       # fast, then a long pause
+    for i in range(20): p+=b'\x21\xf9\x04\x04'+struct.pack('<H',300 if i==19 else 5)+b'\0\0'+b'\x2c'+struct.pack('<HHHHB',0,0,w,h,0)+lzw(i%3)
+    open(D+'/pause.gif','wb').write(p+b';')
     def part(k,b): return struct.pack('>I',len(b))+k+b+struct.pack('>I',zlib.crc32(k+b))
     rows=b''.join(b'\0'+bytes([255,120,0])*300+bytes([0,90,255])*300 for _ in range(400))
     open(D+'/halves.png','wb').write(b'\x89PNG\r\n\x1a\n'+part(b'IHDR',struct.pack('>IIBBBBB',600,400,8,2,0,0,0))+part(b'IDAT',zlib.compress(rows))+part(b'IEND',b''))

@@ -1,4 +1,5 @@
-2.39.0
+2.40.0
+Your own moving wallpapers: add a video or an animated GIF and it plays behind all keys. A small play sign marks every wallpaper that moves.
 Music: buttons for Apple Music and Cider with album cover, play and next track. Their songs can also show on the Infobar and the song dial.
 Screensavers: Blossoms, Neon City, Pixels and Clockwork. Wallpapers: Neon Sunset, also as one that moves.
 Dials: bigger bars, your own colors, text in another size, or text that moves. Buttons that move a window to another display and connect an iPad as one.

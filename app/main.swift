@@ -162,9 +162,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         Apps.shared.start()
         Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [unowned self] _ in Apps.shared.ask(sleeping || resting || saving || switching || link == nil ? [] : deck.now.slots.compactMap { k in k?.press == nil ? nil : k.flatMap(Apps.opens) }) }
         Motion.shared.allowed = { [unowned self] in !sleeping && !resting && !saving && !quitting && !switching && room?.live == true && (link != nil || window?.isVisible == true) }
-        Motion.shared.onFrame.append { [unowned self] f in room?.refresh(); if f.n % 4 == 0, Board.now.touch { deck.lights() } }
+        Motion.shared.onFrame.append { [unowned self] f in room?.refresh(); if f.n % max(1, Int(Scenery.fps(f.wall) / 3)) == 0, Board.now.touch { deck.lights() } }
         follow()
-        Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [unowned self] _ in Apps.shared.recheck(); deck.sync(); painter.again(); moved(); strip() }       // the sun
+        Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [unowned self] _ in Apps.shared.recheck(); deck.sync(); follow(); painter.again(); moved(); strip() }       // the sun
         makeMainMenu()
         painter.onStuck = { [weak self] v in DispatchQueue.main.async { if let s = self?.studio, s.stuck != v { s.stuck = v } } }
         painter.onWriteError = { [weak self] in DispatchQueue.main.async { self?.lost("write failed") } }
@@ -501,7 +501,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                  "\(Board.now.name): \(status)\(sleeping || resting ? " (dark)" : saving ? " (screensaver)" : ""), \(layout.layout.pages.count) pages, \(plugins.installed.count) plugins",
                  "Accessibility \(yes(AXIsProcessTrusted())), Input Monitoring \(yes(IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted))",
                  "Spotify login \(c.spotify), usage \(yes(c.usage)), usage check \(yes(c.check)), Claude messages \(yes(c.messages)), add-ons \(AddOn.all.count), Wave Link \(c.wave), Apple Music \(c.music), Cider \(c.cider)",
-                 "Performance \(Prefs.shared.power.rawValue), low power \(Power.shared.why?.rawValue ?? "no"), 3D \(yes(Tilt.works)), live glass \(yes(room?.live == true)), wallpaper \(Walls.builtIn.contains { $0.0 == w } ? w : "own")"]
+                 "Performance \(Prefs.shared.power.rawValue), low power \(Power.shared.why?.rawValue ?? "no"), 3D \(yes(Tilt.works)), live glass \(yes(room?.live == true)), wallpaper \(Walls.builtIn.contains { $0.0 == w } ? w : Walls.moving(w) != nil ? "own, moves" : "own")"]
         if kinds { l.append("Buttons: " + deck.now.slots.prefix(Board.now.keys).map { $0.map { all.contains($0.kind) ? $0.kind : "other" } ?? "-" }.joined(separator: ", ") + ", Infobar " + (BarKind.all.contains { $0.id == deck.now.bar.show } ? deck.now.bar.show : "other")) }
         return l.joined(separator: "\n")
     }
@@ -903,7 +903,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                         Glass.save(g.makeImage()!, w[1]); print("SKIES")
                     case "walls": print("WALLS \(Walls.builtIn.map(\.0) + studio.photos) folder=\(Walls.folder(studio.page.wall))")
                     case "sun": let f = ISO8601DateFormatter(); Walls.place = [Double(w[1])!, Double(w[2])!]; print("SUN", w[3], Walls.phase(f.date(from: w[3])!)); Walls.place = layout.layout.place
-                    case "photo": studio.use(photo: URL(fileURLWithPath: w[1]))
+                    case "photo": let t = Date(); studio.use(photo: URL(fileURLWithPath: w[1...].joined(separator: " "))) { [self] in print("PHOTO \($0 ?? "nothing") moves=\($0.map { Walls.moving($0) != nil } ?? false) clip=\($0.flatMap(Walls.clip).map { "\(Int($0.fps)) \(Int($0.light)) \($0.fade)" } ?? "-") all=\(studio.photos.count) in \(Int(-t.timeIntervalSinceNow * 1000)) ms"); if let id = $0 { studio.edit { $0.wall = id } } }
                     case "page": deck.go(to: Int(w[1])!)
                     case "pick": studio.pick = w[1] == "bar" ? .bar : w[1] == "touch" ? .touch : w[1] == "page" ? .page : w[1] == "dial" ? .dial(Int(w[2])!) : .key(Int(w[1])!); studio.tab = w.count > 2 ? Int(w[2])! : 0
                     case "key": let i = Int(w[1])!, d = Data(w[2...].joined(separator: " ").utf8); studio.edit { $0.slots[i] = try? JSONDecoder().decode(Key.self, from: d) }

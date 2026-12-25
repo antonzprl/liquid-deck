@@ -157,7 +157,7 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
   python3 -I tests/painted.py $T/painted.txt $T/painted-chip.txt $T/painted || bad=1
   python3 -I tests/packs.py seed $T/packs-files; sed "s|HERE|$T/packs-files|" tests/packs.txt | NEO_ICON_PACKS=$T/packs-files/elgato sim packs > $T/packs.txt; python3 -I tests/packs.py $T/packs.txt $T/packs || bad=1
   updates || bad=1
-  sim motion < tests/motion.txt > $T/motion.txt; python3 -I tests/motion.py $T/motion.txt || bad=1
+  sed "s|HERE|$T/saver-files|; s|TURNED|$ROOT/tests/turned.mov|" tests/motion.txt | sim motion > $T/motion.txt; python3 -I tests/motion.py $T/motion.txt $T/motion || bad=1
   [[ $bad == 0 ]] && echo "ALL TESTS PASSED" || { echo "SOMETHING FAILED, details in .test/"; exit 1; };;
 updates) prepare; updates;;
 try) prepare; sim ${2:-try}; echo "Pictures: .test/${2:-try}/";;

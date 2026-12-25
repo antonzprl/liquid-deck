@@ -22,7 +22,7 @@ enum Walls {
     /// drawn by Scenery: the still ones and the ones that move (whose folder holds a still picture of them)
     static func isBuiltIn(_ w: String) -> Bool { builtIn.contains { $0.0 == w } }
     /// the wallpaper that moves right now, if this one does (also inside a sun set)
-    static func moving(_ w: String) -> String? { let n = sun(w)?[phase()] ?? w; return Scenery.moves(n) ? n : nil }
+    static func moving(_ w: String) -> String? { let n = sun(w)?[phase()] ?? w; return Scenery.moves(n) || clip(n) != nil ? n : nil }
     static func sun(_ w: String) -> SunSet? { w == standardSun.id ? standardSun : suns.first { $0.id == w } }
     /// the folder of a wallpaper right now
     static func folder(_ w: String) -> String {
@@ -39,7 +39,7 @@ enum Walls {
         if ready.contains(dir) { return dir }
         if !fm.fileExists(atPath: dir + (calculated ? "/tile/done" : "/bg/done")) {
             guard let im = std ? Scenery.picture(w, b) : Glass.load("\(photos)/\(w)/full.jpg") else { return std ? dir : cut("std-violet", b) }
-            let t = Date(); _ = make(im, dir, b, glass: calculated); log("wallpaper \(w) cut for \(b.name) in \(Int(-t.timeIntervalSinceNow * 1000)) ms")
+            let t = Date(); _ = make(im, dir, b, light: std ? nil : clip(w)?.light, glass: calculated); log("wallpaper \(w) cut for \(b.name) in \(Int(-t.timeIntervalSinceNow * 1000)) ms")
             if b.dials > 0 { try? fm.removeItem(atPath: "\(BASE)/walls-\(b.id)") }          // the old cuts, made by the app itself
         }
         ready.insert(dir)
@@ -121,7 +121,7 @@ enum Walls {
         let (W, H) = size(b), h = 288.0 * Double(H) / Double(W), s = max(288 / Double(im.width), h / Double(im.height)), all = CGRect(x: 0, y: 0, width: 288, height: h)
         let g = Glass.context(288, Int(h)); g.interpolationQuality = .high
         g.draw(im, in: CGRect(x: (288 - Double(im.width) * s) / 2, y: (h - Double(im.height) * s) / 2, width: Double(im.width) * s, height: Double(im.height) * s))
-        let dark = dim(im); if dark > 0 { g.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: dark)); g.fill(all) }
+        let dark = dim(id, im); if dark > 0 { g.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: dark)); g.fill(all) }
         let i = NSImage(cgImage: g.makeImage()!, size: NSSize(width: 144, height: h / 2)); small[key] = i
         return i
     }
@@ -249,12 +249,13 @@ enum Walls {
         let px = small.data!.bindMemory(to: UInt8.self, capacity: 1024)
         return (0..<256).reduce(0.0) { $0 + 0.2126 * Double(px[$1 * 4]) + 0.7152 * Double(px[$1 * 4 + 1]) + 0.0722 * Double(px[$1 * 4 + 2]) } / 256
     }
-    static func dim(_ im: CGImage) -> Double { let l = light(im); return l > 92 ? min(0.6, 1 - 92 / l) : 0 }
+    static func dim(_ im: CGImage) -> Double { dim(light: light(im)) }
+    static func dim(light l: Double) -> Double { l > 92 ? min(0.6, 1 - 92 / l) : 0 }
     /// cuts a picture into keys, filling the whole deck, and calculates their glass
-    static func make(_ im: CGImage, _ dir: String, _ b: Board, glass calc: Bool = true) -> Bool {
+    static func make(_ im: CGImage, _ dir: String, _ b: Board, light known: Double? = nil, glass calc: Bool = true) -> Bool {
         let (W, H) = size(b), s = max(Double(W) / Double(im.width), Double(H) / Double(im.height))
         let g = Glass.context(W, H); g.draw(im, in: CGRect(x: (Double(W) - Double(im.width) * s) / 2, y: (Double(H) - Double(im.height) * s) / 2, width: Double(im.width) * s, height: Double(im.height) * s))
-        let light = Walls.light(im), dark = Walls.dim(im)
+        let light = known ?? Walls.light(im), dark = Walls.dim(light: light)
         if dark > 0 { g.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: dark)); g.fill(CGRect(x: 0, y: 0, width: W, height: H)) }
         let deck = g.makeImage()!
         let all = pieces(b)

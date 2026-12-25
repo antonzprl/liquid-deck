@@ -73,6 +73,7 @@ final class Studio: ObservableObject {
     @Published var shortcuts: [String] = []
     @Published var photos: [String] = Walls.myPhotos()
     @Published var busyPhoto = false
+    @Published var badPhoto: String?                       // why the last file could not be added
     var plugins: PluginHost?
     @Published var trusted = AXIsProcessTrusted()
     @Published var brightness: Double
@@ -331,19 +332,19 @@ final class Studio: ObservableObject {
 
     // ---------- choosing files ----------
     func choosePhoto() {
-        let o = NSOpenPanel(); o.allowedContentTypes = [.image]; o.prompt = "Use Photo"
+        let o = NSOpenPanel(); o.allowedContentTypes = [.image, .movie]; o.prompt = "Use"
         o.begin { [weak self] r in if r == .OK, let u = o.url { self?.use(photo: u) } }
     }
-    func use(photo u: URL, then: ((String) -> Void)? = nil) {
-        let id = page.id
-        busyPhoto = true
-        DispatchQueue.global(qos: .userInitiated).async {
-            let w = Walls.add(photo: u)
-            DispatchQueue.main.async {
-                self.busyPhoto = false
-                guard let w else { NSSound.beep(); return }
-                self.photos = Walls.myPhotos()
+    func use(photo u: URL, then: ((String?) -> Void)? = nil) {
+        let id = page.id, b = Board.now
+        busyPhoto = true; badPhoto = nil
+        Task.detached(priority: .userInitiated) {
+            let w = await Walls.add(u)
+            await MainActor.run {
+                self.busyPhoto = false; self.badPhoto = w == nil ? Walls.trouble() : nil; self.photos = Walls.myPhotos()
+                guard b === Board.now else { return }          // another model meanwhile: its pages are others, the wallpaper is in the list
                 if let then { then(w); return }
+                guard let w else { return }
                 self.store.edit { if let i = $0.pages.firstIndex(where: { $0.id == id }) { $0.pages[i].wall = w } }
             }
         }
@@ -376,14 +377,14 @@ final class Studio: ObservableObject {
     func editSun(_ id: String, _ k: String = "", _ f: (inout SunSet) -> Void) { store.edit(k.isEmpty ? "" : id + k) { l in if let i = l.suns?.firstIndex(where: { $0.id == id }) { f(&l.suns![i]) } } }
     func deleteSun(_ id: String) { store.edit { l in l.suns?.removeAll { $0.id == id }; if l.suns?.isEmpty == true { l.suns = nil }; for i in l.pages.indices where l.pages[i].wall == id { l.pages[i].wall = Walls.standardSun.id } } }
     func choosePhoto(for id: String, _ phase: String) {
-        let o = NSOpenPanel(); o.allowedContentTypes = [.image]; o.prompt = "Use Photo"
-        o.begin { [weak self] r in if r == .OK, let u = o.url { self?.use(photo: u) { w in self?.editSun(id) { $0[phase] = w } } } }
+        let o = NSOpenPanel(); o.allowedContentTypes = [.image, .movie]; o.prompt = "Use"
+        o.begin { [weak self] r in if r == .OK, let u = o.url { self?.use(photo: u) { w in if let w { self?.editSun(id) { $0[phase] = w } } } } }
     }
     func forget(photo w: String) {          // to the Trash, so it can come back
         guard !store.layout.pages.contains(where: { $0.wall == w }), !(store.layout.suns ?? []).contains(where: { s in SunSet.phases.contains { s[$0.0] == w } }) else { NSSound.beep(); return }
         try? FileManager.default.trashItem(at: URL(fileURLWithPath: Walls.photos + "/" + w), resultingItemURL: nil)
         for b in Board.all { try? FileManager.default.trashItem(at: URL(fileURLWithPath: "\(b.cuts)/\(w)"), resultingItemURL: nil) }
-        photos = Walls.myPhotos()
+        Walls.forgetClips(); photos = Walls.myPhotos()
     }
     // ---------- Elgato ----------
     /// starts where Elgato's app keeps its profiles, if it was ever installed
