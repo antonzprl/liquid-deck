@@ -59,6 +59,7 @@ need(k(3,0)[2:3]==['-'] and 'skip' not in sum([s for _,s in w[3][1]],[]) if len(
 need(fr[5:6]==[1],'Next Page: %s'%fr[5:6]); need(k(6,2)==['-','app','app','app','-','-','-','-'],'several things dropped at once: %s'%k(6,2))
 x=re.findall(r'^FOUND (.*)',e,re.M); need(len(x)==5 and x[0]=='vol,wave' and x[1].split(',')[0]=='vol' and x[1].split(',')[-1]=='blank' and x[3]=='focus','search: %s'%x)
 need(re.search(r'^SUGGESTED .* recent=lamp$',e,re.M),'Recent: %s'%re.findall(r'^SUGGESTED .*',e,re.M)); need('|Choose App…|' in e.split('PARTS end')[0] and 'Finish Setting Up' in e,'the card has no button to choose the app')
+need('|macOS refused this|' in e and 'WOULD open the login items' in e,'a refused Open at Login must be explained')
 need(re.findall(r'^TYPED (.*)',e,re.M)[-1:]==['true'],'Escape must end Try'); need(on[7:8] and on[7][-2:]==['Music','Work'],'pages chosen in the welcome got lost: %s'%on[7:8])
 for w,x in (('first',t),('second',u),('third',c),('fourth',e)): need('Fatal' not in x and 'quit' in x,'the %s part crashed'%w)
 print('easy: '+('ok' if not bad else 'FAILED\n  '+'\n  '.join(bad))); sys.exit(bool(bad))

@@ -1,3 +1,3 @@
-2.34.0
+2.34.1
 Easier to use. Click + on an empty key and choose a button or one of your apps right there. Copy, paste, duplicate and delete buttons with the keyboard, drop apps, files and links from the Finder onto keys, and drag pages into a new order.
 The settings have their own window, buttons show what they do first and their colors and glass under Style, and whatever still needs setting up is marked. Undo shows you the page it changed, ⌘F searches the buttons, and ⌥⌘ with the arrows goes through your pages. A welcome with ready-made pages helps new people start.

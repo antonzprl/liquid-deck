@@ -79,3 +79,9 @@ wait .3
 welcome begin no music work
 wait .5
 pages
+settings! general
+wait .6
+click 710 136
+wait .5
+parts
+push! Open Login Items…

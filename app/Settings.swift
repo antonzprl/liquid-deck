@@ -47,11 +47,15 @@ final class Prefs: ObservableObject {
 /// opens by itself when you log in
 enum Login {
     static var on: Bool { SMAppService.mainApp.status == .enabled }
-    static func set(_ v: Bool) {
-        if FAKE != nil { print("WOULD open at login: \(v)"); return }
-        do { if v { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { log("open at login: \(error.localizedDescription)") }
-        if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+    /// false: macOS refused, for example because another copy of the app already opens at login
+    static func set(_ v: Bool) -> Bool {
+        if FAKE != nil { print("WOULD open at login: \(v)"); return ENV["NEO_LOGIN"] != "refused" }
+        var ok = true
+        do { if v { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { ok = false; log("open at login: \(error.localizedDescription)") }
+        if SMAppService.mainApp.status == .requiresApproval { show(); return true }
+        return ok
     }
+    static func show() { if FAKE != nil { print("WOULD open the login items") } else { SMAppService.openSystemSettingsLoginItems() } }
 }
 
 struct GeneralSettings: View {
@@ -60,7 +64,14 @@ struct GeneralSettings: View {
     @ObservedObject private var power = Power.shared
     @State private var login = false                // asked when the page opens: it takes macOS a moment
     var body: some View {
-        Card("Start", "power") { Switch("Open at Login", login) { Login.set($0); login = Login.on }.onAppear { login = Login.on } }
+        Card("Start", "power") {
+            Switch("Open at Login", login) { s.refused = !Login.set($0); login = Login.on }.onAppear { login = Login.on }
+            if s.refused {
+                Dot("macOS refused this", "#ff9f0a")
+                Note("Another copy of Liquid Deck on this Mac may already open at login. You can check that in System Settings.")
+                Button("Open Login Items…") { Login.show() }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.medium)
+            }
+        }
         Card("Performance", "gauge.with.dots.needle.67percent") {
             Picker("", selection: Binding(get: { p.power }, set: { p.power = $0 })) { Text("Automatic").tag(Power.Mode.auto); Text("Full").tag(Power.Mode.full); Text("Low Power").tag(Power.Mode.low) }
                 .pickerStyle(.segmented).labelsHidden().accessibilityLabel("Performance")

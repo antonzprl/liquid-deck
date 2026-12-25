@@ -62,6 +62,7 @@ final class Studio: ObservableObject {
     var fresh = false                                         // the very first start: the welcome may replace the standard pages
     var tabs: [Int: CGRect] = [:]                             // the pages below the deck, by their id
     var strip = CGRect.zero                                   // what you see of them: with many pages some lie outside, below the panels
+    @Published var refused = false                            // macOS said no to Open at Login
     @Published var search = 0                                 // goes up when the search of the library should have the cursor
     var openSettings: (Topic) -> Void = { _ in }, raise: () -> Void = {}, still: () -> Void = {}          // still: no text field has the keyboard
     @Published var barDrag: (kind: String, at: CGPoint)?      // an Infobar from the library

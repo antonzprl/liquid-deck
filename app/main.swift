@@ -509,7 +509,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         w.contentView = v; w.setContentSize(v.fittingSize); w.center(); question = w
         (w as? AwakeWindow)?.hideAway(); w.orderFrontRegardless()                   // in front, but the keyboard stays where it is
     }
-    @objc func toggleLogin() { Login.set(!Login.on) }
+    @objc func toggleLogin() { studio.refused = !Login.set(!Login.on); if studio.refused { showSettings(.general) } }
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
         switch i.action {
         case #selector(toggleLogin): i.state = Login.on ? .on : .off
