@@ -19,6 +19,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/IconRender.swift` | Draws them on the graphics chip the way Apple does |
 | `app/IconDesk.swift`, `IconEditor.swift` | The icon editor: what you are working on and its undo; how it looks |
 | `app/IconFile.swift` | Reads and writes `.icon` files of Apple's Icon Composer |
+| `app/Packs.swift` | Icon packs: the ones Elgato's app has (only read) and added ones (`icon-packs/`), reading them, unpacking a ZIP safely (`Zip`), their part of the icon picker |
 | `app/ElgatoImport.swift` | Reads Elgato profiles and turns Elgato's actions into ours |
 | `app/Plugins.swift`, `PluginPanel.swift` | Runs Elgato plugins over Elgato's WebSocket protocol, and shows their settings pages |
 | `app/LiquidGlass.swift`, `GlassRoom.swift` | Live glass, photographed from a window outside the screen |
@@ -220,6 +221,9 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 - A dial for Wave Link is saved as `wave:` and the channel's id, with the name beside it. `Knob.of` knows the prefix, `Knob.standard` is what a page without own dials gets.
 - Spotify renews its login with a new token each time, so two programs can't share one.
 - Plugins from Elgato's Marketplace are encrypted (the manifest starts with `ELGATO`). Never try to open them: we only say so. Open plugins work.
+- An icon pack is `manifest.json` (Name, Author, Icon, License, a path to a text file; Elgato's docs also spell it Licence), `icons.json` (path inside `icons/`, name, tags) and `icons/` with SVG, PNG, JPG, GIF or WEBP (Elgato's documentation and an open pack on GitHub, 2026-12-25). Whether Elgato encrypts icon packs from its Marketplace like its plugins is unknown, no real one was at hand: what starts with `ELGATO` or can't be read is only named, with a lock. Never copy or unpack from Elgato's folder. A chosen icon goes through `Pictures`, so removing a pack changes no button. Its names stay out of the log, also in errors: only the number of an error.
+- Tests never look into Elgato's real folder: `Packs.elgato` is `NEO_ICON_PACKS` there. `icons! 5 NAME WORDS` takes a picture of the icon picker of key 5 with a search, `pack` does the rest (`tests/packs.py` makes the packs).
+- With scroll bars that are always shown, a grid with fixed columns as wide as the panel sticks out to the left. Use flexible ones.
 - A plugin key's face is a normal custom key for the engine: the plugin's picture goes through `Pictures` (folder `plugin-images/`, tidied) and lands in `look`. Plugins never talk to the engine.
 - Test windows stay outside the screen (`AwakeWindow.hideAway`), all but the clear tip of one corner: without it macOS stops the display link and nothing moves. `NEO_SHOW=1` shows them. Never start `./neo try` while `./neo test` runs.
 - A simulated deck must never open anything on the Mac it runs on: the tests once brought Safari and Mail to the front with every run. Open apps, pages and files only through `Outside` (`Actions.swift`), which prints `WOULD open …` on a simulated deck.

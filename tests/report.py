@@ -8,7 +8,7 @@ if sys.argv[1]=='seed':
     d=sys.argv[2]; os.makedirs(d+'/crashes',exist_ok=True)
     app=['engine started, pid 100','status: Connected','action app: The application “Diary” could not be opened','action shortcut: no shortcut chosen',
          'layout.json: The file “layout.json” couldn’t be saved in the folder “annae”.','plugin com.example-test.weather: weatherman says hunter2 for Anna','plugin com.example-test.weather: Node.js not found',
-         'import: 3 pages from Birthday Plans.streamDeckProfile; Grandma','handoff: com.example-diary.phone (iphone)','settings page: could not load https://example.com/a?token=session99','3D: '+HOME+'/Documents/Diary/x.metal:3 broken','Stream Deck Neo lost: unplugged']
+         'import: 3 pages from Birthday Plans.streamDeckProfile; Grandma','handoff: com.example-diary.phone (iphone)','icon pack: added, 12 icons from Birthday Plans','icon pack: Grandma.sdIconPack could not be moved','settings page: could not load https://example.com/a?token=session99','3D: '+HOME+'/Documents/Diary/x.metal:3 broken','Stream Deck Neo lost: unplugged']
     eng=['helper: mic users besides meter 812: [PrivateApp(1), OtherApp(2)] -> listening: true','spotify connect: playing on Annas Kitchen Speaker (Speaker), volume control yes','claude check: ok',
          'spotify token: 400 {"error":"invalid_grant","refresh_token":"AQBx7f3kLm92QpRt-session99"}','spotify api PUT /me/player/play?device_id=0123456789abcdef0123456789abcdef: 404','lamp: Command failed: /usr/bin/shortcuts run Desk Lamp Bedroom',
          'osascript: 12:34: execution error: Can’t get shortcut "Secret Focus". (-1728)','lamp status: getaddrinfo ENOTFOUND nas.local','lamp: connect ECONNREFUSED 192.168.7.31:8123','lamp: connect to fe80::1c2a:44ff:fe11:2%en0 failed',
@@ -48,7 +48,7 @@ for s in SECRET:
 one=open(d+'/issue-first.txt').read()
 need(one.startswith('The volume button stops working after sleep.\nI expected'),'the words are not first'); need('**Log, times in UTC**' in one and '**Last crash**' in one and 'EXC_BREAKPOINT SIGTRAP' in one,'crash or log missing')
 need('Buttons: app, blank, u5, -, lamp, -, -, -' in one,'kinds of buttons: %s'%re.findall('Buttons.*',one)); need('Buttons:' not in open(d+'/issue-second.txt').read(),'kinds of buttons without asking')
-for s in ['engine started, pid 100','handoff: <app> (iphone)','spotify token: 400 invalid_grant','/me/player/play: 404','execution error: Can’t get shortcut <name>','EADDRINUSE 127.0.0.1:47812','claude check: ok','Command failed: shortcuts','playing on <device> (Speaker)','plugin com.example-test.weather: Node.js not found','(32 more before)','Stream Deck Neo lost: unplugged','$s10LiquidDeck5PowerC4lookyyF']:
+for s in ['engine started, pid 100','handoff: <app> (iphone)','icon pack: added, 12 icons','spotify token: 400 invalid_grant','/me/player/play: 404','execution error: Can’t get shortcut <name>','EADDRINUSE 127.0.0.1:47812','claude check: ok','Command failed: shortcuts','playing on <device> (Speaker)','plugin com.example-test.weather: Node.js not found','(32 more before)','Stream Deck Neo lost: unplugged','$s10LiquidDeck5PowerC4lookyyF']:
     need(s in whole,'too much was taken out: '+s)
 need(r.get('first',(0,'',0))[1]=='Liquid Deck Report.txt' and r.get('second',(0,'',0))[1]=='Liquid Deck Report.txt|Liquid Deck Window.png','files: %s'%r); need(os.path.getsize(d+'/report/Liquid Deck Window.png')>50000,'no picture of the window')
 for n in ('panel','sent','again','settings'): need('SHOT %s 0'%n in t,'no picture: '+n)

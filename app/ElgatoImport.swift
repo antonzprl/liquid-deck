@@ -120,7 +120,7 @@ enum ElgatoImport {
             if let s = st["FontSize"] as? Double, s >= 16 { k.labelSize = min(40, s * 1.4) }          // Elgato counts on a key half as big
         }
         if let im = st["Image"] as? String, !im.isEmpty {
-            let pic = Pictures.file(im, in: c.dir.path) ?? Pictures.file(im, in: c.dir.deletingLastPathComponent().deletingLastPathComponent().path)
+            let pic = Pictures.file(im, in: c.dir.path) ?? Pictures.file(im, in: c.dir.deletingLastPathComponent().deletingLastPathComponent().path) ?? Packs.file(im)
             if let pic, let p = Pictures.add(URL(fileURLWithPath: pic)) { k.icon = p }
         }
         return k

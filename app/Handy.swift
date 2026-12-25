@@ -74,12 +74,13 @@ extension Studio {
     }
 
     // ---------- things from Finder and browsers ----------
-    /// an app, a file, a folder, a picture or a link that was dropped on a key. A profile or a plugin of Elgato's app can land anywhere
+    /// an app, a file, a folder, a picture or a link that was dropped on a key. A profile, a plugin or an icon pack of Elgato's app can land anywhere
     @discardableResult func receive(_ u: URL, at i: Int?) -> Bool {
         let ext = u.pathExtension.lowercased()
         if u.isFileURL {
             if ["streamdeckprofile", "sdprofile"].contains(ext) { importElgato(u); return true }
             if ["streamdeckplugin", "sdplugin"].contains(ext) { installPlugin(u); return true }
+            if PackDrop.takes(u) { addPack(u); return true }
         }
         guard let i else { return false }
         let name = String(FileManager.default.displayName(atPath: u.path).replacingOccurrences(of: ".app", with: ""))

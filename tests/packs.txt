@@ -1,0 +1,94 @@
+window
+wait 1
+key 5 {"kind":"web","press":{"kind":"web","value":"example.com","name":"","code":0,"mods":0}}
+key 6 {"kind":"blank"}
+key 1 {"kind":"blank"}
+key 0 {"kind":"blank"}
+pick 5
+pack list
+wait .6
+icons! 5 symbols
+wait 2.5
+pack open Example Garden
+wait .6
+pack find
+pack find night
+pack find sky tul
+pack find nothing like it
+icons! 5 pack
+wait 1.8
+icons! 5 search flower violet
+wait 1.8
+pack wear 5 Blossom Rose
+wait .8
+pack worn 5
+pack wear 5 Blossom Rose full
+wait .8
+pack worn 5
+shot window
+push! All…
+wait 1
+parts
+push! Fill the Key with the Whole Picture
+wait .4
+pack worn 5
+push! License
+wait .4
+parts
+push! Icons
+wait .4
+push! Daisy Mint
+wait 1
+pack worn 5
+pick 6
+wait .5
+push! All…
+wait 1
+push! Heart Rose
+wait 1
+pack worn 6
+pack open sealed
+wait .5
+icons! 6 sealed
+wait 1.8
+pack add HERE/Rings.streamDeckIconPack
+wait .8
+pack list
+wait .4
+pack find cafe
+pack wear 1 Ring
+wait .5
+pack worn 1
+pack wear 0 Huge
+wait .5
+pack worn 0
+snap keys
+pack add HERE/Outside.streamDeckIconPack
+pack add HERE/Link.streamDeckIconPack
+pack add HERE/Bomb.streamDeckIconPack
+pack add HERE/Sealed.streamDeckIconPack
+pack add HERE/Liar.streamDeckIconPack
+pack add HERE/Broken.streamDeckIconPack
+pack add HERE/Whole.streamDeckIconPack
+receive 5 HERE/Rings.streamDeckIconPack
+wait 1.5
+pack list
+wait .4
+pack remove
+wait .6
+pack list
+pack worn 1
+pack open Example Garden
+wait .4
+pack remove
+wait .4
+pack list
+wait .4
+pack add HERE/Rings.streamDeckIconPack
+wait .8
+pack add HERE/loose
+wait .8
+import HERE/Packed.sdProfile
+wait 1
+pack worn 0
+pack worn 1

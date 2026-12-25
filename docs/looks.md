@@ -25,6 +25,8 @@ Add a photo in the page settings, or select "Follows the Sun", click "Use My Own
 
 ## Your own icons
 
+A button can also wear an icon from an icon pack made for Elgato's app: **All…** next to Icon, see [Coming from Elgato's app](elgato.md).
+
 Click a button, then **Make Your Own Icon…**. Add symbols, text, emoji, shapes, pictures or the icon of an app as layers. Drag them in the big icon to move them, pull a corner to change their size, and drag them in the list to change what is in front. Every layer can be glass, with its own light edge, translucency, blur and shadow. Layers in a group become one piece of glass.
 
 - **Background.** Liquid Glass shows the wallpaper through the icon, like every other button. A color or a gradient makes it look like an app on the home screen.
