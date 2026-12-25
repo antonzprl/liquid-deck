@@ -59,12 +59,15 @@ module.exports = ({ file, data, conf, log, show, nudge, used, seen, mac = () => 
   const today = () => { const d = dayOf(now()); if (d !== day) { day = d; tasks = oops = 0; } };
 
   // ---------- what Claude Code is doing ----------
-  const sessions = new Map();          // id -> { at, busy: since when, tool, toolAt, ended, squeezed, app, agents: id -> last sign, asks: who needs you ("" is the main one) -> since when }
+  const sessions = new Map();          // id -> { at, busy: since when, tool, toolAt, ended, squeezed, app, agents: id -> last sign, asks: who needs you ("" is the main one, "?" if nobody said) -> { at, kind: which tool waits } }
   let taps = 0, tapped = 0, tappedOn = "";
   let act = null, touch = null, ready = 0, lastAt = now(), outOf = 0, last = null;        // act: what just happened, for a few seconds
   const play = (id, s, sec) => { act = { id, s, until: now() + sec * 1000 }; };
   let hurt = 0, hurtBy = null, reads = [];          // when something broke last and where, when he read something
   const broke = (s, t) => { today(); oops++; hurt = t; hurtBy = s; save(); };
+  const ask = (s, who, kind, t) => s.asks.set(who, { at: t, kind });
+  /// several tools run at once: a question is over when its own tool is done, or when the one who asked goes on (not in the same moment)
+  const answered = (s, who, ev, kind, t) => { const q = s.asks.get(who); if (q && (ev === "tool" ? t - q.at > 1500 : !kind || !q.kind || q.kind === kind)) s.asks.delete(who); if (ev !== "tool" || !who) s.asks.delete("?"); };
   function heard(ev, id, kind, app, agent) {
     if (!id || typeof id !== "string") return;
     const t = now(); let s = sessions.get(id);
@@ -73,26 +76,26 @@ module.exports = ({ file, data, conf, log, show, nudge, used, seen, mac = () => 
     if (ev !== "end") last = s;
     if (ev !== "squeeze") s.squeezed = false;
     if (agent && ev !== "agent" && ev !== "agentend") {        // a subagent: only a sign of life, the main one may be done already
-      s.agents.set(agent, t); if (ev === "asks" || (ev === "tool" && kind === "asks")) s.asks.set(agent, t); else s.asks.delete(agent);
+      s.agents.set(agent, t); if (ev === "asks" || (ev === "tool" && kind === "asks")) ask(s, agent, kind, t); else if (/^(tool|done|broke)$/.test(ev)) answered(s, agent, ev, kind, t);
       return tick();
     }
     const work = () => { if (!s.busy) s.busy = t; if (act && act.s === s && act.id !== "failed") act = null; ready = 0; outOf = 0; };
     switch (ev) {
       case "hello": if (kind !== "compact") play("hello", s, 5); break;
-      case "prompt": if (act && act.s === s) act = null; s.busy = 0; s.asks.delete(""); s.tool = null; work(); break;
-      case "tool": work(); if (kind === "reading" || kind === "searching") reads = [...reads.slice(-7), t]; if (kind === "asks") s.asks.set("", t); else s.asks.delete(""); s.tool = kind; s.toolAt = t; s.ended = 0; break;
-      case "done": s.asks.delete(""); s.ended = t; break;
-      case "broke": s.asks.delete(""); s.ended = t; if (s.busy) { broke(s, t); play("failed", s, 3); } break;
-      case "asks": if (kind !== "note" || !s.asks.size) s.asks.set("", t); break;          // a message never says who asks, and comes after the question
+      case "prompt": if (act && act.s === s) act = null; s.busy = 0; s.asks.delete(""); s.asks.delete("?"); s.tool = null; work(); break;
+      case "tool": work(); if (kind === "reading" || kind === "searching") reads = [...reads.slice(-7), t]; if (kind === "asks") ask(s, "", kind, t); else answered(s, "", ev, kind, t); s.tool = kind; s.toolAt = t; s.ended = 0; break;
+      case "done": answered(s, "", ev, kind, t); s.ended = t; break;
+      case "broke": answered(s, "", ev, kind, t); s.ended = t; if (s.busy) { broke(s, t); play("failed", s, 3); } break;
+      case "asks": if (kind !== "note") ask(s, "", kind, t); else if (!s.asks.size) ask(s, "?", "", t); break;          // a message never says who asks, and comes after the question
       case "agent": s.agents.set(agent || "?", t); break;
-      case "agentend": s.agents.delete(agent || "?"); s.asks.delete(agent); break;
+      case "agentend": s.agents.delete(agent || "?"); s.asks.delete(agent); s.asks.delete("?"); break;
       case "squeeze": s.squeezed = true; break;
       case "stop": {
-        const was = s.busy; s.busy = 0; s.asks.delete(""); s.tool = null;
+        const was = s.busy; s.busy = 0; s.asks.delete(""); if (!s.agents.size) s.asks.delete("?"); s.tool = null;
         if (!was || s.agents.size) break;                    // others still work for it
         today(); tasks++; save(); if (told) told(); { const big = tasks === 25 ? "medal" : tasks === 50 ? "statue" : tasks % 10 ? "" : "trophy"; play(big && drawable(big) ? big : "finished", s, big ? 12 : 8); } ready = t; break;
       }
-      case "fail": s.busy = 0; s.asks.delete(""); s.tool = null; if (kind === "limit") outOf = t; else { broke(s, t); play("failed", s, 8); } break;
+      case "fail": s.busy = 0; s.asks.delete(""); if (!s.agents.size) s.asks.delete("?"); s.tool = null; if (kind === "limit") outOf = t; else { broke(s, t); play("failed", s, 8); } break;
       case "stopped": s.busy = 0; s.asks.clear(); s.tool = null; s.agents.clear(); play("stopped", s, 6); break;
       case "end": sessions.delete(id); if (act && act.s === s && act.id === "hello") act = null; break;         // what it finished is still worth a jump
       default: return;
@@ -163,7 +166,7 @@ module.exports = ({ file, data, conf, log, show, nudge, used, seen, mac = () => 
   function what(t) {
     if (touch && t < touch.until) return [touch.id]; touch = null;
     const l = [...sessions.values()].sort((a, b) => b.at - a.at);
-    const ask = l.find((s) => [...s.asks.values()].some((at) => t - at < 120 * MIN)); if (ask) return ["needs", ask];
+    const ask = l.find((s) => [...s.asks.values()].some((q) => t - q.at < 120 * MIN)); if (ask) return ["needs", ask];
     if (act && t < act.until && !(free && /^(hello|stopped)$/.test(act.id))) return [act.id, act.s]; if (act && t >= act.until) act = null;
     if (free && trips.out && mac() !== "listening") return ["brb", null];
     if (glance && t < glance.until && mac() !== "listening") return [glance.id]; glance = null;

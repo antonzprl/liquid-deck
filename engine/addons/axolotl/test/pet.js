@@ -42,6 +42,13 @@ say("prompt"); say("stop"); say("end"); is("finished", 1, "a session that ends r
   ev("prompt"); ev("agent", "", "a"); ev("agent", "", "b"); assert.equal(ev("asks"), "needs"); assert.equal(ev("tool", "reading", "a"), "needs", "a step of a subagent answers nothing"); assert.notEqual(ev("done"), "needs");
   assert.equal(ev("asks", "", "a"), "needs"); ev("asks", "note"); assert.equal(ev("tool", "reading", "b"), "needs"); assert.equal(ev("stop"), "needs", "the main one is done, a subagent still asks"); assert.notEqual(ev("done", "", "a"), "needs", "answered, and the message about it left nothing");
   ev("asks", "", "b"); assert.notEqual(ev("agentend", "", "b"), "needs"); ev("prompt"); ev("asks"); q.forget(); assert(!["needs", "thinking"].includes(q.state()), "switched off"); q.keys.clear(); q.run(); }
+// several tools at once, and a question only a message told about
+{ const q = make(), ev = (e, k = "", a = "", sec = 0) => { t += sec * 1000; q.heard(e, "x", k, "com.example.term", a); q.tick(); return q.state(); }; q.keys.add("k"); t += 60e3;
+  ev("prompt"); ev("tool", "web"); ev("asks", "web"); assert.equal(ev("tool", "reading"), "needs", "sent together"); assert.equal(ev("done", "reading"), "needs", "the other tool answers nothing"); assert.notEqual(ev("done", "web"), "needs");
+  ev("tool", "web"); ev("asks", "web"); assert.notEqual(ev("tool", "reading", "", 3), "needs", "refused, and it goes on");
+  ev("agent", "", "a"); ev("tool", "web", "a"); ev("asks", "web", "a"); assert.equal(ev("done", "reading", "a"), "needs"); ev("asks", "note"); assert.notEqual(ev("done", "web", "a"), "needs");
+  ev("tool", "plug", "a"); assert.equal(ev("asks", "note"), "needs"); assert.notEqual(ev("done", "plug", "a"), "needs", "a dialog of a subagent, known only from the message");
+  ev("stop"); ev("asks", "web", "a"); ev("asks", "note"); ev("done", "web", "a"); ev("agentend", "", "a"); assert.notEqual(q.state(), "needs"); ev("prompt"); assert.equal(ev("asks", "note"), "needs"); assert.notEqual(ev("stop"), "needs"); q.keys.clear(); q.run(); }
 // two of them on a page, and the button of a trip that goes away
 { const seen = {}, calls = [], tr = { out: false, home: "", start(c) { this.out = true; this.home = c; return true; }, finish(...a) { calls.push(a); this.out = false; }, back() {}, onTrick() {} };
   const q = Pet({ file: path.join(__dirname, "character.js"), data: D + "-two", conf, log: () => {}, show: (k, l) => seen[k] = l[0].d, nudge: () => {}, used: () => 0, seen: () => false, now: () => t, random: () => 0.9, trips: tr });

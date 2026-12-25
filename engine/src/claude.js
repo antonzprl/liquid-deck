@@ -107,10 +107,13 @@ exit 0
   const runs = (p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } }, program = () => programs()[0];
   /// the oldest Claude Code on this Mac ("2.1.341"), null if one of them doesn't say or there is none. Read from where it lies, never started for it
   function version() {
-    const l = programs().map((p) => {
+    const home = path.dirname(HOME), nvm = path.join(home, ".nvm", "versions", "node"); let nodes = []; try { nodes = fs.readdirSync(nvm).map((n) => path.join(nvm, n, "bin")); } catch {}
+    const more = [path.join(HOME, "local"), ...[".npm-global", ".bun", ".volta"].map((d) => path.join(home, d, "bin")), ...nodes].map((d) => path.join(d, "claude")).filter(runs);
+    const l = [...programs(), ...more].map((p) => {
       try {
-        const real = fs.realpathSync(p), m = real.match(/\d+\.\d+\.\d+/g); if (m) return m.pop();
-        for (let d = path.dirname(real), i = 0; i < 3; i++, d = path.dirname(d)) { const f = path.join(d, "package.json"); if (fs.existsSync(f)) { const j = JSON.parse(fs.readFileSync(f, "utf8")); return /claude-code/.test(j.name) && /^\d+\.\d+\.\d+/.test(j.version) ? j.version : null; } }
+        const real = fs.realpathSync(p), m = real.match(/\/(?:claude\/versions|claude-code(?:@[^/]*)?)\/(\d+\.\d+\.\d+)(?:\/|$)/); if (m) return m[1];          // other numbers in the path belong to Node
+        for (let d = path.dirname(real), i = 0; i < 3; i++, d = path.dirname(d)) for (const f of [path.join(d, "node_modules", "@anthropic-ai", "claude-code", "package.json"), path.join(d, "package.json")]) if (fs.existsSync(f)) {
+          const j = JSON.parse(fs.readFileSync(f, "utf8")); return /claude-code/.test(j.name) && /^\d+\.\d+\.\d+/.test(j.version) ? j.version : null; }
       } catch {} return null;
     });
     return l.length && l.every(Boolean) ? l.sort((a, b) => a.localeCompare(b, "en", { numeric: true }))[0] : null;

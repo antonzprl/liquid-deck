@@ -39,5 +39,12 @@ const ask = () => new Promise((r) => k.c.ask(r));
   pretend(`[ -z "$ANTHROPIC_API_KEY" ] || exit 1\ncase "$*" in *--no-session-persistence*) ;; *) exit 1;; esac\necho '{"type":"system"}'\necho '{"type":"rate_limit_event","rate_limit_info":{"unifiedWindows":{"five_hour":{"utilization":0.87,"resetsAt":${Math.floor(Date.now() / 1000) + 900}},"seven_day":{"utilization":0.36,"resetsAt":${Math.floor(Date.now() / 1000) + 9000}}}}}'\n`);
   assert.equal(await ask(), ""); assert.deepEqual([k.c.usage().five_hour.utilization, k.c.usage().seven_day.utilization], [87, 36]);
   pretend("exit 1\n"); assert(await ask()); assert.equal(k.c.usage().five_hour.utilization, 87, "a failed check keeps the last numbers");
+  // which Claude Code is there: the oldest one counts, and Node's number in the path is not its own
+  { const v = home("{}"), H = process.env.HOME, pack = (d, ver) => { const f = path.join(H, d, "node_modules/@anthropic-ai/claude-code"); fs.mkdirSync(f, { recursive: true }); fs.writeFileSync(path.join(f, "package.json"), JSON.stringify({ name: "@anthropic-ai/claude-code", version: ver })); fs.writeFileSync(path.join(f, "cli.js"), ""); fs.chmodSync(path.join(f, "cli.js"), 0o755); return path.join(f, "cli.js"); };
+    const at = (d, to) => { fs.mkdirSync(path.join(H, d), { recursive: true }); fs.symlinkSync(to, path.join(H, d, "claude")); };
+    fs.mkdirSync(path.join(H, ".local/share/claude/versions"), { recursive: true }); const now = path.join(H, ".local/share/claude/versions/1.0.90"); fs.writeFileSync(now, ""); fs.chmodSync(now, 0o755); at(".local/bin", now); assert.equal(v.c.version(), "1.0.90");
+    at(".nvm/versions/node/v22.3.0/bin", pack(".nvm/versions/node/v22.3.0/lib", "1.0.50")); assert.equal(v.c.version(), "1.0.50");
+    pack(".claude/local", "1.0.9"); fs.writeFileSync(path.join(H, ".claude/local/claude"), "#!/bin/sh\n"); fs.chmodSync(path.join(H, ".claude/local/claude"), 0o755); assert.equal(v.c.version(), "1.0.9");
+    fs.writeFileSync(path.join(T, "claude.js"), ""); fs.chmodSync(path.join(T, "claude.js"), 0o755); at(".volta/bin", path.join(T, "claude.js")); assert.equal(v.c.version(), null, "one that doesn't say"); }
 console.log("claude connection: ok, settings restored exactly");
 })().catch((e) => { console.log("claude connection: FAILED " + e.message); process.exit(1); });

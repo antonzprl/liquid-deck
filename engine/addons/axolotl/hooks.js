@@ -2,8 +2,8 @@
 // It says what kind of step it is, never which command, file, tool of yours or message. The app writes it into Claude Code's settings (api.claude.hook).
 const PORT = 47811;
 // The third is the version of Claude Code that brought it, if that was not long ago: up to 2.1.100 a name it did not know made it ignore the whole settings.json
-const events = [["SessionStart", "hello"], ["UserPromptSubmit", "prompt"], ["PreToolUse", "tool"], ["PostToolUse", "done"], ["PostToolUseFailure", "broke", "2.1.119"], ["PermissionRequest", "asks"], ["Notification", "note"],
-  ["SubagentStart", "agent"], ["SubagentStop", "agentend"], ["PreCompact", "squeeze"], ["Stop", "stop"], ["StopFailure", "fail", "2.1.78"], ["Interrupt", "stopped", "2.1.335"], ["SessionEnd", "end"]];
+const events = [["SessionStart", "hello"], ["UserPromptSubmit", "prompt"], ["PreToolUse", "tool"], ["PostToolUse", "done"], ["PostToolUseFailure", "broke", "2.1.119"], ["PermissionRequest", "asks", "2.0.45"], ["Notification", "note"],
+  ["SubagentStart", "agent", "2.0.43"], ["SubagentStop", "agentend"], ["PreCompact", "squeeze"], ["Stop", "stop"], ["StopFailure", "fail", "2.1.78"], ["Interrupt", "stopped", "2.1.335"], ["SessionEnd", "end"]];
 const text = `#!/bin/bash
 # Liquid Deck: tells the Axolotl what kind of work Claude Code does. Switch it off in Liquid Deck under Connections.
 export LC_ALL=C
@@ -11,7 +11,7 @@ input=$(/usr/bin/head -c 6000; /bin/cat >/dev/null)
 get() { k="\\"$1\\":\\""; v=; case $input in *"$k"*) v=\${input#*"$k"}; v=\${v%%'"'*};; esac; }
 get session_id; id=$v; get agent_id; agent=$v; ev=$1 kind=
 case $ev in
-tool) get tool_name
+tool|asks|done|broke) get tool_name
   case $v in
   Bash) get command; case " $v " in
     *"git push"*|*"gh release"*|*"npm publish"*|*deploy*) kind=push;;

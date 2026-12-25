@@ -22,6 +22,9 @@ module.exports = (api) => {
       api.claude.hook(want ? { ...hook, events: known(api.claude.version()) } : hook, !!want);
       hears = on(); if (!hears) pet.forget();
     },
-    tell() { const n = pet.count(); return { on: on(), found: api.claude.found(), options: { stay: pet.stays() }, rows: [...(on() ? [["Finished Today", String(n.tasks)]] : []), ["Surprises Seen", `${n.seen} of ${n.of}`], ["Tricks With Other Buttons", `${n.tricks} of ${Object.keys(trips.TRICKS).length}`]] }; },
+    tell() {                     // settings.json can be repaired or put back while we run
+      const n = pet.count(), o = on(); if (o && !hears) { hears = true; api.claude.rehook(hook); }
+      return { on: o, found: api.claude.found(), options: { stay: pet.stays() }, rows: [...(o ? [["Finished Today", String(n.tasks)]] : []), ["Surprises Seen", `${n.seen} of ${n.of}`], ["Tricks With Other Buttons", `${n.tricks} of ${Object.keys(trips.TRICKS).length}`]] };
+    },
   };
 };
