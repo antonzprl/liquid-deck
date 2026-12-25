@@ -79,10 +79,14 @@ final class NeonSunset: Mover {
         // clouds: long and thin, lit from below by the sun
         clouds = (0..<8).map { i in
             let u = Double(i) / 7, cw = 340 + 420 * next(), ch = 26 + 34 * (1 - u) + 14 * next(), c = Glass.context(Int(cw * f) + 1, Int(ch * f) + 1); c.scaleBy(x: f, y: f)
-            for (up, col, a) in [(0.10, ["#ff7a68", "#ff8f62"][i % 2], 0.95), (0.0, u > 0.55 ? "#c43d86" : "#6d2a8c", 1.0)] {        // the glowing edge, then the body, a little higher
+            for (up, col, a) in [(0.10, ["#ff7a68", "#ff8f62"][i % 2], 0.95), (0.0, u > 0.55 ? "#c43d86" : "#6d2a8c", 1.0)] {        // the glowing edge, then the body, a little higher. Each is one shape, or the ovals show where they overlap
+                c.saveGState(); c.setAlpha(a * 0.8); c.beginTransparencyLayer(auxiliaryInfo: nil); c.setFillColor(Scenery.color(col))
                 for j in 0..<16 { let x = (0.08 + 0.84 * (Double(j) + next()) / 16) * cw, big = sin((x / cw) * .pi), ww = cw * (0.10 + 0.12 * next()), hh = ch * (0.18 + 0.44 * big) * (0.7 + 0.5 * next())
-                    c.setFillColor(Scenery.color(col, a * (0.30 + 0.30 * big))); c.fillEllipse(in: CGRect(x: x - ww / 2, y: ch * (0.44 - up) - hh / 2 + ch * 0.10, width: ww, height: hh)) }
+                    c.fillEllipse(in: CGRect(x: x - ww / 2, y: ch * (0.44 - up) - hh / 2 + ch * 0.10, width: ww, height: hh)) }
+                c.endTransparencyLayer(); c.restoreGState()
             }
+            c.setBlendMode(.destinationIn)          // thinner towards both ends
+            c.drawLinearGradient(CGGradient(colorsSpace: c.colorSpace, colors: [0.0, 0.85, 1, 0.85, 0].map { CGColor(srgbRed: 0, green: 0, blue: 0, alpha: $0) } as CFArray, locations: [0.02, 0.3, 0.5, 0.7, 0.98])!, start: .zero, end: CGPoint(x: cw, y: 0), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
             let soft = Glass.context(c.width, c.height); soft.interpolationQuality = .high
             let low = Glass.context(max(2, c.width / 5), max(2, c.height / 5)); low.draw(c.makeImage()!, in: CGRect(x: 0, y: 0, width: low.width, height: low.height)); soft.draw(low.makeImage()!, in: CGRect(x: 0, y: 0, width: c.width, height: c.height))
             return Cloud(image: Self.upright(soft.makeImage()!), x: next() * W, y: H * (0.10 + 0.40 * u) - ch / 2, w: cw, h: ch, speed: 2.2 + 2.6 * (1 - u) * (0.6 + next()))
