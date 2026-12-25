@@ -759,7 +759,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                         let p = AwakeWindow(contentRect: NSRect(x: 0, y: 0, width: 366, height: 432), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
                         p.titlebarAppearsTransparent = true; p.titleVisibility = .hidden; p.appearance = NSAppearance(named: .darkAqua); p.backgroundColor = NSColor(white: 0.16, alpha: 1); p.isReleasedWhenClosed = false
                         for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { p.standardWindowButton(b)?.isHidden = true }
-                        p.contentView = NSHostingView(rootView: KeyPicker(s: studio, slot: Int(w[1])!).ignoresSafeArea()); p.hideAway(); p.orderFrontRegardless()
+                        let v = NSHostingView(rootView: KeyPicker(s: studio, slot: Int(w[1])!).ignoresSafeArea()), size = NSSize(width: 366, height: 432), z = AwakeWindow.zoom
+                        if z > 1 { v.safeAreaRegions = []; let big = NSSize(width: size.width * z, height: size.height * z), box = NSView(frame: NSRect(origin: .zero, size: big)); p.setContentSize(big); p.contentView = box; box.setBoundsSize(size); v.frame = NSRect(origin: .zero, size: size); box.addSubview(v) } else { p.contentView = v }
+                        p.hideAway(); p.orderFrontRegardless()
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.shoot(p, w[2]); p.close() }
                     case "shown": for i in (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []) where i[kCGWindowOwnerPID as String] as? Int32 == getpid() { let b = i[kCGWindowBounds as String] as? [String: Any] ?? [:]; print("SHOWN \(b["X"] ?? 0),\(b["Y"] ?? 0) \(b["Width"] ?? 0)x\(b["Height"] ?? 0) alpha=\(i[kCGWindowAlpha as String] ?? "")") }          // which of our windows somebody could see
                     case "push!": let n = w.dropFirst().joined(separator: " "), l = top.map(parts) ?? []          // a click in the middle of what has this name

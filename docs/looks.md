@@ -4,7 +4,10 @@
 
 ## Buttons and dials
 
-- **Drag and drop.** Pull buttons and Infobars from the library onto the Neo. Everything saves by itself and can be undone.
+- **Click the + on an empty key** and choose a button or one of your apps right there. Or pull buttons and Infobars from the library onto the deck, and apps, files, folders and links from the Finder or a browser. Everything saves by itself and can be undone.
+- **Edit from the Stream Deck.** While the window is in front in Edit, hold a key for a moment and its button is chosen. An empty key opens the list of buttons.
+- **Copy, paste, duplicate, delete** with the keyboard or a right-click. Drag a button onto a page below to move it there.
+- **Pages.** Drag them into another order, double-click one to rename it, right-click New Page for ready-made ones. ⌥⌘ with the arrows goes through them.
 - **Your own buttons.** Open apps and websites, run Apple Shortcuts, press hotkeys, type text, or do several things in a row. Each with its own icon, color and name, and different actions for press, hold and double press. A button that opens an app is the app's real icon, or a symbol on glass if you prefer. Under Style the icon can also be Dark, Clear or Tinted in any color, as on the home screen of an iPhone.
 - **Dials and touch strip.** On the + models every dial has its own piece of glass on the strip. Turn it and the glass grows into a big slider: volume, Spotify, focus timer, pages, brightness, and the channels of Elgato Wave Link.
 
@@ -32,10 +35,10 @@ Your icons are kept in one list, so you can use the same one on several buttons.
 
 ## Settings
 
-Click the gear at the top of the window, or press ⌘,.
+Click the gear at the top of the window, or press ⌘,. They have a window of their own.
 
 **Performance.** Low Power is for Macs that struggle with the 3D view and moving wallpapers. The glass on the keys stays, but moving wallpapers hold still, the Stream Deck in Try is drawn more simply, and animations are less smooth. **Automatic** switches it on while your Mac is in Low Power Mode, gets hot or can't keep up, and if you like, whenever it runs on battery. You can also always use Full or Low Power, or switch off the 3D view.
 
-**Screensaver.** When nobody uses the Mac or the Stream Deck for a while, the whole deck becomes one picture. **Clock** shows the time in big digits of glass, **Drops** lets drops of glass float over your wallpaper and flow together, **Silk** moves colored cloth. You can also add your own picture, animated GIF or video: it fills the whole deck, and a video plays without sound, over and over (the first 10 minutes of it). They run across every key, the Infobar or touch strip and the touch lights. The first press only brings your buttons back. Choose one behind the gear and press Start Now to see it. It is off until you do. **Adjust** below it changes how it looks, also while it runs: the bending, frost, edge light, rainbow edge and tint of the glass and how dark the wallpaper gets, the thickness of the digits and the date, the number, size and speed of the drops, and the colors, folds and light of the silk.
+**Screensaver.** When nobody uses the Mac or the Stream Deck for a while, the whole deck becomes one picture. **Clock** shows the time in big digits of glass, **Drops** lets drops of glass float over your wallpaper and flow together, **Silk** moves colored cloth. You can also add your own picture, animated GIF or video: it fills the whole deck, and a video plays without sound, over and over (the first 10 minutes of it). They run across every key, the Infobar or touch strip and the touch lights. The first press only brings your buttons back. Choose one under Screensaver and press Start Now to see it. It is off until you do. **Adjust** below it changes how it looks, also while it runs: the bending, frost, edge light, rainbow edge and tint of the glass and how dark the wallpaper gets, the thickness of the digits and the date, the number, size and speed of the drops, and the colors, folds and light of the silk.
 
 **Turn Off When Away.** The keys go dark after 5 minutes to 2 hours without anyone using the Mac or the Stream Deck. The first press turns them back on and does nothing else. They stay on while the focus timer runs. A Stream Deck also has a sleep timer of its own, which Elgato's app sets. Liquid Deck switches it off while it runs, so only this setting counts.

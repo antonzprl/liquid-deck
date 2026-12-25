@@ -2,7 +2,7 @@
 
 # Connections
 
-Click **Connections** at the top of the window. Everything there is optional and off at first. Buttons that need one say "Set Up" until it is done.
+Click the gear at the top of the window, then **Connections**. Everything there is optional and off at first. Buttons that need one are marked with an orange exclamation mark until it is done, and say what is missing.
 
 **Spotify.** Covers, play and skip work with the Spotify app on your Mac, without logging in. To also control music playing on your phone or a speaker, you need Spotify Premium and your own free Spotify app, because Spotify limits how many people can share one:
 

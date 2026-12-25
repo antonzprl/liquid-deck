@@ -17,6 +17,7 @@
 
 - **Real Liquid Glass on the keys.** Every button bends the wallpaper behind it and swells when you press it. Frost, depth, edges, light and color can be adjusted.
 - **Try before you plug in.** Every model is there in 3D. Turn it with the mouse, press its keys, turn its dials, even without owning one.
+- **Easy to set up.** Click the + on a key and choose a button or an app, or drop one from the Finder. Start with ready-made pages for music, work or streaming.
 - **Your own buttons.** Open apps and websites, run Shortcuts, press hotkeys, type text, or do several things in a row, with different actions for press, hold and double press. With real app icons, or [icons you build from layers of glass](docs/looks.md#your-own-icons).
 - **Volume, music, timer.** A volume slider across two keys, Spotify with album covers, a focus timer. On the + models, dials with glass that grows into a big slider.
 - **[Wallpapers and screensavers](docs/looks.md).** One picture across all keys, your own photos, or a set that follows the sun. A big glass clock, floating drops or your own video while you're away.
