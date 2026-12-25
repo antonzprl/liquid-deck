@@ -47,7 +47,7 @@ final class Motion {
     func reset() { let w = wall; wall = nil; frame = nil; timer?.invalidate(); timer = nil; if let w { follow(w) } }
     /// someone used the deck or the Mac
     func poke() { touched = Date() }
-    private var away: Bool {
+    var away: Bool {
         if FAKE != nil { return false }
         let mac = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         return min(mac, -touched.timeIntervalSinceNow) > Motion.idle

@@ -862,6 +862,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "channels": let c = deck.connections; print("CHANNELS \(c.wave) " + c.channels.map(\.name).joined(separator: ","))
                     case "knob": if w[2] == "wave" { studio.setWaveDial(Int(w[1])!) } else { studio.setDial(Int(w[1])!, w[2], name: w.count > 3 ? w[3...].joined(separator: " ") : nil) }
                     case "connected": let c = deck.connections; print("CONNECTED spotify=\(c.spotify) usage=\(c.usage) messages=\(c.messages) error=\(c.error)")
+                    case "dress": let l = (try? JSONDecoder().decode(KnobLook.self, from: Data(w[2...].joined(separator: " ").utf8))) ?? KnobLook(); studio.dress(dial: w[1] == "all" ? 0 : Int(w[1])!, everywhere: w[1] == "all") { $0 = l }          // dress 0 {"bar":"big"}
+                    case "fit": let q = w.dropFirst().map { Double($0)! }, r = { (n: Int) in CGRect(x: q[n], y: q[n + 1], width: q[n + 2], height: q[n + 3]) }, o = Screens.fit(r(0), r(4), r(8)); print("FIT \(Int(o.minX)),\(Int(o.minY)) \(Int(o.width))x\(Int(o.height))")          // a window, the room it is in, the new room
+                    case "goal": let l = [("a", 0.0, 1000.0), ("b", 1000, 1500), ("c", -800, 800)].map { Screens.Place(id: $0.0, name: "", frame: CGRect(x: $0.1, y: 0, width: $0.2, height: 900), room: .zero) }; print("GOAL " + (Screens.goal(CGRect(x: Double(w[1])!, y: 100, width: 400, height: 300), l, w[2]).map { $0.from.id + ">" + $0.to.id } ?? "-"))
                     case "opt": let i = Int(w[1])!; studio.editKey(i) { $0.opts = ($0.opts ?? [:]).merging([w[2]: w[3...].joined(separator: " ")]) { $1 } }
                     case "handed": Apps.shared.test(handed: w[1] == "none" ? nil : w[1], w.count > 2 ? w[2] : "")
                     case "wall": studio.edit { $0.wall = w[1] }

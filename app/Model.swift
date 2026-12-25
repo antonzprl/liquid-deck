@@ -116,7 +116,9 @@ struct Kind: Identifiable {
             Kind(id: "short", name: "Shortcut", icon: "square.stack.3d.up.fill", detail: "Runs an Apple Shortcut", first: Act(kind: "shortcut"), many: true),
             Kind(id: "web", name: "Website", icon: "globe", detail: "Opens a web page", first: Act(kind: "web"), many: true),
             Kind(id: "keys", name: "Hotkey", icon: "command", detail: "Presses a keyboard shortcut", first: Act(kind: "hotkey"), many: true),
-            Kind(id: "folder", name: "Page Link", icon: "folder.fill", detail: "Jumps to another page", first: Act(kind: "page", value: "next"), many: true)]),
+            Kind(id: "folder", name: "Page Link", icon: "folder.fill", detail: "Jumps to another page", first: Act(kind: "page", value: "next"), many: true),
+            Kind(id: "window", name: "Move Window", icon: "rectangle.on.rectangle", detail: "Moves the window in front to another display", first: Act(kind: "window", value: "next"), many: true)]
+            + (Sidecar.works ? [Kind(id: "ipad", name: "iPad Display", icon: "macbook.and.ipad", detail: "Connects an iPad as a display, and disconnects it again", first: Act(kind: "ipad"), many: true)] : [])),
         ("Media", [
             Kind(id: "vol", name: "Volume", icon: "speaker.wave.2.fill", detail: "One slider across two keys", engine: "vol", tall: true),
             Kind(id: "spotify", name: "Spotify", icon: "music.note", detail: "Album cover and playback", engine: "spotify", press: "Play or Pause", hold: "Next Track"),
@@ -138,7 +140,7 @@ struct Kind: Identifiable {
     /// what people also type when they look for it
     static let words = [
         "blank": "custom text type write sound file folder document multi action request toggle", "app": "program open launch start", "short": "automation siri", "web": "url link internet browser address",
-        "keys": "keyboard shortcut keys command press", "folder": "folder next previous back switch", "vol": "sound loud quiet mute speaker audio", "spotify": "music song album playlist",
+        "keys": "keyboard shortcut keys command press", "folder": "folder next previous back switch", "window": "display screen monitor second app next", "ipad": "sidecar second screen monitor connect", "vol": "sound loud quiet mute speaker audio", "spotify": "music song album playlist",
         "wave": "elgato audio microphone mic mute sound", "waveapp": "elgato audio sound", "play": "music song media stop start", "skip": "music song media forward", "lamp": "lamp bulb home homekit switch",
         "focus": "pomodoro clock countdown concentrate", "dictate": "microphone mic voice speech speak talk", "anywhere": "microphone mic voice speech talk write", "ask": "microphone mic voice ai rewrite",
         "newchat": "ai message conversation", "claudeapp": "ai launch", "u5": "limit tokens claude", "u7": "limit tokens claude"]

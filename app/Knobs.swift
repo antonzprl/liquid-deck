@@ -6,6 +6,7 @@ import AppKit
 struct Knob: Codable, Equatable {
     var kind: String                            // for a channel of Wave Link "wave:" and its id
     var name: String?                           // of that channel, to show it while Wave Link isn't open
+    var look: KnobLook?                         // nil: the standard one
     static let wave = "wave:", standard = ["vol", "spotify", "focus", "pages", "light", "none"]
     struct Sort: Identifiable { let id, name, icon, turn, press: String }
     static let all = [
@@ -18,7 +19,16 @@ struct Knob: Codable, Equatable {
         Sort(id: "none", name: "Nothing", icon: "circle.dashed", turn: "Does nothing", press: "")]
     static func of(_ id: String) -> Sort { all.first { $0.id == (id.hasPrefix(wave) ? "wave" : id) } ?? all.last! }
 }
+/// how the field of a dial looks. All optional, nil is the standard
+struct KnobLook: Codable, Equatable {
+    var bar: String?                            // "big" or "full" (the bar is the whole field)
+    var fill, sound, ink: String?               // colors: the bar, the sound level of Wave Link, text and icon
+    var size: Double?                           // of the text, 1 = standard
+    var move: String?                           // text that moves, just for fun: "shine", "rainbow", "wave"
+    static let moves = [("", "Off"), ("shine", "Shine"), ("rainbow", "Rainbow"), ("wave", "Wave")]
+}
 extension Page {
+    func knobLook(_ i: Int) -> KnobLook { dials.flatMap { $0.indices.contains(i) ? $0[i].look : nil } ?? KnobLook() }
     /// safe to ask for a dial only the previous model had
     func knob(_ i: Int) -> String { let k = knobs; return k.indices.contains(i) ? k[i] : "none" }
     /// one for every dial; a page that never chose any has the standard ones
@@ -32,6 +42,7 @@ extension Page {
 struct KnobFace: Equatable {
     var kind = "none", icon = "", tint = "#ffffff", text = "", title = "", sub = "", art = ""
     var level = 0.0, grow = 0.0, lit = false, dim = false
+    var look = KnobLook(), phase = 0.0            // phase: where text that moves is right now, in seconds
     var here = false, loud = -1.0                 // Wave Link: the app in front plays there; how loud it is right now, -1: not shown
 }
 
@@ -70,6 +81,19 @@ final class Knobs: ObservableObject {
         angle[i] += Double(n) * 15
         if kinds[i] != "none" { until[i] = Date().addingTimeInterval(Knobs.stay) }
         run(); changed()
+    }
+    // ---------- text that moves ----------
+    private var dance: Timer?, phase = 0.0
+    var dances: Bool { dance != nil }
+    /// 15 times a second, only while a field on the page has such a text. It holds still in low power, while nobody sees the deck or uses the Mac
+    func move(_ on: Bool) {
+        if on == (dance != nil) { return }
+        dance?.invalidate(); dance = nil; if !on { return }
+        let t = Timer(timeInterval: 1.0 / 15, repeats: true) { [weak self] _ in
+            guard let self, !Power.low, Motion.shared.allowed(), !Motion.shared.away else { return }
+            phase = (phase + 1.0 / 15).truncatingRemainder(dividingBy: 3600); changed()
+        }
+        RunLoop.main.add(t, forMode: .common); dance = t
     }
     func push(_ i: Int, _ on: Bool) { if down.indices.contains(i), down[i] != on { down[i] = on; changed() } }
     func refresh() { run(); changed() }
@@ -114,7 +138,7 @@ final class Knobs: ObservableObject {
     func faces(_ layout: Layout, _ page: Page) -> [KnobFace] {
         let k = page.knobs
         return k.indices.map { i in
-            var f = KnobFace(kind: k[i], icon: Knob.of(k[i]).icon)
+            var f = KnobFace(kind: k[i], icon: Knob.of(k[i]).icon); f.look = page.knobLook(i); if f.look.move != nil { f.phase = phase }
             if kinds == k { f.level = level[i]; f.grow = grow[i]; f.lit = down[i] } else { f.level = target(k[i]) }
             switch k[i] {
             case let w where w.hasPrefix(Knob.wave):
@@ -173,7 +197,7 @@ final class StripLayer: CALayer {
     override init() {
         super.init()
         shade.mask = hole; hole.fillRule = .evenOdd; shade.shadowColor = .black; top.contentsGravity = .resize
-        for l in [shade, glass, top] { addSublayer(l) }
+        for l in [shade, glass, top] { addSublayer(l) }; top.zPosition = 1
         for l in [shade, hole, glass, top, self] { l.delegate = Still.shared }
     }
     override init(layer: Any) { super.init(layer: layer) }
@@ -212,17 +236,26 @@ final class StripLayer: CALayer {
         // a field that rests shows its sound with a layer; one that changes its size has it in the picture, below its text
         var still = i.strip; let rests = f.indices.map { still[$0].grow == 0 && StripLayer.narrow(f[$0]) == 0 }
         for n in f.indices where rests[n] || StripLayer.narrow(f[n]) > 0.5 { still[n].loud = min(0, still[n].loud) }
+        // a bar as big as the field lies under its text, so there the layer is the whole bar while it rests
+        let under = f.indices.filter { rests[$0] && i.strip[$0].look.bar == "full" && i.strip[$0].loud >= 0 && i.strip[$0].sub.isEmpty }
         top.frame = whole
-        if drawn?.0 != still || drawn?.1 != r { drawn = (still, r); top.contents = StripLayer.contents(still, f, r, scale: 2.5) }
-        while bars.count < f.count { let b = CALayer(), g = CALayer(); b.masksToBounds = true; g.backgroundColor = StripLayer.hex("#30d158"); for l in [b, g] { l.delegate = Still.shared }; b.addSublayer(g); addSublayer(b); bars.append(b) }
+        if drawn?.0 != still || drawn?.1 != r { drawn = (still, r); top.contents = StripLayer.contents(still, f, r, scale: 2.5, under: Set(under)) }
+        while bars.count < f.count { let b = CALayer(), g = CALayer(), whole = CALayer(); b.masksToBounds = true; g.zPosition = 1; for l in [b, g, whole] { l.delegate = Still.shared }; b.addSublayer(g); b.addSublayer(whole); addSublayer(b); bars.append(b) }
         for (n, b) in bars.enumerated() {
-            guard f.indices.contains(n), rests[n], i.strip[n].loud > 0, i.strip[n].sub.isEmpty else { b.isHidden = true; continue }
-            let t = StripLayer.track(f[n]); b.isHidden = false; b.frame = px(t); b.cornerRadius = 3.5 * z
-            b.sublayers![0].frame = CGRect(x: 0, y: 0, width: t.width * z * max(0, min(1, i.strip[n].level)) * min(1, i.strip[n].loud), height: t.height * z)
+            let full = under.contains(n)
+            guard f.indices.contains(n), rests[n], i.strip[n].loud > 0 || full, i.strip[n].sub.isEmpty else { b.isHidden = true; continue }
+            let k = i.strip[n], t = StripLayer.track(f[n], k.look.bar), part = t.width * z * max(0, min(1, k.level)); b.isHidden = false; b.frame = px(t); b.cornerRadius = StripLayer.corner(t, k.look.bar, r) * z
+            b.zPosition = full ? 0.5 : 2; b.backgroundColor = full ? CGColor(gray: 1, alpha: 0.1) : nil
+            b.sublayers![0].backgroundColor = StripLayer.hex(k.look.sound ?? "#30d158"); b.sublayers![1].isHidden = !full
+            b.sublayers![0].frame = CGRect(x: 0, y: 0, width: part * min(1, max(0, k.loud)), height: t.height * z)
+            if full { b.sublayers![1].backgroundColor = StripLayer.hex(k.look.fill ?? k.tint); b.sublayers![1].frame = CGRect(x: 0, y: 0, width: part, height: t.height * z) }
         }
     }
     /// the bar in a field that rests, and how little room is left beside a big one: from 0.5 on there is no bar
-    private static func track(_ r: CGRect) -> CGRect { CGRect(x: r.minX + 16, y: r.minY + 43, width: r.width - 32, height: 7) }
+    private static func track(_ r: CGRect, _ bar: String?) -> CGRect {
+        bar == "full" ? r : bar == "big" ? CGRect(x: r.minX + 12, y: r.minY + 29, width: r.width - 24, height: 23) : CGRect(x: r.minX + 16, y: r.minY + 43, width: r.width - 32, height: 7)
+    }
+    private static func corner(_ t: CGRect, _ bar: String?, _ radius: CGFloat) -> CGFloat { min(t.height / 2, t.width / 2, bar == nil ? 3.5 : radius) }
     private static func narrow(_ r: CGRect) -> CGFloat { 1 - soft((r.width - 116) / 22) }
 
     /// without live glass: the same strip with plain panes
@@ -259,62 +292,68 @@ final class StripLayer: CALayer {
         guard let i = (n == "speaker.wave.3.fill" ? NSImage(systemSymbolName: n, variableValue: max(0.01, level), accessibilityDescription: nil) : NSImage(systemSymbolName: n, accessibilityDescription: nil))?.withSymbolConfiguration(conf) else { return }
         i.draw(in: NSRect(x: p.x - i.size.width / 2, y: p.y - i.size.height / 2, width: i.size.width, height: i.size.height), from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
     }
-    static func contents(_ l: [KnobFace], _ f: [CGRect], _ radius: CGFloat, scale: CGFloat) -> CGImage? {
+    static func contents(_ l: [KnobFace], _ f: [CGRect], _ radius: CGFloat, scale: CGFloat, under: Set<Int> = []) -> CGImage? {
         guard !f.isEmpty else { return nil }
         let W = 160 * CGFloat(l.count), g = Glass.context(Int(W * scale), Int(80 * scale))
         g.translateBy(x: 0, y: CGFloat(g.height)); g.scaleBy(x: scale, y: -scale)
         NSGraphicsContext.saveGraphicsState(); defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(cgContext: g, flipped: true)
-        for (k, r) in zip(l, f) where k.kind != "none" {
+        for (n, (k, r)) in zip(l, f).enumerated() where k.kind != "none" {
             g.saveGState()
             let edge = CGPath(roundedRect: r, cornerWidth: min(radius, r.width / 2), cornerHeight: radius, transform: nil)
             g.addPath(edge); g.clip()
             if k.here { g.setFillColor(CGColor(gray: 1, alpha: 0.24)); g.fill(r) }
             if k.lit { g.setFillColor(CGColor(gray: 1, alpha: 0.18)); g.fill(r) }
             let t = soft(CGFloat(k.grow)), c = narrow(r) * (1 - t)       // t: big, c: too narrow for everything
-            if k.kind == "spotify" || k.kind == "pages" || !k.sub.isEmpty { media(g, k, r, t, c, scale) } else { slider(g, k, r, t, c, radius, scale) }
+            if k.kind == "spotify" || k.kind == "pages" || !k.sub.isEmpty { media(g, k, r, t, c, scale) } else { slider(g, k, r, t, c, radius, scale, bare: under.contains(n)) }
             g.restoreGState()
         }
         return g.makeImage()
     }
     /// symbol, value and a bar. Growing, the bar swells until it fills the glass
-    private static func slider(_ g: CGContext, _ k: KnobFace, _ r: CGRect, _ t: CGFloat, _ c: CGFloat, _ radius: CGFloat, _ scale: CGFloat) {
+    private static func slider(_ g: CGContext, _ k: KnobFace, _ r: CGRect, _ t: CGFloat, _ c: CGFloat, _ radius: CGFloat, _ scale: CGFloat, bare: Bool) {
         func at(_ a: CGFloat, _ small: CGFloat, _ big: CGFloat) -> CGFloat { mix(mix(a, small, c), big, t) }
-        let tint = NSColor(cgColor: hex(k.tint))!, orange = k.kind == "focus"
-        let track = CGRect(x: mix(r.minX + 16, r.minX, t), y: mix(r.minY + 43, r.minY, t), width: mix(r.width - 32, r.width, t), height: mix(7, r.height, t)), rad = min(track.width / 2, track.height / 2, mix(3.5, radius, min(1, t * 1.6)))
+        let own = k.look, whole = own.bar == "full", ink0 = own.ink.map { NSColor(cgColor: hex($0))! }, tint = ink0 ?? NSColor(cgColor: hex(k.tint))!, orange = k.kind == "focus", small = CGFloat(max(0.5, min(1.3, own.size ?? 1)))
+        // text in its size of your choice while the field rests, in the usual one while it is big
+        func sized(_ v: CGFloat) -> CGFloat { v * mix(small, 1, t) }
+        let home = StripLayer.track(r, own.bar), line = whole ? r.midY : r.minY + (own.bar == "big" ? 16 : 23)          // line: the middle of the text at rest
+        let track = CGRect(x: mix(home.minX, r.minX, t), y: mix(home.minY, r.minY, t), width: mix(home.width, r.width, t), height: mix(home.height, r.height, t)), rad = min(track.width / 2, track.height / 2, mix(corner(home, own.bar, radius), radius, min(1, t * 1.6)))
         var fill = track; fill.size.width *= max(0, min(1, k.level))
         let art = cover(k.art), named = !k.title.isEmpty, full: CGFloat = k.dim ? 0.4 : 0.97       // muted: the level stays, but faint
-        let show = 1 - soft(c * 2)
-        if show > 0.01 {
+        let show = whole ? 1 : 1 - soft(c * 2), paint = own.fill.map(hex) ?? (orange ? hex(k.tint) : CGColor(gray: 1, alpha: full))
+        if show > 0.01, !bare {
             let p = CGPath(roundedRect: track, cornerWidth: rad, cornerHeight: rad, transform: nil)
-            g.saveGState(); g.setAlpha(show); g.addPath(p); g.setFillColor(CGColor(gray: 1, alpha: 0.22 * (1 - t))); g.fillPath()
-            g.addPath(p); g.clip(); g.setFillColor(orange ? hex(k.tint) : CGColor(gray: 1, alpha: full)); g.fill(fill)
-            if k.loud > 0, t < 1 { var now = fill; now.size.width *= min(1, k.loud); g.setAlpha(show * (1 - t)); g.setFillColor(hex("#30d158")); g.fill(now) }        // the sound, inside its volume
+            g.saveGState(); g.setAlpha(show); g.addPath(p); g.setFillColor(CGColor(gray: 1, alpha: (whole ? 0.1 : 0.22) * (1 - t))); g.fillPath()
+            g.addPath(p); g.clip(); if own.fill != nil, k.dim { g.setAlpha(show * 0.4) }; g.setFillColor(paint); g.fill(fill)
+            if k.loud > 0, t < 1 { var now = fill; now.size.width *= min(1, k.loud); g.setAlpha(show * (1 - t)); g.setFillColor(hex(own.sound ?? "#30d158")); g.fill(now) }        // the sound, inside its volume
             g.restoreGState()
         }
-        let text = words(k.text, at(17, 14, 24), .white).size()
-        func draw(_ icon: NSColor, _ ink: NSColor) {
-            let mid = CGPoint(x: at(r.minX + (named ? 26 : 27), r.midX, r.minX + 38), y: at(r.minY + 23, r.minY + 22, r.midY))
-            if let art { let d = at(24, 24, 42); art.draw(in: CGRect(x: mid.x - d / 2, y: mid.y - d / 2, width: d, height: d), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue]) }
-            else { symbol(k.icon, at(named ? 15 : 17, 17, 24), icon, level: k.level, at: mid) }
+        let text = words(k.text, sized(at(17, 14, 24)), .white).size()
+        func draw(_ icon: NSColor, _ ink: NSColor, _ move: String?) {
+            let mid = CGPoint(x: at(r.minX + (named ? 26 : 27), r.midX, r.minX + 38), y: at(line, whole ? r.midY - 10 : r.minY + 22, r.midY))
+            if let art { let d = sized(at(24, 24, 42)); art.draw(in: CGRect(x: mid.x - d / 2, y: mid.y - d / 2, width: d, height: d), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue]) }
+            else { symbol(k.icon, sized(at(named ? 15 : 17, 17, 24)), icon, level: k.level, at: mid) }
             if named {                      // which channel; its value only while there is room for it
-                let n = words(k.title, at(14, 14, 20), ink), h = n.size().height, x = mid.x + at(16, 16, 28)
+                let n = words(k.title, sized(at(14, 14, 20)), ink), h = n.size().height, x = mid.x + at(16, 16, 28) * mix(max(0.8, small), 1, t)
                 g.saveGState(); g.setAlpha(1 - soft(c * 2))
-                n.draw(with: CGRect(x: x, y: mid.y - h / 2, width: max(1, r.maxX - mix(12, 34 + text.width, t) - x), height: h), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine]); g.restoreGState()
+                put(g, n, CGRect(x: x, y: mid.y - h / 2, width: max(1, r.maxX - mix(12, 34 + text.width, t) - x), height: h), move, k.phase); g.restoreGState()
             }
             g.saveGState(); defer { g.restoreGState() }; if named { g.setAlpha(max(soft(t * 2 - 1), soft(c * 2 - 1))) }
-            let s = words(k.text, at(17, 14, 24), ink)
-            s.draw(at: CGPoint(x: at(r.maxX - 16 - text.width / 2, r.midX, r.maxX - 24 - text.width / 2) - text.width / 2, y: at(r.minY + 23, r.minY + 44, r.midY) - text.height / 2))
+            let s = words(k.text, sized(at(17, 14, 24)), ink)
+            put(g, s, CGRect(x: at(r.maxX - 16 - text.width / 2, r.midX, r.maxX - 24 - text.width / 2) - text.width / 2, y: at(line, whole ? r.midY + 11 : r.minY + 44, r.midY) - text.height / 2, width: text.width + 1, height: text.height), move, k.phase)
         }
         // what lies on the filled part is dark, the rest light
-        g.saveGState(); g.addRect(r); if t > 0 { g.addRect(fill) }; g.clip(using: .evenOdd)
+        let split = t > 0 || whole
+        g.saveGState(); g.addRect(r); if split { g.addRect(fill) }; g.clip(using: .evenOdd)
         g.setShadow(offset: CGSize(width: 0, height: -1 * scale), blur: 2.5 * scale, color: CGColor(gray: 0, alpha: 0.35))
-        draw(k.kind == "vol" || named ? .white : tint, orange && t < 0.5 ? tint : .white); g.restoreGState()
-        if t > 0 { g.saveGState(); g.clip(to: fill); draw(NSColor(white: 0, alpha: 0.55), NSColor(white: 0, alpha: 0.7)); g.restoreGState() }
+        draw(ink0 ?? (k.kind == "vol" || named ? .white : tint), ink0 ?? (orange && t < 0.5 ? tint : .white), own.move); g.restoreGState()
+        // on a dark color of your own it stays light
+        if split { let dark = bright(paint) > 0.42 || k.dim; g.saveGState(); g.clip(to: fill); draw(NSColor(white: dark ? 0 : 1, alpha: dark ? 0.55 : 0.9), NSColor(white: dark ? 0 : 1, alpha: dark ? 0.7 : 1), own.move == "wave" ? "wave" : nil); g.restoreGState() }
     }
     /// a cover or symbol with two lines
     private static func media(_ g: CGContext, _ k: KnobFace, _ r: CGRect, _ t: CGFloat, _ c: CGFloat, _ scale: CGFloat) {
         func at(_ a: CGFloat, _ small: CGFloat, _ big: CGFloat) -> CGFloat { mix(mix(a, small, c), big, t) }
+        let own = k.look, ink = own.ink.map { NSColor(cgColor: hex($0))! } ?? .white, small = mix(CGFloat(max(0.5, min(1.3, own.size ?? 1))), 1, t)
         let art = cover(k.art), side = art == nil ? at(26, 26, 40) : at(40, 40, 48), pages = k.kind == "pages"
         let mid = CGPoint(x: at(r.minX + (art == nil ? 27 : 32), r.midX, r.minX + 36), y: at(r.midY, pages ? r.minY + 22 : r.midY, r.midY))
         g.saveGState()
@@ -323,16 +362,42 @@ final class StripLayer: CALayer {
             let q = CGRect(x: mid.x - side / 2, y: mid.y - side / 2, width: side, height: side)
             g.saveGState(); g.addPath(CGPath(roundedRect: q, cornerWidth: side * 0.22, cornerHeight: side * 0.22, transform: nil)); g.clip()
             art.draw(in: q, from: .zero, operation: .sourceOver, fraction: k.sub == "Paused" ? 0.6 : 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue]); g.restoreGState()
-        } else { symbol(k.icon, at(18, 17, 26), .white, level: 1, at: mid) }
+        } else { symbol(k.icon, at(18, 17, 26), ink, level: 1, at: mid) }
         let x = mid.x + side / 2 + at(8, 8, 14), w = r.maxX - 12 - x
         if c < 0.5, w > 10 {                // one text leaves before the other comes
             g.saveGState(); g.setAlpha(1 - soft(c * 2))
-            let a = words(k.title, at(14, 14, 19), .white), b = words(k.sub, at(12, 12, 14), NSColor(white: 1, alpha: 0.66)), ha = a.size().height, hb = b.size().height, y = r.midY - (ha + hb) / 2
-            a.draw(with: CGRect(x: x, y: y, width: w, height: ha), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine]); b.draw(with: CGRect(x: x, y: y + ha, width: w, height: hb), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+            let a = words(k.title, at(14, 14, 19) * small, ink), b = words(k.sub, at(12, 12, 14) * small, ink.withAlphaComponent(0.66)), ha = a.size().height, hb = b.size().height, y = r.midY - (ha + hb) / 2
+            put(g, a, CGRect(x: x, y: y, width: w, height: ha), own.move, k.phase); b.draw(with: CGRect(x: x, y: y + ha, width: w, height: hb), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
             g.restoreGState()
         }
-        if pages, c > 0.5 { g.setAlpha(soft(c * 2 - 1)); let s = words(k.text, 14, .white), z = s.size(); s.draw(at: CGPoint(x: r.midX - z.width / 2, y: r.minY + 44 - z.height / 2)) }
+        if pages, c > 0.5 { g.setAlpha(soft(c * 2 - 1)); let s = words(k.text, 14 * small, ink), z = s.size(); s.draw(at: CGPoint(x: r.midX - z.width / 2, y: r.minY + 44 - z.height / 2)) }
         g.restoreGState()
+    }
+    private static func bright(_ c: CGColor) -> CGFloat { let p = c.components ?? [1], n = p.count; return n < 3 ? p[0] : 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2] }
+    /// one line of text, standing still or moving
+    private static func put(_ g: CGContext, _ s: NSAttributedString, _ r: CGRect, _ move: String?, _ time: Double) {
+        let how: NSString.DrawingOptions = [.usesLineFragmentOrigin, .truncatesLastVisibleLine]
+        guard let move, s.length > 0 else { s.draw(with: r, options: how); return }
+        if move == "wave" {                     // every letter goes up and down a little later than the one before
+            guard s.size().width <= r.width + 1 else { s.draw(with: r.offsetBy(dx: 0, dy: CGFloat(sin(time * 4)) * r.height * 0.08), options: how); return }
+            let t = s.string as NSString; var i = 0, n = 0.0
+            while i < t.length {
+                let c = t.rangeOfComposedCharacterSequence(at: i), x = s.attributedSubstring(from: NSRange(location: 0, length: i)).size().width
+                s.attributedSubstring(from: c).draw(at: CGPoint(x: r.minX + (i == 0 ? 0 : x), y: r.minY + CGFloat(sin(time * 5 - n * 0.7)) * r.height * 0.14)); i = c.upperBound; n += 1
+            }
+            return
+        }
+        // the letters first, then color only where they are
+        g.beginTransparencyLayer(auxiliaryInfo: nil); s.draw(with: r, options: how); g.setShadow(offset: .zero, blur: 0, color: nil); g.setBlendMode(.sourceAtop)
+        let w = min(r.width, s.size().width), rgb = CGColorSpace(name: CGColorSpace.sRGB)!
+        if move == "rainbow" {
+            let l = (0...8).map { NSColor(hue: CGFloat((Double($0) / 8 - time * 0.25).truncatingRemainder(dividingBy: 1) + 1).truncatingRemainder(dividingBy: 1), saturation: 0.62, brightness: 1, alpha: 1).usingColorSpace(.sRGB)!.cgColor }
+            if let c = CGGradient(colorsSpace: rgb, colors: l as CFArray, locations: nil) { g.drawLinearGradient(c, start: CGPoint(x: r.minX, y: 0), end: CGPoint(x: r.minX + w, y: 0), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]) }
+        } else {                                // a light runs over it, then it rests
+            g.setBlendMode(.destinationIn); let x = r.minX - 30 + (w + 60) * CGFloat(min(1, (time / 2.6).truncatingRemainder(dividingBy: 1) * 1.6)), a = { (v: CGFloat) in CGColor(gray: 1, alpha: v) }
+            if let c = CGGradient(colorsSpace: CGColorSpaceCreateDeviceGray(), colors: [a(0.62), a(1), a(0.62)] as CFArray, locations: [0, 0.5, 1]) { g.drawLinearGradient(c, start: CGPoint(x: x - 26, y: 0), end: CGPoint(x: x + 26, y: 0), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]) }
+        }
+        g.endTransparencyLayer()
     }
     private static func hex(_ s: String) -> CGColor { let v = UInt64(s.dropFirst(), radix: 16) ?? 0xffffff; return CGColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
 }

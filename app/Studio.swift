@@ -128,10 +128,17 @@ final class Studio: ObservableObject {
     /// one that another dial of the page already has changes places
     func setDial(_ i: Int, _ kind: String, name: String? = nil) {
         let p = page, had = p.dials ?? []
-        var l = p.knobs.enumerated().map { n, k in Knob(kind: k, name: had.indices.contains(n) ? had[n].name : nil) }; guard l.indices.contains(i) else { return }
-        if kind != "none", let o = l.firstIndex(where: { $0.kind == kind }) { l[o] = l[i] }
-        l[i] = Knob(kind: kind, name: name)
+        var l = p.knobs.enumerated().map { n, k in Knob(kind: k, name: had.indices.contains(n) ? had[n].name : nil, look: had.indices.contains(n) ? had[n].look : nil) }; guard l.indices.contains(i) else { return }
+        if kind != "none", let o = l.firstIndex(where: { $0.kind == kind }) { l[o].kind = l[i].kind; l[o].name = l[i].name }          // how a field looks stays with its place
+        l[i] = Knob(kind: kind, name: name, look: l[i].look)
         edit { $0.dials = l }
+    }
+    /// how the field of a dial looks. everywhere: all dials of the page like this one
+    func dress(dial i: Int, _ key: String = "", everywhere: Bool = false, _ f: (inout KnobLook) -> Void) {
+        let had = page.dials ?? []; var l = page.knobs.enumerated().map { n, k in had.indices.contains(n) ? had[n] : Knob(kind: k) }; guard l.indices.contains(i) else { return }
+        var look = l[i].look ?? KnobLook(); f(&look); let new = look == KnobLook() ? nil : look
+        for n in l.indices where n == i || everywhere { l[n].look = new }
+        edit(key.isEmpty ? "" : "dial\(i)\(key)") { $0.dials = l }
     }
     /// a dial for Wave Link starts with a channel no other dial has
     func setWaveDial(_ i: Int) {

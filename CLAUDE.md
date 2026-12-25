@@ -6,7 +6,8 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | --- | --- |
 | `app/main.swift` | Start, menus, who owns the Neo, test commands |
 | `app/Board.swift` | The Stream Deck models: keys, USB numbers, sizes, what each one has |
-| `app/Knobs.swift` | Dials and the touch strip of the + models |
+| `app/Knobs.swift` | Dials and the touch strip of the + models, and how each field looks (`KnobLook`) |
+| `app/Screens.swift` | Moves the window in front to another display (`Screens`), connects an iPad as one (`Sidecar`) |
 | `app/Decks.swift` | Choosing a Stream Deck in the window |
 | `app/Link.swift`, `Painter.swift` | USB packets, pictures for the deck, the simulated deck |
 | `app/Deck.swift` | Pages and presses: tells the engine what is on the page |
@@ -222,6 +223,9 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 - Plugins from Elgato's Marketplace are encrypted (the manifest starts with `ELGATO`). Never try to open them: we only say so. Open plugins work.
 - A plugin key's face is a normal custom key for the engine: the plugin's picture goes through `Pictures` (folder `plugin-images/`, tidied) and lands in `look`. Plugins never talk to the engine.
 - Test windows stay outside the screen (`AwakeWindow.hideAway`), all but the clear tip of one corner: without it macOS stops the display link and nothing moves. `NEO_SHOW=1` shows them. Never start `./neo try` while `./neo test` runs.
+- Sidecar has only a private interface (`SidecarDisplayManager`, looked up at runtime on 27.4, no special right needed to ask it for devices). Connecting was written after the names of its functions and never tried with an iPad. Its errors can name the iPad, so only their number goes into the log.
+- A window grows only to what fits the display it is on: `Screens.shift` makes it smaller first, moves it, then sets the size again.
+- A bar that fills a field of the strip lies under its text. While the field rests, `StripLayer.bars` draws all of it (`under`), so the sound level doesn't redraw the text 20 times a second. Text that moves does redraw it, 15 times a second: 13 % of a core on an M5.
 - A simulated deck must never open anything on the Mac it runs on: the tests once brought Safari and Mail to the front with every run. Open apps, pages and files only through `Outside` (`Actions.swift`), which prints `WOULD open …` on a simulated deck.
 - `tests/elgato.txt` and `tests/motion.txt` run after the other tests, not beside them: they slow down the others' timing checks.
 - A moving wallpaper is never cut into files per frame: `Walls.pieces` cuts each frame in memory, `GlassRoom` puts the pieces under the glass and photographs every key anew. Frames stop while the Mac sleeps, the display is off (no photo comes back), nobody used the Mac or the deck for 5 minutes, or neither a deck nor the window is there.

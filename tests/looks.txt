@@ -1,0 +1,77 @@
+wait 1.5
+knob 0 wave:A Music
+knob 1 wave:B Game
+wait .4
+heard {"wave":{"state":"on","levels":true,"here":"","channels":{"A":{"name":"Music","level":0.7,"muted":false},"B":{"name":"Game","level":0.5,"muted":false}}},"loud":{"A":0.6,"B":0.3}}
+wait .6
+snap plain
+dress all {"bar":"big","size":0.8}
+wait .3
+heard {"wave":{"state":"on","levels":true,"here":"","channels":{"A":{"name":"Music","level":0.7,"muted":false},"B":{"name":"Game","level":0.5,"muted":false}}},"loud":{"A":0.6,"B":0.3}}
+wait .5
+snap big
+dress 0 {"bar":"full","fill":"#bf5af2","sound":"#ff9f0a","size":0.8}
+dress 1 {"bar":"full"}
+dress 2 {"bar":"full","fill":"#ff453a"}
+dress 3 {"ink":"#ffd60a","size":0.8}
+wait .3
+heard {"wave":{"state":"on","levels":true,"here":"","channels":{"A":{"name":"Music","level":0.7,"muted":false},"B":{"name":"Game","level":0.5,"muted":false}}},"loud":{"A":0.6,"B":0.3}}
+wait .5
+snap full
+turn 0 3
+wait .5
+snap turned
+wait 2
+window
+wait 1
+pick dial 0
+wait .5
+size 1240 1200
+wait .5
+shot panel
+dress 0 {"bar":"big","move":"rainbow"}
+dress 1 {"move":"shine"}
+dress 2 {"move":"wave"}
+dress 3 {"move":"rainbow"}
+wait .2
+heard {"wave":{"state":"on","levels":true,"here":"","channels":{"A":{"name":"Music","level":0.7,"muted":false},"B":{"name":"Game","level":0.5,"muted":false}}},"loud":{"A":0.6,"B":0.3}}
+wait .6
+snap move1
+wait .5
+snap move2
+power low
+wait .4
+snap low1
+wait .5
+snap low2
+power auto
+knob 0 vol
+dress all {}
+wait .5
+strip
+fit 0 0 1000 800 0 0 1000 800 1000 0 1500 900
+fit 500 0 500 800 0 0 1000 800 1000 0 1500 900
+fit 300 100 400 300 0 0 1000 800 1000 0 1500 900
+fit 0 0 1200 800 0 0 1500 900 -800 0 800 600
+goal 100 next
+goal 1200 next
+goal 100 prev
+goal 100 b
+goal 100 a
+goal 100 gone
+key 0 {"kind":"window","press":{"kind":"window","value":"next","name":"","code":0,"mods":0}}
+key 1 {"kind":"ipad","press":{"kind":"ipad","value":"","name":"","code":0,"mods":0}}
+wait .5
+down 0
+up 0
+down 1
+up 1
+wait .5
+pick 0 0
+wait .4
+shot window
+pick 1 0
+wait .4
+shot ipad
+dress 1 {"bar":"full","fill":"#0a84ff"}
+wait 1

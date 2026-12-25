@@ -334,13 +334,14 @@ struct ActRow: View {
         VStack(alignment: .leading, spacing: 8) {
             Rectangle().fill(.white.opacity(0.1)).frame(height: 1)
             HStack {
-                Text(name); Spacer(minLength: 6)
+                Text(name).fixedSize(); Spacer(minLength: 6)
                 Picker("", selection: Binding(get: { act?.kind ?? (standard == nil ? "none" : "default") }, set: { k in
                     switch k {
                     case "default": set(nil)
                     case "none": set(standard == nil ? nil : Act())
                     case "page": set(Act(kind: k, value: "next"))
                     case "media": set(Act(kind: k, value: "play"))
+                    case "window": set(Act(kind: k, value: "next"))
                     case "steps": set(Act(kind: k, steps: act.flatMap { ["none", "default", "steps"].contains($0.kind) ? nil : [$0] } ?? []))
                     default: set(Act(kind: k))
                     }
@@ -359,7 +360,7 @@ struct ActRow: View {
             }
         }.padding(.bottom, 8)
     }
-    func needsKeys(_ a: Act) -> Bool { ["hotkey", "text", "media"].contains(a.kind) || (a.steps ?? []).contains(where: needsKeys) }
+    func needsKeys(_ a: Act) -> Bool { ["hotkey", "text", "media", "window"].contains(a.kind) || (a.steps ?? []).contains(where: needsKeys) }
 }
 struct ActDetail: View {
     @ObservedObject var s: Studio
@@ -402,6 +403,14 @@ struct ActDetail: View {
             case "hotkey": Spacer(minLength: 0); Recorder(name: act.name) { e in with { $0.name = Actions.hotkeyName(e); $0.code = Int(e.keyCode); $0.mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue } }
             case "page": Spacer(minLength: 0); Menu1(options: [("next", "Next Page"), ("prev", "Previous Page")] + s.store.layout.pages.map { (String($0.id), $0.name) } + (["next", "prev"].contains(act.value) || s.store.layout.pages.contains { String($0.id) == act.value } ? [] : [(act.value, "Deleted Page")]), value: text)
             case "media": Spacer(minLength: 0); Menu1(options: Actions.media.map { ($0.0, $0.1) }, value: text)
+            case "window":
+                let l = Screens.all()
+                Spacer(minLength: 0); Menu1(options: [("next", "Next Display"), ("prev", "Previous Display")] + l.map { ($0.id, $0.name) } + (["next", "prev", ""].contains(act.value) || l.contains { $0.id == act.value } ? [] : [(act.value, act.name.isEmpty ? "Not Connected" : act.name)]),
+                                              value: Binding(get: { act.value.isEmpty ? "next" : act.value }, set: { v in with { $0.value = v; $0.name = l.first { $0.id == v }?.name ?? "" } }))
+            case "ipad":
+                let l = Sidecar.devices()
+                Spacer(minLength: 0); Menu1(options: [("", "Any iPad Nearby")] + l + (act.value.isEmpty || l.contains { $0.0 == act.value } ? [] : [(act.value, act.name.isEmpty ? "Not Nearby" : act.name)]),
+                                              value: Binding(get: { act.value }, set: { v in with { $0.value = v; $0.name = l.first { $0.0 == v }?.1 ?? "" } }))
             default: EmptyView()
             }
         }
@@ -437,7 +446,7 @@ struct Steps: View {
                 }.padding(10).background(.white.opacity(0.07), in: .rect(cornerRadius: 12, style: .continuous))
             }
             Menu(l.isEmpty ? "Add First Step" : "Add Step") {
-                ForEach(Actions.names.filter { $0.0 != "steps" }, id: \.0) { n in Button(n.1) { change { $0.append(Act(kind: n.0, value: n.0 == "page" ? "next" : n.0 == "media" ? "play" : "")) } } }
+                ForEach(Actions.names.filter { $0.0 != "steps" }, id: \.0) { n in Button(n.1) { change { $0.append(Act(kind: n.0, value: ["page", "window"].contains(n.0) ? "next" : n.0 == "media" ? "play" : "")) } } }
                 Button("Wait") { change { $0.append(Act(kind: "wait", value: "1")) } }
             }.frame(maxWidth: .infinity)
         }
@@ -522,7 +531,37 @@ struct DialPanel: View {
             if c.useWave { Row(name: "Channel") { ChannelMenu(c: c, id: String(now.dropFirst(Knob.wave.count)), name: s.page.dials.flatMap { $0.indices.contains(i) ? $0[i].name : nil }) { s.setDial(i, Knob.wave + $0.id, name: $0.name) } } }
             else { Button("Connect Wave Link…") { s.openSettings(.connections) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")) }
         }
+        if job != "none" { DialLook(s: s, i: i, job: job) }
         Text("A tap on its field presses it too. Swiping over the strip changes the page.").foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true)
+    }
+}
+/// the field of a dial on the touch strip: its bar, colors and text
+struct DialLook: View {
+    @ObservedObject var s: Studio
+    let i: Int, job: String
+    var body: some View {
+        let l = s.page.knobLook(i), bar = ["vol", "focus", "light", "wave"].contains(job)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Look").title()
+            if bar {
+                Picker("", selection: Binding(get: { l.bar ?? "" }, set: { v in s.dress(dial: i) { $0.bar = v.isEmpty ? nil : v } })) { Text("Slim").tag(""); Text("Big").tag("big"); Text("Whole Field").tag("full") }.pickerStyle(.segmented).labelsHidden().accessibilityLabel("Bar")
+                color("Bar Color", "Standard", l.fill) { $0.fill = $1 }
+                if job == "wave" { color("Sound Level Color", "Green", l.sound) { $0.sound = $1 } }
+            }
+            color("Text Color", "Standard", l.ink) { $0.ink = $1 }
+            VStack(spacing: 2) {
+                Dial(name: "Text Size", value: Binding(get: { l.size ?? 1 }, set: { v in s.dress(dial: i, "size") { $0.size = abs(v - 1) < 0.01 ? nil : v } }), range: 0.6...1.2, step: 0.05, home: 1)
+                Row(name: "Moving Text") { Menu1(options: KnobLook.moves, value: Binding(get: { l.move ?? "" }, set: { v in s.dress(dial: i) { $0.move = v.isEmpty ? nil : v } })) }
+            }
+            if l.move != nil { Note("Just for fun. It keeps your Mac a little busy all the time and holds still in Low Power.") }
+            HStack(spacing: 16) {
+                Button("Use for All Dials") { s.dress(dial: i, everywhere: true) { _ in } }
+                if l != KnobLook() { Button("Reset Look") { s.dress(dial: i) { $0 = KnobLook() } } }
+            }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff"))
+        }
+    }
+    private func color(_ name: String, _ first: String, _ now: String?, _ f: @escaping (inout KnobLook, String?) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 7) { Text(name).fontWeight(.medium); Swatches(first: first, clear: false, value: now) { c in s.dress(dial: i, name) { f(&$0, c) } } }
     }
 }
 struct PagePanel: View {

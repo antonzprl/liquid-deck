@@ -114,7 +114,7 @@ final class Deck {
     /// brings the engine and the Neo up to date with the layout: only what really changed
     func sync() {
         if page >= store.layout.pages.count { page = store.layout.pages.count - 1; onPage?() }
-        painter.show(page: now.id); lights(); knobs.use(now.knobs)
+        painter.show(page: now.id); lights(); knobs.use(now.knobs); knobs.move((0..<Board.now.dials).contains { now.knob($0) != "none" && now.knobLook($0).move != nil })
         if let ph = plugins {
             var w: [String: PluginHost.Inst] = [:]
             for i in 0..<Board.now.keys where now.top(i) == i {
@@ -165,7 +165,7 @@ final class Deck {
         onPage?()
     }
     /// another model with its own layout; the engine was stopped and gets everything anew
-    func changed(page p: Int) { live = [:]; states = [:]; page = store.layout.pages.indices.contains(p) ? p : 0; painter.show(page: now.id); lights(); knobs.use(now.knobs) }
+    func changed(page p: Int) { live = [:]; states = [:]; page = store.layout.pages.indices.contains(p) ? p : 0; painter.show(page: now.id); lights(); knobs.use(now.knobs); knobs.move((0..<Board.now.dials).contains { now.knob($0) != "none" && now.knobLook($0).move != nil }) }
     func go(id: String) {
         let n = store.layout.pages.count
         if id == "next" { go(to: (page + 1) % n) } else if id == "prev" { go(to: (page + n - 1) % n) }
@@ -294,7 +294,7 @@ final class Deck {
     var lastApp: NSRunningApplication?        // the app that was in front before Liquid Deck
     private func run(_ a: Act, _ ctx: String?) {
         // keystrokes belong to the app you came from, not to our own window
-        if byMouse, NSApp.isActive, ["hotkey", "text", "steps"].contains(a.kind), let app = lastApp, !app.isTerminated {
+        if byMouse, NSApp.isActive, ["hotkey", "text", "window", "steps"].contains(a.kind), let app = lastApp, !app.isTerminated {
             NSApp.yieldActivation(to: app); app.activate()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.perform(a, ctx) }
         } else { perform(a, ctx) }
