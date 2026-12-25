@@ -56,7 +56,7 @@ extension Studio {
     func move(_ k: Key, from i: Int?, to j: Int) {
         guard let at = store.layout.pages[j].free(tall: Kind.of(k).tall) else { return }
         let here = pageIndex
-        store.edit { if let i { $0.pages[here].slots[i] = nil }; $0.pages[j].slots[at] = k }
+        store.edit { if let i { $0.pages[here].slots[i] = nil }; $0.pages[j].slots[at] = Theme.fit(k, $0.pages[j], at) }
         pick = .page
     }
 

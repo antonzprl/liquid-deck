@@ -151,6 +151,7 @@ struct KeyPanel: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 6), spacing: 5) {
                     ForEach(icons(kind), id: \.self) { n in IconCell(name: n, on: !isApp && (worn == nil ? key.icon.flatMap { Icons.worn(key) == nil ? $0 : nil } ?? kind.icon : "") == n, size: 37) { symbol(n) } }
                 }
+                Note("Your own picture can be PNG, JPEG, HEIC, SVG or GIF.")
                 if key.kind == "plugin" || (key.icon.map(Pictures.isOwn) ?? false) {
                     Row(name: "Picture") { Menu1(options: [(false, key.icon.map { Pictures.isOwn($0) && Pictures.glass($0) == nil } == true ? "Small, on Glass" : "Symbol on Glass"), (true, "Fill the Key")], value: Binding(get: { key.original == true }, set: { v in s.editKey(i) { $0.original = v ? true : nil } })) }
                 }
@@ -586,6 +587,7 @@ struct PagePanel: View {
         if s.tab == 1 && GlassLayer.works { GlassPanel(s: s, slot: nil) } else { settings(p, n) }
     }
     @ViewBuilder func settings(_ p: Page, _ n: Int) -> some View {
+        ThemeRow(s: s)
         VStack(spacing: 9) {
             Text("Wallpaper").title()
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
@@ -610,6 +612,7 @@ struct PagePanel: View {
             if s.busyPhoto { Note("Getting it ready. A long video can take a minute.") }
             else if let bad = s.badPhoto { Note(bad) }
             if Walls.moving(p.wall) != nil { MovingNote() }
+            Note("Your own can be a picture (JPEG, PNG, HEIC), an animated GIF or a video (MP4, MOV).")
         }
         if let sun = Walls.sun(p.wall) { SunPanel(s: s, sun: sun) }
         VStack(spacing: 0) {

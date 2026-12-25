@@ -379,11 +379,11 @@ struct NewsView: View {
             VStack(spacing: 18) {
                 Image(nsImage: ENV["NEO_ICON"].flatMap(NSImage.init(contentsOfFile:)) ?? NSApp.applicationIconImage).resizable().frame(width: 84, height: 84).accessibilityHidden(true)
                 VStack(spacing: 5) {
-                    Text("Updated to \(d.version)").font(.system(size: 24, weight: .bold))
-                    if d.clicked != true { Text("Installed while you were away").font(.system(size: 14)).foregroundStyle(.white.opacity(0.7)) }
+                    Text("What’s New in \(d.version)").font(.system(size: 24, weight: .bold))
+                    if d.clicked != true { Text("Updated while you were away").font(.system(size: 14)).foregroundStyle(.white.opacity(0.7)) }
                 }
                 if !d.news.isEmpty {
-                    ViewThatFits(in: .vertical) { news(d.news); ScrollView { news(d.news) } }.frame(maxHeight: 250)
+                    ViewThatFits(in: .vertical) { news(d.news); ScrollView { news(d.news) } }.frame(maxHeight: 340)
                         .padding(16).background(.white.opacity(0.08), in: .rect(cornerRadius: 16, style: .continuous))
                 }
                 VStack(spacing: 5) {
@@ -398,8 +398,24 @@ struct NewsView: View {
             .glassEffect(.regular.tint(.black.opacity(0.4)), in: .rect(cornerRadius: 30, style: .continuous))
         }.font(.system(size: 13)).accessibilityAddTraits(.isModal)
     }
+    /// the first word that fits
+    private static func icon(_ name: String) -> (String, String) {
+        let l = [("theme", "paintpalette.fill", "#ff375f"), ("tutorial", "graduationcap.fill", "#0a84ff"), ("help", "questionmark.circle.fill", "#ff9f0a"), ("screensaver", "sparkles.tv.fill", "#bf5af2"), ("wallpaper", "photo.fill", "#30b0c7"),
+                 ("music", "music.note", "#fa2d48"), ("dial", "dial.medium.fill", "#5e5ce6"), ("icon", "app.fill", "#ff9f0a"), ("button", "square.grid.2x2.fill", "#0a84ff"), ("fix", "wrench.and.screwdriver.fill", "#8e8e93")], n = name.lowercased()
+        return l.first { n.contains($0.0) }.map { ($0.1, $0.2) } ?? ("sparkles", "#30d158")
+    }
     private func news(_ t: String) -> some View {
-        VStack(alignment: .leading, spacing: 9) { ForEach(Array(t.split(separator: "\n").enumerated()), id: \.offset) { Text($0.element).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) } }
+        VStack(alignment: .leading, spacing: 15) {
+            ForEach(Array(t.split(separator: "\n").enumerated()), id: \.offset) { _, line in
+                if let r = line.range(of: ": "), line.distance(from: line.startIndex, to: r.lowerBound) < 32 {          // "Title: what it does" gets a symbol
+                    let name = String(line[..<r.lowerBound]), i = Self.icon(name)
+                    HStack(alignment: .top, spacing: 13) {
+                        Image(systemName: i.0).font(.system(size: 16, weight: .semibold)).frame(width: 36, height: 36).background(Color(hex: i.1).gradient, in: .rect(cornerRadius: 10, style: .continuous)).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) { Text(name).font(.system(size: 14, weight: .semibold)); Text(line[r.upperBound...]).foregroundStyle(.white.opacity(0.72)).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.accessibilityElement(children: .combine)
+                } else { Text(line).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) }
+            }
+        }
     }
 }
 /// at the top of the window, only while there is something new

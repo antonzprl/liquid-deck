@@ -49,7 +49,7 @@ extension Studio {
             store.edit { y in for s in l { y.pages.append(s.page((y.pages.map(\.id).max() ?? 0) + 1, link: true)) } }
             show(at)
         }
-        endWelcome()
+        let new = fresh; endWelcome(); if new { showTour() }
     }
     func endWelcome() { guard welcome != nil else { return }; welcome = nil; fresh = false; Prefs.shared.welcomed = true }
 }

@@ -30,6 +30,14 @@ shot neon
 saver set colors ember
 wait .4
 snap ember
+saver set petals on
+wait .4
+snap both
+saver set mosaic on
+wait .4
+snap all
+saver set petals off
+saver set mosaic off
 saver stop
 wait .5
 saver pixels

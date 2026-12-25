@@ -22,7 +22,7 @@ final class Saver {
     private let painted: Painted                    // Blossoms, Neon City, Pixels and Clockwork
     /// your own picture or video, and the last frame of it for as long as the graphics chip needs it
     private var own: (kind: String, still: MTLTexture?, film: Film?)?, shown: CVMetalTexture?, cache: CVMetalTextureCache?
-    private var wall: (key: String, at: Date, texture: MTLTexture)?, signs: (key: String, old: Shape, new: Shape, since: Double)?, ink: (key: String, texture: MTLTexture)?, target: MTLTexture?
+    private var wall: (key: String, at: Date, texture: MTLTexture)?, signs: (key: String, old: Shape, new: Shape, since: Double)?, ink: (key: String, texture: MTLTexture)?, target: MTLTexture?, between: MTLTexture?          // between: before it becomes large pixels
 
     private init?() {
         do {
@@ -60,9 +60,22 @@ final class Saver {
         var mine: MTLTexture?
         if OwnSavers.folder(kind) != nil { mine = media(kind, at: t, still: still); if mine == nil { return nil } }
         guard let to = target, let wall, let ink, let c = queue.makeCommandBuffer() else { return nil }
-        let pass = MTLRenderPassDescriptor(); pass.colorAttachments[0].texture = to; pass.colorAttachments[0].loadAction = .dontCare; pass.colorAttachments[0].storeAction = .store
+        let size = SIMD2(Float(W) / 3, Float(H) / 3), worn = looks[kind] ?? SaverLook(), can = SaverLook.mixes(kind), petals = can.petals && worn.petals == true, flat = can.mosaic && worn.mosaic == true, large = flat || petals && kind == "pixels"
+        if large, between?.width != w || between?.height != h {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false); d.usage = [.renderTarget, .shaderRead]; d.storageMode = .private
+            between = device.makeTexture(descriptor: d)
+        }
+        /// what is combined with it
+        func mix(_ e: MTLRenderCommandEncoder) -> CGImage? {
+            if petals { painted.petals(e, size: size, at: t, rise: rise) }
+            guard large, let between else { return finish(c, e, to) }
+            e.endEncoding(); let last = MTLRenderPassDescriptor(); last.colorAttachments[0].texture = to; last.colorAttachments[0].loadAction = .dontCare; last.colorAttachments[0].storeAction = .store
+            guard let e = c.makeRenderCommandEncoder(descriptor: last) else { return nil }
+            painted.mosaic(e, size: size, rise: rise, of: between, grid: Painted.grid(size, kind == "pixels" ? worn.value("big", kind, b) : 0.5), flat: flat); return finish(c, e, to)
+        }
+        let pass = MTLRenderPassDescriptor(); pass.colorAttachments[0].texture = large ? between ?? to : to; pass.colorAttachments[0].loadAction = .dontCare; pass.colorAttachments[0].storeAction = .store
         guard let e = c.makeRenderCommandEncoder(descriptor: pass) else { return nil }
-        if Painted.kinds.contains(kind) { painted.draw(kind, e, b, looks[kind] ?? SaverLook(), size: SIMD2(Float(W) / 3, Float(H) / 3), at: t, rise: rise, wall: wall.texture); return finish(c, e, to) }
+        if Painted.kinds.contains(kind) { painted.draw(kind, e, b, looks[kind] ?? SaverLook(), size: SIMD2(Float(W) / 3, Float(H) / 3), at: t, rise: rise, wall: wall.texture); return mix(e) }
         var l = Look(size: SIMD2(Float(W) / 3, Float(H) / 3), kind: Float(["clock", "drops", "silk"].firstIndex(of: kind) ?? 3), t: Float(t))
         l.melt = melts ? Float(min(1, max(0, (t - (signs?.since ?? 0)) / 1.6))) : 1; l.wide = Float(b.cols); l.rise = Float(rise)
         e.setRenderPipelineState(pipe)
@@ -76,7 +89,7 @@ final class Saver {
         let dye = s.dyes.map { SIMD4<Float>($0, 1) }; e.setFragmentBytes(dye, length: dye.count * 16, index: 1)
         e.setFragmentTexture(wall.texture, index: 0); e.setFragmentTexture(mine ?? (signs?.old ?? nil)?.texture ?? wall.texture, index: 1); e.setFragmentTexture((signs?.new ?? nil)?.texture ?? wall.texture, index: 2); e.setFragmentTexture(ink.texture, index: 3)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        return finish(c, e, to)
+        return mix(e)
     }
     private(set) var cost = 0.0                     // ms the graphics chip was busy with the last frame
     private func finish(_ c: MTLCommandBuffer, _ e: MTLRenderCommandEncoder, _ to: MTLTexture) -> CGImage? {
@@ -250,7 +263,7 @@ final class Saver {
             let low = Power.low, t = Date().timeIntervalSince(began), still = low || photo, mark = still ? photo ? "own" : Saver.time(Date()) + now.dir : ""
             if still, mark == self.drawn, n > 0, low || t > 2 { return }
             turn += 1; flow += (t - before) * Double(self.looks[kind]?.value("speed", kind, b) ?? 1); before = t
-            if kind == "clock", !low, t > 2, turn % 4 != 0, t0 + t - (self.signs?.since ?? 0) > 1.8 { return }       // only the light on its glass moves, slowly
+            if kind == "clock", self.looks[kind]?.petals != true, !low, t > 2, turn % 4 != 0, t0 + t - (self.signs?.since ?? 0) > 1.8 { return }       // only the light on its glass moves, slowly
             self.drawn = mark; n += 1
             if Date().timeIntervalSince(asked) > 60 { asked = Date(); DispatchQueue.main.async { let s = scene(); self.q.async { now = s } } }
             autoreleasepool {
@@ -282,7 +295,7 @@ final class Saver {
         guard running != nil else { return }
         running = nil; timer?.cancel(); timer = nil; face = nil
         if let b = busy { ProcessInfo.processInfo.endActivity(b); busy = nil }
-        q.async { [self] in target = nil; wall = nil; signs = nil; ink = nil; own = nil; shown = nil }           // the next one may be hours away
+        q.async { [self] in target = nil; between = nil; wall = nil; signs = nil; ink = nil; own = nil; shown = nil }           // the next one may be hours away
     }
     /// a small picture for the settings
     func thumb(_ kind: String, _ scene: Scene, _ done: @escaping (CGImage) -> Void) {

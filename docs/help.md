@@ -2,6 +2,11 @@
 
 # Help
 
+## Learn it
+
+- **Tutorial:** choose **Tutorial** in the Help menu. In about three minutes it shows you everything important in the real window. You try it on a practice page, your own pages stay as they are.
+- **Help page:** choose **Liquid Deck Help** in the Help menu (⌘?). Search for a word, and most answers take you straight to the right setting.
+
 ## If something doesn't work
 
 - **The Stream Deck stays dark:** check Input Monitoring in System Settings, and that Elgato's app is closed. The top of the window says what is wrong.

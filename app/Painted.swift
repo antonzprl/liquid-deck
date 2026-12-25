@@ -38,7 +38,7 @@ final class Painted {
         switch kind {
         case "blossoms": l.more = SIMD4(v("dim"), 0, 0, 0); things = blossoms(size, t, Float(rise), count: v("count"), big: v("big"), branch: look.branch ?? true, look.dyes(kind))
         case "neon": l.more = SIMD4(v("rain"), v("bright"), 0, 0)
-        case "pixels": l.more = SIMD4(max(1, (4 * (size.y / 308).squareRoot() * v("big")).rounded()), b.dials > 0 || b.infobar ? 0.69 : b.rows > 3 ? 0.765 : b.rows < 3 ? 0.86 : 0.69, 0, 0)          // whole units, so every pixel is sharp. And where the lake begins: the train must not go by in a gap between two rows
+        case "pixels": l.more = SIMD4(Painted.grid(size, v("big")), b.dials > 0 || b.infobar ? 0.69 : b.rows > 3 ? 0.765 : b.rows < 3 ? 0.86 : 0.69, 0, 0)          // whole units, so every pixel is sharp. And where the lake begins: the train must not go by in a gap between two rows
         default: l.more = SIMD4(v("patina"), 0, 0, 0); things = clockwork(size, t, Float(rise), big: v("big"), b)
         }
         let dyes = look.dyes(kind).map { SIMD4<Float>($0, 1) }
@@ -47,6 +47,25 @@ final class Painted {
         guard !things.isEmpty, let p = pipe(kind, "+"), let buffer = device.makeBuffer(bytes: things, length: things.count * MemoryLayout<Thing>.stride) else { return }
         e.setRenderPipelineState(p); e.setVertexBytes(&l, length: MemoryLayout<Look>.stride, index: 0); e.setVertexBuffer(buffer, offset: 0, index: 1); e.setFragmentBuffer(buffer, offset: 0, index: 2)
         e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: things.count)
+    }
+
+    /// how large a pixel is in key units: whole ones, so every pixel is sharp
+    static func grid(_ size: SIMD2<Float>, _ big: Float = 1) -> Float { max(1, (4 * (size.y / 308).squareRoot() * big).rounded()) }
+    /// petals in front of another one
+    func petals(_ e: MTLRenderCommandEncoder, size: SIMD2<Float>, at time: Double, rise: Double) {
+        let t = time.truncatingRemainder(dividingBy: Painted.loop), dyes = SaverLook().dyes("blossoms"), things = blossoms(size, t, Float(rise), count: 0.8, big: 1, branch: false, dyes)
+        var l = Look(size: size, t: Float(t), rise: Float(rise))
+        guard !things.isEmpty, let p = pipe("blossoms", "+"), let buffer = device.makeBuffer(bytes: things, length: things.count * MemoryLayout<Thing>.stride) else { return }
+        e.setRenderPipelineState(p); e.setVertexBytes(&l, length: MemoryLayout<Look>.stride, index: 0); e.setVertexBuffer(buffer, offset: 0, index: 1)
+        e.setFragmentBytes(&l, length: MemoryLayout<Look>.stride, index: 0); e.setFragmentBytes(dyes.map { SIMD4<Float>($0, 1) }, length: dyes.count * 16, index: 1); e.setFragmentBuffer(buffer, offset: 0, index: 2)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: things.count)
+    }
+    /// a finished picture in large pixels. flat: with fewer colors. The one that is made of pixels already only needs the petals to fit in
+    func mosaic(_ e: MTLRenderCommandEncoder, size: SIMD2<Float>, rise: Double, of picture: MTLTexture, grid: Float, flat: Bool) {
+        guard let p = pipe("mosaic", "") else { return }
+        var l = Look(size: size, rise: Float(rise), more: SIMD4(grid, flat ? 1 : 0, 0, 0))
+        e.setRenderPipelineState(p); e.setFragmentBytes(&l, length: MemoryLayout<Look>.stride, index: 0); e.setFragmentTexture(picture, index: 0)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
     }
 
     // ---------- numbers ----------

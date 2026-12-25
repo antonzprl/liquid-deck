@@ -29,8 +29,9 @@ if len(v)==7:
 s={n:set(int(x.split(':')[0]) for x in p.split()) for n,p in re.findall(r'^SNAP \S+/(\w+)\.png pictures=(.*?) ?lights',t,re.M)}
 for n in kinds: need(s.get(n)==set(range(9)),n+': not every key was drawn: %s'%s.get(n))
 need('screensaver ' not in ''.join(re.findall(r'^LOG .*(?:Error|error).*',t+chip,re.M)),'a shader does not work')
-p={n:dots('%s/%s.png'%(D,n)) for n in kinds+['bare','ember','big','steel','buttons']}
-for a,b in (('blossoms','bare'),('neon','ember'),('pixels','big'),('clockwork','steel'),('blossoms','neon'),('pixels','clockwork')): need(apart(p[a],p[b])>3,'%s and %s look the same: %.1f'%(a,b,apart(p[a],p[b])))
+p={n:dots('%s/%s.png'%(D,n)) for n in kinds+['bare','ember','big','steel','buttons','both','all']}
+for a,b in (('blossoms','bare'),('both','all'),('neon','ember'),('pixels','big'),('clockwork','steel'),('blossoms','neon'),('pixels','clockwork')): need(apart(p[a],p[b])>3,'%s and %s look the same: %.1f'%(a,b,apart(p[a],p[b])))
+need(apart(p['ember'],p['both'])>1,'no petals in front of the city: %.1f'%apart(p['ember'],p['both']))
 grey=lambda q: sum(max(x)-min(x) for r in q[::4] for x in r[::4])/(len(q[::4])*len(q[0][::4]))
 need(grey(p['steel'])<0.6*grey(p['clockwork']),'steel is not grey: %.1f %.1f'%(grey(p['steel']),grey(p['clockwork'])))
 # drawn alone, on three models

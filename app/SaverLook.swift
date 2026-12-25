@@ -11,6 +11,10 @@ struct SaverLook: Codable, Equatable {
     var count: Double?, big: Double?, speed: Double?   // drops; speed also silk
     var folds: Double?, bright: Double?, colors: String?      // silk; colors: a palette, or one color of your own (#rrggbb)
     var rain: Double?, patina: Double?, branch: Bool?         // neon, clockwork, blossoms
+    var petals: Bool?, mosaic: Bool?                   // combined with others: petals falling in front of it, and everything in large pixels
+
+    /// what can be put on top of each one
+    static func mixes(_ kind: String) -> (petals: Bool, mosaic: Bool) { (["clock", "drops", "silk", "neon", "pixels", "clockwork"].contains(kind), ["drops", "silk", "blossoms", "neon", "clockwork"].contains(kind)) }
 
     /// one slider
     struct Part { let id, name: String, key: WritableKeyPath<SaverLook, Double?>, range: ClosedRange<Double>, home: Double; var step = 0.1, unit = Dial.Unit.percent }
@@ -116,6 +120,14 @@ struct SaverOptions: View {
             VStack(spacing: 2) { dials(SaverLook.shape(kind)) }
             if kind == "clock", Board.now.infobar || Board.now.dials > 0 { Switch("Show Date", l.date ?? true) { v in set { $0.date = v ? nil : false } } }
             if kind == "blossoms" { Switch("Show Branch", l.branch ?? true) { v in set { $0.branch = v ? nil : false } } }
+            let mixes = SaverLook.mixes(kind)
+            if mixes.petals || mixes.mosaic {
+                VStack(spacing: 8) {
+                    Text("Combine With").title()
+                    if mixes.petals { Switch("Cherry Blossoms", l.petals == true) { v in set { $0.petals = v ? true : nil } } }
+                    if mixes.mosaic { Switch("Pixel Art", l.mosaic == true) { v in set { $0.mosaic = v ? true : nil } } }
+                }
+            }
             if !glass.isEmpty {
                 VStack(spacing: 2) {
                     Text("Glass").title(); dials(glass)

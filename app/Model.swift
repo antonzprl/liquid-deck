@@ -18,6 +18,7 @@ struct Key: Codable, Equatable {
     var ofWave: Bool { kind == "wave" || kind == "waveapp" }   // belongs to a channel of Wave Link
     var original: Bool?                                       // your own picture as it is, filling the key; nil = on glass. A button that opens an app: false = no app icon as the key
     var appLook: AppLook?                                     // that app icon as Dark, Clear or Tinted; nil = as this Mac shows it
+    var bare: KeyBare?                                       // how it looked before its page got a theme
 }
 struct Bar: Codable, Equatable { var show = "auto", dictation = true, volume = true, text: String? }
 struct Touch: Codable, Equatable { var left: Act?, right: Act?, color = "red", rec = true
@@ -31,6 +32,8 @@ struct Page: Codable, Equatable, Identifiable {
     var glass: GlassLook?                                     // nil = like everything else
     var dials: [Knob]?                                        // what the dials do; nil = the standard ones
     var app: String?, appName: String?                        // opens by itself with this app (bundle id)
+    var practice: Bool?                                      // the page of the tutorial: it only stays if you keep it
+    var bare: PageBare?                                      // the theme it got, and how it looked before
 
     /// the button that starts at this key; nil too for keys only the previous model had, the window may still ask for them once
     func own(_ i: Int) -> Key? { slots.indices.contains(i) ? slots[i] : nil }
@@ -46,6 +49,7 @@ struct Page: Codable, Equatable, Identifiable {
 struct Layout: Codable, Equatable {
     var pages: [Page]
     var glass: GlassLook?                                     // the glass of everything
+    var bare: LayoutBare?                                    // the glass of everything before a theme for all pages
     var lights: Double?                                       // brightness of the touch lights, 0...1
     var suns: [SunSet]?                                       // your own sets of wallpapers that follow the sun
     var place: [Double]?                                      // latitude and longitude for the sun; nil = the place of your time zone
@@ -86,6 +90,14 @@ struct Layout: Codable, Equatable {
         l.suns = l.suns?.filter { Walls.fits($0) }; if l.suns?.isEmpty == true { l.suns = nil }
         let gone = Set((suns ?? []).map(\.id)).subtracting((l.suns ?? []).map(\.id))
         for i in l.pages.indices where gone.contains(l.pages[i].wall) || !Walls.fits(l.pages[i].wall) { l.pages[i].wall = Walls.standardSun.id }
+        for i in l.pages.indices { if let w = l.pages[i].bare?.wall, gone.contains(w) || !Walls.fits(w) { l.pages[i].bare!.wall = Walls.standardSun.id } }
+        return l
+    }
+    /// the practice page becomes a normal one, or goes. The last page always stays
+    func practiced(keep: Bool) -> Layout {
+        var l = self
+        if !keep, l.pages.contains(where: { $0.practice != true }) { l.pages.removeAll { $0.practice == true } }
+        for i in l.pages.indices where l.pages[i].practice == true { l.pages[i].practice = nil; if l.pages[i].glass == l.glass ?? GlassLook() { l.pages[i].glass = nil } }
         return l
     }
     /// never trust a file: the right number of slots, no unknown buttons, nothing under the volume
@@ -100,7 +112,7 @@ struct Layout: Codable, Equatable {
             l.pages[i].slots = s
         }
         l.suns = l.suns.map { s in s.filter { seen2.insert($0.id).inserted && $0.id.hasPrefix("sun-") } }
-        return l.pages.isEmpty ? nil : l
+        return l.pages.isEmpty ? nil : l.practiced(keep: false)          // the app went away in the middle of the tutorial
     }
 }
 
@@ -183,9 +195,9 @@ final class Store: ObservableObject {
     func open(_ new: String) {
         save()
         let old = layout
-        path = new; past = []; future = []; lastEdit = ("", .distantPast); state = .saved; last = nil
+        path = new; past = []; future = []; held = nil; lastEdit = ("", .distantPast); state = .saved; last = nil
         var l = Store.read(new) ?? .standard
-        if !FileManager.default.fileExists(atPath: new) { l.glass = old.glass; l.suns = old.suns; l.place = old.place; l.lights = old.lights }
+        if !FileManager.default.fileExists(atPath: new) { l.glass = old.bare.map(\.glass) ?? old.glass; l.suns = old.suns; l.place = old.place; l.lights = old.lights }
         layout = l.fitted()
         Walls.suns = layout.suns ?? []; Walls.place = layout.place
     }
@@ -212,6 +224,22 @@ final class Store: ObservableObject {
     }
     /// a change nobody made by hand (a plugin keeping its settings): saved, but not a step of undo
     func quietly(_ change: (inout Layout) -> Void) { var l = layout; change(&l); guard l != layout else { return }; layout = l; changed() }
+    // ---------- the tutorial ----------
+    private var held: (past: [Layout], future: [Layout], at: Layout)?
+    /// the practice page is no step to undo, and what you did before the tutorial is out of reach of undo until it ends
+    func beginPractice(_ p: Page) {
+        held = (past, future, layout); past = []; future = []; lastEdit = ("", .distantPast)
+        layout.pages.append(p); changed()
+    }
+    /// what you did on the way can be undone afterwards, also that the page is gone. Without any change it is as if nothing had been
+    func endPractice(keep: Bool) {
+        guard let h = held else { return }
+        held = nil; lastEdit = ("", .distantPast)
+        let all = layout.practiced(keep: true), l = keep ? all : layout.practiced(keep: false)
+        if past.isEmpty, !keep { past = h.past; future = h.future }
+        else { past = Array((h.past + [h.at] + past.map { $0.practiced(keep: true) } + (keep ? [] : [all])).suffix(100)); future = keep ? future.map { $0.practiced(keep: true) } : [] }
+        layout = l; changed()
+    }
     func undo() { guard let l = past.popLast() else { return }; lastEdit = ("", .distantPast); future.append(layout); layout = l; changed() }
     func redo() { guard let l = future.popLast() else { return }; lastEdit = ("", .distantPast); past.append(layout); layout = l; changed() }
     private func changed() {

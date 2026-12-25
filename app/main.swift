@@ -100,6 +100,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     var record: Record?                                   // tests only: a film of the window
     var item: NSStatusItem!, question: NSWindow?          // question: asks after a crash
     var elgatoUntil = Date.distantPast, sleeping = false, quitting = false
+    var noted: Layout?                         // tests: how everything was
     var resting = false, trial = false, used = Date(), idle = ENV["NEO_IDLE"].flatMap(Double.init), shutIn: Bool?, shut: Date?, wasShut = false, under = false       // dark because nobody is there; last time the deck was needed; idle: tests say how long the Mac was not used
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -216,6 +217,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     /// another model was opened: its own layout, its own glass, and a fresh engine
     func use(_ b: Board) {
         guard b !== Board.now else { return }
+        studio.endTour(keep: false)                                         // its page belongs to the other model
         switching = true; defer { switching = false }
         log("now using \(b.name)"); endSaver(show: false)
         host.stop(); deck.releaseAll(); autoPage = nil
@@ -337,6 +339,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     /// pages that open with an app; leaving the app brings the page before back
     func front(_ id: String) {
         if id == Bundle.main.bundleIdentifier { return }
+        if studio.pinned { return }
         if let a = autoPage, deck.now.id != a.id { autoPage = nil }         // you went somewhere else yourself
         if let p = layout.layout.pages.first(where: { $0.app == id }) {
             if deck.now.id != p.id { autoPage = (p.id, autoPage?.back ?? deck.now.id); deck.go(id: String(p.id)) }
@@ -425,6 +428,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if n.object as? NSWindow === settings { layout.save(); if window?.isVisible != true && window?.isMiniaturized != true { lastClosed() }; return }
         if room == nil { deck.mirror = false; painter.watch(nil); deck.onMirror = nil; faces.now = [:] }
         studio.closeIcon(keep: false); layout.save(); studio.trying = false; studio.filling = nil
+        studio.endTour(keep: false)
         if !quitting { studio.endWelcome() }
         if settings?.isVisible != true && settings?.isMiniaturized != true { lastClosed() }
     }
@@ -450,7 +454,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         let pages = menu("Page", [("Next Page", #selector(nextPage), "\u{F703}"), ("Previous Page", #selector(lastPage), "\u{F702}"), nil, ("Rename Page", #selector(renamePage), ""), ("Duplicate Page", #selector(copyPage), ""), ("Delete Page", #selector(deletePage), "")])
         for i in pages.items.prefix(2) { i.keyEquivalentModifierMask = [.command, .option] }          // with the arrows, they are on every keyboard
         NSApp.windowsMenu = menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
-        NSApp.helpMenu = menu("Help", [("Welcome to Liquid Deck", #selector(welcomeAgain), ""), ("Report a Problem…", #selector(report), "")])
+        NSApp.helpMenu = menu("Help", [("Liquid Deck Help", #selector(showHelp), "?"), ("Tutorial", #selector(showTour), ""), ("Welcome to Liquid Deck", #selector(welcomeAgain), ""), ("Report a Problem…", #selector(report), "")])
         NSApp.mainMenu = bar
     }
     @objc func newPage() { showWindow(); studio.closeIcon(keep: false); studio.addPage() }
@@ -499,6 +503,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         tick()
     }
     // ---------- welcome ----------
+    @objc func showHelp() { showSettings(.help) }
+    @objc func showTour() { showWindow(); studio.showTour() }
     @objc func welcomeAgain() { studio.showWelcome() }
     /// only for new people. macOS likes to restart the app after a permission: then it goes on where it was
     private func beginWelcome() {
@@ -606,7 +612,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func wake() { log("Mac woke up"); sleeping = false; resting = false; deck.connections.dark = false; let u = used; used = Date(); Power.shared.signs.sky = 0; painter.wake(); plugins.wake(); if under { again(u) }; tick() }
 
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
-        if !quitting { quitting = true; Updates.started(); studio.desk?.flush(); layout.save(); letGo(); host.stop(); plugins.stopAll(); log("quit"); logQ.sync {} }
+        if !quitting { quitting = true; Updates.started(); studio.desk?.flush(); studio.endTour(keep: false); layout.save(); letGo(); host.stop(); plugins.stopAll(); log("quit"); logQ.sync {} }
         return .terminateNow
     }
 
@@ -840,6 +846,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "away": idle = Double(w[1])!; used = Date(timeIntervalSinceNow: -idle!); tick()
                     case "unused": idle = Double(w[1])!; used = Date(timeIntervalSinceNow: -Double(w[2])!); tick()          // seconds the Mac, and the deck, were not used
                     case "locked": shutIn = w[1] == "on"; tick()
+                    case "theme": switch w[1] {               // theme ID [all], theme off [all], theme note (remembers how everything is), theme look
+                        case "note": noted = layout.layout
+                        case "look": print("THEME worn=\(Theme.worn(studio.page, layout.layout)?.id ?? "-") same=\(noted == layout.layout) voice=\(layout.layout.look(studio.page, nil).voice)")
+                        default: studio.wear(Theme.all.first { $0.id == w[1] }, everywhere: w.count > 2) }
+                    case "gallery": let v = ThemeGallery(s: studio).ignoresSafeArea(), h = NSHostingView(rootView: v); h.safeAreaRegions = []; still(v, h.fittingSize, w[1])
+                    case "tour": switch w[1] { case "ask": studio.showTour(); case "begin": studio.beginTour(); case "to": studio.step(to: Int(w[2])!); case "end": studio.endTour(keep: w[2] == "keep"); default: print("TOUR step=\(studio.tour.map { TourStep.all.indices.contains($0) ? TourStep.all[$0].id : "\($0)" } ?? "-") of=\(TourStep.all.count) done=\(studio.tour.map { TourStep.all.indices.contains($0) && TourStep.all[$0].done(studio, studio.tourWas) } ?? false) pages=\(studio.store.layout.pages.count) page=\(studio.page.name) tint=\(studio.page.glass?.tint ?? "-") icon=\(studio.page.slots.compactMap { $0?.color }.first ?? "-")") }
+                    case "help": studio.asked = w.dropFirst().joined(separator: " "); studio.answer = Answer.found(studio.asked).first?.id; print("HELP \(Answer.found(studio.asked).map(\.id).joined(separator: " "))")
                     case "saver": switch w[1] {                    // saver clock 5: this one, after 5 minutes; none, now, stop, look
                         case "when": Prefs.shared.saverStart = SaverStart(rawValue: w[2])!
                         case "stays": Prefs.shared.saverStays = w[2] == "on"
@@ -854,6 +867,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                             case "colors": l.colors = w[3]
                             case "date": l.date = w[3] == "on"
                             case "branch": l.branch = w[3] == "on"
+                            case "petals": l.petals = w[3] == "on" ? true : nil
+                            case "mosaic": l.mosaic = w[3] == "on" ? true : nil
                             default: l[keyPath: SaverLook.parts(k).first { $0.id == w[2] }!.key] = Double(w[3])
                             }
                             Prefs.shared.wear(k, l)

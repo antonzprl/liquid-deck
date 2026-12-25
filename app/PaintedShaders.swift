@@ -29,7 +29,21 @@ extension Painted {
     float smin(float a, float b, float k) { return -smax(-a, -b, k); }
 
     """
-    static let source = ["blossoms": blossomsShader, "neon": neonShader, "pixels": pixelsShader, "clockwork": clockworkShader]
+    static let source = ["blossoms": blossomsShader, "neon": neonShader, "pixels": pixelsShader, "clockwork": clockworkShader, "mosaic": mosaicShader]
+
+    // ---------- Pixel Art over another one: each large pixel is the mean of what lies in it, in few colors mixed by dots ----------
+    static let mosaicShader = """
+    fragment float4 back(Point i [[stage_in]], constant Look& u [[buffer(0)]], texture2d<float> w [[texture(0)]]) {
+        constexpr sampler s(filter::linear, address::clamp_to_edge);
+        float g = u.more.x; float2 p = i.uv * u.size, cell = floor(p / g); if (hash(cell + 3) > u.rise * 1.02) return w.sample(s, i.uv);          // it comes pixel by pixel
+        float3 c = 0; for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) c += w.sample(s, (cell + (float2(x, y) + 0.5) / 4) * g / u.size).rgb; c /= 16;
+        if (u.more.y > 0.5) {
+            const float bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }; int2 q = int2(cell) & 3; float d = (bayer[q.y * 4 + q.x] + 0.5) / 16 - 0.5;
+            float l = dot(c, float3(0.30, 0.59, 0.11)); c = saturate(mix(float3(l), c, 1.18)); c = saturate(floor(c * 14 + 0.5 + d * 0.45) / 14);
+        }
+        return float4(c, 1);
+    }
+    """
 
     // ---------- Blossoms: dyes are two colors of a petal, its base, its pollen and the bark ----------
     static let blossomsShader = """

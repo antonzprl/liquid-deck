@@ -1,0 +1,185 @@
+window
+wait 1
+tour ask
+wait .6
+tour look
+shot ask
+tour begin
+wait .8
+tour look
+shot add
+over 110 400
+over 620 330
+over 1100 300
+key 5 {"kind":"play"}
+wait .8
+tour look
+shot added
+tour to 1
+wait .5
+tour look
+pick 4
+wait .5
+tour look
+tour to 2
+wait .6
+shot style
+tour to 3
+wait .6
+tour look
+shot wall
+wall live-sunset
+wait .8
+tour look
+tour to 4
+wait .5
+tour to 5
+wait .6
+shot bar
+tour to 6
+wait .6
+shot pages
+tour to 7
+wait .6
+try on
+wait 1.4
+tour look
+shot try
+tour to 8
+wait 1
+shot top
+tour to 9
+wait .6
+tour look
+shot end
+tour end delete
+wait .6
+tour look
+undo
+wait .4
+tour begin
+wait .5
+down 0
+up 0
+tour end keep
+wait .4
+tour look
+pick 4
+theme sunset
+wait 1.5
+tour look
+shot theme
+snap themed
+undo
+wait .4
+tour look
+help bubbles
+settings! help
+wait .3
+tall 1000
+wait .8
+shot help
+help
+wait .5
+shot helpall
+help xyzzy
+help video
+theme look
+theme note
+theme rose
+theme look
+theme midnight
+theme off
+theme look
+page 0
+key 2 {"kind":"play","color":"#ff3b30","labelColor":"#34c759","glass":{"bend":2.2,"voice":true}}
+glass {"voice":true}
+theme note
+theme ultra all
+theme look
+page 1
+theme look
+theme off all
+theme look
+page 0
+tour begin
+wait .4
+tour to 4
+key 7 {"kind":"play"}
+page 1
+wait .3
+tour look
+undo
+undo
+undo
+undo
+undo
+tour look
+tour end delete
+theme look
+tour begin
+wait .3
+board plus
+wait 1.5
+tour look
+board neo
+wait 1.5
+tour look
+theme look
+theme note
+theme rose
+theme off
+theme look
+board plus
+wait 1.5
+theme note
+theme sunset
+theme look
+theme meadow all
+theme off all
+theme look
+board neo
+wait 1.5
+page 0
+theme note
+theme rose all
+theme off
+theme off all
+theme look
+theme rose
+theme meadow all
+theme midnight
+theme off all
+theme look
+page 0
+theme sunset
+page 1
+theme midnight
+page 0
+pick 2
+copy
+page 1
+paste 5
+tour look
+theme off
+page 0
+theme off
+undo
+undo
+page 1
+key 5
+theme off
+page 0
+theme off
+theme look
+tour begin
+wait .4
+tour to 6
+rename 0 Other
+tour to 8
+undo
+tour look
+tour end drop
+theme look
+tour begin
+wait .6

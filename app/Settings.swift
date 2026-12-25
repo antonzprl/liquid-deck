@@ -117,7 +117,8 @@ struct HelpSettings: View {
     @ObservedObject var s: Studio
     @ObservedObject private var p = Prefs.shared
     var body: some View {
-        Card("Help", "questionmark.circle.fill") {
+        HelpPage(s: s)
+        Card("Support", "wrench.and.screwdriver.fill") {
             Button("Show the Welcome Again…") { s.showWelcome() }.foregroundStyle(Color(hex: "#64b5ff")).help("Your pages stay. You can add ready-made ones")
             Button("Report a Problem…") { s.report() }.foregroundStyle(Color(hex: "#64b5ff")).help("Opens as an issue on GitHub. You see everything before it is sent")
             Switch("Ask After a Crash", p.ask) { p.ask = $0 }

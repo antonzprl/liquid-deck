@@ -95,10 +95,10 @@ struct RootView: View {
                 TopBar(s: s).frame(height: 52)
                 if let d = s.desk { IconEditor(s: s, d: d).id(d.icon.id).padding([.horizontal, .bottom], 10) } else {
                 HStack(spacing: 10) {
-                    Library(s: s).frame(width: 238).panel().zIndex(-1)
-                    VStack(spacing: 18) { Spacer(minLength: 0); ModeSwitch(s: s); NeoView(s: s).id(Board.now.id).zIndex(1); Pages(s: s).overlay(alignment: .top) { SaidView(s: s).offset(y: -27) }.zIndex(s.said == nil ? 0 : 2); Spacer(minLength: 0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .contentShape(Rectangle()).onTapGesture { s.still(); s.pick = .page }
-                    Inspector(s: s).frame(width: 290).panel().zIndex(-1)
+                    Library(s: s).frame(width: 238).panel().spot("library").zIndex(-1)
+                    VStack(spacing: 18) { Spacer(minLength: 0); ModeSwitch(s: s).spot("mode"); NeoView(s: s).spot("deck").id(Board.now.id).zIndex(1); Pages(s: s).spot("pages").overlay(alignment: .top) { SaidView(s: s).offset(y: -27) }.zIndex(s.said == nil ? 0 : 2); Spacer(minLength: 0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle()).onTapGesture { s.still(); if s.pick != .page { s.tab = 0; s.pick = .page } }
+                    Inspector(s: s).frame(width: 290).panel().spot("inspector").zIndex(-1)
                 }.padding([.horizontal, .bottom], 10)
                 }
             }
@@ -109,6 +109,9 @@ struct RootView: View {
         .accessibilityHidden(s.welcome != nil)
         .overlay { if let d = s.barDrag { BarSample(kind: .of(d.kind), wall: s.page.wall, width: max(150, s.neo.width / Board.now.face.width * 248) * 0.8, text: s.page.bar.text ?? "").lifted(true).position(d.at).allowsHitTesting(false) } }
         .overlay { if s.welcome != nil { WelcomeView(s: s).transition(.opacity) } }.animation(.easeInOut(duration: 0.25), value: s.welcome == nil)
+        .overlayPreferenceValue(TourSpots.self) { l in
+            GeometryReader { g in TourView(s: s, spots: l.mapValues { g[$0] }.merging(["top": CGRect(x: g.size.width - 330, y: 6, width: 322, height: 42)]) { a, _ in a }, size: g.size) }.animation(.easeInOut(duration: 0.25), value: s.tour)
+        }
         .overlay { NewsView(s: s) }
         .onDrop(of: [.fileURL], delegate: PackDrop(s: s))
         .coordinateSpace(.named("win"))

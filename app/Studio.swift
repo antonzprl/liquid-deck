@@ -60,6 +60,11 @@ final class Studio: ObservableObject {
     @Published var topic = Topic.general                      // open in the settings window
     @Published var welcome: Int?                              // the step of the welcome, nil: not open
     var covered: Bool { welcome != nil || Updates.tells && desk == nil }          // the welcome or the news lie over the page: nothing below may change
+    @Published var tour: Int?                                 // the step of the tutorial, -1: it only asks, nil: not open
+    var tourFrom: Int?, tourWas = TourStep.Was()              // the page you came from, and how things were when the step began
+    @Published var asked = ""                                 // the help page: what is searched
+    @Published var widely = false                             // a theme for all pages
+    @Published var answer: String?                            // and which answer is open
     var fresh = false                                         // the very first start: the welcome may replace the standard pages
     var tabs: [Int: CGRect] = [:]                             // the pages below the deck, by their id
     var strip = CGRect.zero                                   // what you see of them: with many pages some lie outside, below the panels
@@ -158,6 +163,7 @@ final class Studio: ObservableObject {
     }
     var page: Page { store.layout.pages[min(pageIndex, store.layout.pages.count - 1)] }
     func pageMoved() {
+        if pinned { if let at = practiceAt { if deck.page != at { deck.go(to: at) } } else { endTour(keep: true) } }
         guard pageIndex != deck.page else { return }
         pageIndex = deck.page; drag = nil; hot = nil; over = nil; filling = nil
         if pick != .bar && pick != .touch { pick = .page }
@@ -183,8 +189,8 @@ final class Studio: ObservableObject {
         f()
         let l = store.layout.pages, new = l.filter { old[$0.id] != $0 }.map(\.id), to = new.isEmpty || new.contains(stay) ? stay : new[0]
         let i = l.firstIndex { $0.id == to } ?? min(at, l.count - 1)
-        deck.go(to: i); pageIndex = i
-        if l[i].id != stay { pick = .page }
+        deck.go(to: i); pageIndex = deck.page          // the tutorial may have stayed on its page
+        if page.id != stay { pick = .page }
         settle()
     }
     private func settle() { if case .key(let i) = pick, page.own(i) == nil { pick = .page } }
@@ -242,7 +248,7 @@ final class Studio: ObservableObject {
         // the volume needs two keys: it goes to the pair around this one
         let b = Board.now, before = page, big = tall(k) || (from != nil && tall(page.slots[page.top(to)]))
         guard !big || (b.pair(to) != nil && from.map { b.pair($0) != nil } != false) else { NSSound.beep(); if let from, let point { landed = (from, point) }; return }
-        let col = b.pair(to) ?? to
+        let col = b.pair(to) ?? to, k = from == nil ? Theme.fit(k, page, to) : k
         var at = to
         edit { p in
             let target = p.top(to)
@@ -301,11 +307,12 @@ final class Studio: ObservableObject {
     }
     func copyPage(_ at: Int? = nil) {
         let id = (store.layout.pages.map(\.id).max() ?? 0) + 1, i = at ?? pageIndex
-        store.edit { var p = $0.pages[i]; p.id = id; p.name += " Copy"; p.app = nil; p.appName = nil; $0.pages.insert(p, at: i + 1) }
+        store.edit { var p = $0.pages[i]; p.id = id; p.name += " Copy"; p.practice = nil; p.app = nil; p.appName = nil; $0.pages.insert(p, at: i + 1) }
         show(i + 1)
     }
     func deletePage(_ at: Int? = nil) {
         guard store.layout.pages.count > 1 else { return }
+        if store.layout.pages[at ?? pageIndex].practice == true { endTour(keep: false); return }
         let i = at ?? pageIndex, stay = page.id, name = store.layout.pages[i].name
         defer { say("“\(name.isEmpty ? "Page" : name)” deleted") }
         if i != pageIndex {          // another one than you look at
@@ -376,13 +383,13 @@ final class Studio: ObservableObject {
         store.edit { $0.suns = ($0.suns ?? []) + [n]; $0.pages[i].wall = n.id }
     }
     func editSun(_ id: String, _ k: String = "", _ f: (inout SunSet) -> Void) { store.edit(k.isEmpty ? "" : id + k) { l in if let i = l.suns?.firstIndex(where: { $0.id == id }) { f(&l.suns![i]) } } }
-    func deleteSun(_ id: String) { store.edit { l in l.suns?.removeAll { $0.id == id }; if l.suns?.isEmpty == true { l.suns = nil }; for i in l.pages.indices where l.pages[i].wall == id { l.pages[i].wall = Walls.standardSun.id } } }
+    func deleteSun(_ id: String) { store.edit { l in l.suns?.removeAll { $0.id == id }; if l.suns?.isEmpty == true { l.suns = nil }; for i in l.pages.indices where l.pages[i].wall == id { l.pages[i].wall = Walls.standardSun.id }; for i in l.pages.indices where l.pages[i].bare?.wall == id { l.pages[i].bare!.wall = Walls.standardSun.id } } }
     func choosePhoto(for id: String, _ phase: String) {
         let o = NSOpenPanel(); o.allowedContentTypes = [.image, .movie]; o.prompt = "Use"
         o.begin { [weak self] r in if r == .OK, let u = o.url { self?.use(photo: u) { w in if let w { self?.editSun(id) { $0[phase] = w } } } } }
     }
     func forget(photo w: String) {          // to the Trash, so it can come back
-        guard !store.layout.pages.contains(where: { $0.wall == w }), !(store.layout.suns ?? []).contains(where: { s in SunSet.phases.contains { s[$0.0] == w } }) else { NSSound.beep(); return }
+        guard !store.layout.pages.contains(where: { $0.wall == w || $0.bare?.wall == w }), !(store.layout.suns ?? []).contains(where: { s in SunSet.phases.contains { s[$0.0] == w } }) else { NSSound.beep(); return }
         try? FileManager.default.trashItem(at: URL(fileURLWithPath: Walls.photos + "/" + w), resultingItemURL: nil)
         for b in Board.all { try? FileManager.default.trashItem(at: URL(fileURLWithPath: "\(b.cuts)/\(w)"), resultingItemURL: nil) }
         Walls.forgetClips(); photos = Walls.myPhotos()
