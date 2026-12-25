@@ -48,7 +48,7 @@ struct Field: View {
 struct Menu1<T: Hashable>: View {
     let options: [(T, String)]
     @Binding var value: T
-    var body: some View { Picker("", selection: $value) { ForEach(options, id: \.0) { Text($0.1).tag($0.0) } }.labelsHidden().fixedSize() }
+    var body: some View { Picker("", selection: $value) { ForEach(options, id: \.0) { Text($0.1).tag($0.0) } }.labelsHidden().buttonStyle(.automatic).fixedSize() }          // automatic: in a Card, whose buttons are plain, it would lose its arrow and look like text
 }
 
 struct Swatches: View {
@@ -136,10 +136,12 @@ struct KeyPanel: View {
     /// name and icon: what you see on the key
     @ViewBuilder func face(_ kind: Kind) -> some View {
         if !kind.tall && !kind.engine.hasPrefix("usage") {
-            VStack(spacing: 9) { Text("Name").title(); Field(hint: "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(24)) } })) }
+            VStack(spacing: 9) { Text("Name").title()
+                if key.labelAt != "none" { Field(hint: key.ofWave ? key.opts?["channelName"] ?? "None" : "None", text: Binding(get: { key.label ?? "" }, set: { v in s.editKey(i, "label") { $0.label = v.isEmpty ? nil : String(v.prefix(24)) } })) }
+                if key.ofWave { Switch("Show on the Button", key.labelAt != "none") { on in s.editKey(i) { $0.labelAt = on ? nil : "none" } } } }
             VStack(spacing: 9) {
                 HStack { Text("Icon").title()
-                    Button("Picture…") { Studio.choosePicture { p in s.editKey(i) { $0.icon = p; $0.original = nil } } }.buttonStyle(.plain).foregroundStyle(blue).padding(.trailing, 8).help("Your own picture, PNG, SVG, GIF or JPEG. You can also drop one on the key")
+                    Button("Picture…") { Studio.choosePicture { p in s.editKey(i) { $0.icon = p; $0.original = nil } } }.buttonStyle(.plain).foregroundStyle(blue).padding(.trailing, 8).help("Your own picture: PNG, JPEG, HEIC, SVG or GIF. You can also drop one on the key")
                     Button("All…") { more = true }.buttonStyle(.plain).foregroundStyle(blue).help("Search all icons, or type letters or an emoji").popover(isPresented: $more, arrowEdge: .leading) { IconPicker(key: key) { symbol($0) } } }
                 if let a = Apps.opens(key), Apps.shared.image(a) != nil {
                     Row(name: "Show") { Menu1(options: (worn == nil ? [] : [("own", "My Icon")]) + [("app", "App Icon"), ("symbol", "Symbol on Glass")] + (key.kind == "claudeapp" ? [] : [("small", "Small Icon on Glass")]), value: Binding(get: { style }, set: { show($0, a) })) }
@@ -177,7 +179,7 @@ struct KeyPanel: View {
                 if !isApp && worn == nil && !(key.icon?.hasPrefix("/") ?? false) && style != "small" { VStack(spacing: 9) { Text("Icon Color").title(); Swatches(first: "White", clear: false, value: key.color) { c in s.editKey(i, "color") { $0.color = c } } } }
             }
             if Apps.face(key).map(\.glass) ?? true && (Icons.face(key).map { $0.glass && $0.icon.look == nil } ?? true) { VStack(spacing: 9) { Text("Glass Tint").title(); Swatches(first: "Clear", clear: true, value: key.tint) { c in s.editKey(i, "tint") { $0.tint = c } } } }
-            if key.label?.isEmpty == false && !kind.engine.hasPrefix("usage") {
+            if key.label?.isEmpty == false || key.ofWave, key.labelAt != "none", !kind.engine.hasPrefix("usage") {
                 VStack(spacing: 9) { Text("Name Color").title(); Swatches(first: "White", clear: false, value: key.labelColor) { c in s.editKey(i, "labelColor") { $0.labelColor = c } } }
                 VStack(spacing: 0) {
                     Row(name: "Name") { Menu1(options: [("", "Below the Icon"), ("top", "Above the Icon")] + (key.ofWave ? [] : [("middle", "Only the Name")]), value: Binding(get: { key.labelAt ?? "" }, set: { v in s.editKey(i) { $0.labelAt = v.isEmpty ? nil : v } })) }
@@ -551,7 +553,7 @@ struct PagePanel: View {
                         RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.white.opacity(0.09)).frame(height: 46).overlay { if s.busyPhoto { ProgressView().controlSize(.small) } else { Image(systemName: "photo.badge.plus").font(.system(size: 16)) } }
                         Text("Add Photo…").font(.system(size: 11)).foregroundStyle(.white.opacity(0.62))
                     }
-                }.buttonStyle(.plain).disabled(s.busyPhoto)
+                }.buttonStyle(.plain).disabled(s.busyPhoto).help("A picture: JPEG, PNG, HEIC and whatever else your Mac can open")
             }
         }
         if let sun = Walls.sun(p.wall) { SunPanel(s: s, sun: sun) }

@@ -1,0 +1,23 @@
+wait 1
+saver clock 5
+down 3
+up 3
+wait .8
+away 400
+wait .5
+saver look
+down 3
+up 3
+wait .8
+key 2 {"kind":"dictate","opts":{"hotkey":"2,1835008"}}
+wait .5
+down 2
+up 2
+wait .8
+away 400
+wait .5
+saver look
+spoke 700
+away 400
+wait .8
+saver look

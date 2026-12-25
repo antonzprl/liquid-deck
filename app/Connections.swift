@@ -101,7 +101,7 @@ struct ConnectionsPanel: View {
             if !c.error.isEmpty { Dot(c.error, "#ff453a") }
         }
         Card("Wave Link", "slider.vertical.3") {
-            Note("Dials for the volume of Elgato Wave Link’s channels, and buttons that mute them or put the app in front into one. The channel of the app in front is lit.")
+            Note("Dials for the volume of Elgato Wave Link’s channels, and buttons that mute them or add the app in front to one. The channel of the app in front is lit.")
             Switch("Control Wave Link", c.useWave) { c.useWave = $0 }
             if c.useWave { if c.wave == "on" { Dot("Connected", "#30d158") } else { Dot("Open Wave Link on this Mac.", "#ff9f0a") } }
             if c.useWave {
