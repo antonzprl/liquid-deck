@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="56" viewBox="0 0 232 56" role="img" aria-label="Support on Ko-fi">
+  <defs>
+    <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop offset=".08" stop-color="#2c1840"/><stop offset=".95" stop-color="#5b2c66"/></linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".45" stop-color="#fff" stop-opacity=".14"/><stop offset=".6" stop-color="#fff" stop-opacity=".14"/><stop offset="1" stop-color="#fff" stop-opacity=".6"/></linearGradient>
+    <linearGradient id="drop" x1="0" y1="0" x2="0" y2="1"><stop offset=".1" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".7"/></linearGradient>
+    <radialGradient id="shade"><stop offset=".78" stop-color="#2a0a50" stop-opacity=".34"/><stop offset="1" stop-color="#2a0a50" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="232" height="56" rx="28" fill="url(#dusk)"/>
+  <rect x=".75" y=".75" width="230.5" height="54.500" rx="27.250" fill="none" stroke="url(#edge)" stroke-width="1.500"/>
+  <circle cx="28.500" cy="29.200" r="24" fill="url(#shade)"/>
+  <circle cx="28" cy="28" r="20" fill="url(#drop)"/>
+  <circle cx="28" cy="28" r="19.400" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="1.200"/>
+  <path d="M19.500 24h13.500v6.500a5 5 0 0 1-5 5h-3.500a5 5 0 0 1-5-5zM33 25.700h1.300a3 3 0 0 1 0 6H33M23.700 17.500v2.500M28.700 17.500v2.500" fill="none" stroke="#5a1f95" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="62" y="34.200" fill="#fff" font-family="-apple-system, 'SF Pro Text', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18.500" font-weight="600" letter-spacing="-.1">Support on Ko-fi</text>
+</svg>
