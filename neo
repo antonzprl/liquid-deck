@@ -58,6 +58,7 @@ updates() {    # an update that works, one that doesn't start, four that must no
   ( { print -l "update check" "wait 1" "update auto on" "update since 3" "update first"; until grep -q "^UPDATE first" $T/update-pulled/out.txt 2>/dev/null; do sleep .2; done      # GitHub offers the one before again
       cp $T/update/old/web/update.json $T/update/pulled/web/; print -l "update doubt" "away 400" "wait 3" "update after"; } | play pulled > $T/update-pulled.txt ) &
   ( print -l "wait 2" "update first" "blind 0" "wait 2" "window" "wait 1" "shot chip" "settings! updates" "wait 1" "shot card" "update told" "update after" | NEO_BLIND=1 NEO_IDLE=2000 NEO_ARGS=--quiet play told > $T/update-told.txt ) &
+  ( print -l "2.0.0" "Screensavers have more settings." "The volume no longer jumps." > $T/update/news.txt; print -l "wait 2" "update first" "window" "wait 1" "shot chip" "settings! updates" "wait 1" "shot card" "update told" "update after" | NEO_NEWS=$T/update/news.txt play clicked > $T/update-clicked.txt ) &
   for v in 2.7.0 2.15.1; do ( D=$T/update-from-$v; mkdir -p $D; cp tests/past/$v.json $D/layout.json; print -r '{"spotifyId":"made-up-id","focusMusic":true,"usage":false,"check":true}' > $D/connections.json      # files those versions wrote
     print -l "touch red" "undo" "wait 1" | sim update-from-$v > $T/update-from-$v.txt ) & done; wait
   node tests/update.js check $T/update $T
@@ -69,7 +70,7 @@ build)         # a running copy keeps working until it is restarted
   mkdir -p "$C/MacOS" "$C/Resources"
   engine "$C/Resources/engine" & a=$!; compile "$C/MacOS/LiquidDeck" app/*.swift & b=$!
   wait $a; wait $b
-  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns app/Assets.car "$C/Resources/"; node -p 'process.execPath' > "$C/Resources/node.txt"
+  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns app/Assets.car docs/news.txt "$C/Resources/"; node -p 'process.execPath' > "$C/Resources/node.txt"
   [[ -x /opt/homebrew/bin/node && $(node -p 'process.execPath') == /opt/homebrew/Cellar/* ]] && echo /opt/homebrew/bin/node > "$C/Resources/node.txt"      # survives an update of Node
   walls "$C/MacOS/LiquidDeck" "$C/Resources/walls"
   # the same certificate every time keeps the macOS permissions after a rebuild. With the project's own one, this copy and the download are the same app for macOS
@@ -96,7 +97,7 @@ release)       # the download for others: Node inside, signed with the project's
   rm -rf "$APP" $R/*.zip $R/update.json; mkdir -p "$C/MacOS" "$C/Helpers" "$C/Resources/licenses"
   engine "$C/Resources/engine" & a=$!; compile "$C/MacOS/LiquidDeck" app/*.swift & b=$!
   wait $a; wait $b
-  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns app/Assets.car "$C/Resources/"; cp $N/bin/node "$C/Helpers/node"      # keeps the signature of the Node.js Foundation
+  cp app/Info.plist "$C/"; cp app/LiquidDeck.icns app/Assets.car docs/news.txt "$C/Resources/"; cp $N/bin/node "$C/Helpers/node"      # keeps the signature of the Node.js Foundation
   cp LICENSE "$C/Resources/licenses/Liquid Deck.txt"; cp $N/LICENSE "$C/Resources/licenses/Node.js.txt"; cp node_modules/ws/LICENSE "$C/Resources/licenses/ws.txt"
   walls "$C/MacOS/LiquidDeck" "$C/Resources/walls"
   node tools/keys.js sign "$C/Resources/engine/helper" "$C/Resources/engine/Liquid Deck Mic Level.app" "$APP"      # always the same one, or macOS forgets the permissions with every update

@@ -87,6 +87,13 @@ final class Updates: ObservableObject {
     static func started() {
         guard FileManager.default.fileExists(atPath: desk + "/waiting"), !FileManager.default.fileExists(atPath: desk + "/ok") else { return }
         FileManager.default.createFile(atPath: desk + "/ok", contents: Data(mine.utf8)); log("updated to \(mine)")
+        if Prefs.shared.did == nil { Prefs.shared.did = .init(version: mine, news: news, clicked: true) }          // without a click, the version before has already written it
+    }
+    /// what is new in this version: docs/news.txt, which the build puts into the app. Empty if it is about another one
+    private static var news: String {
+        guard let f = ENV["NEO_NEWS"] ?? Bundle.main.path(forResource: "news", ofType: "txt"), let t = try? String(contentsOfFile: f, encoding: .utf8) else { return "" }
+        let l = t.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        return l.count == 2 && l[0] == mine ? l[1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
     }
     private func daily() { if Prefs.shared.updates == true, !busy, offer == nil, Date().timeIntervalSince(Prefs.shared.checked ?? .distantPast) > 86400 { check(quietly: true) } }
     // ---------- without a click ----------
@@ -309,7 +316,13 @@ struct UpdateCard: View {
     var body: some View {
         Card("Version", "arrow.down.circle.fill") {
             if let v = u.undone { Dot("\(v) didn’t start", "#ff9f0a"); Note("Version \(Updates.mine) is back, with your pages and settings as they were before the update." + (p.did == nil ? "" : " It won’t be installed automatically again.")) }
-            else if let d = p.did { Dot("Updated to \(d.version) while you were away", "#30d158"); Note(d.news) }
+            else if let d = p.did {
+                Dot("Updated to \(d.version)" + (d.clicked == true ? "" : " while you were away"), "#30d158"); if !d.news.isEmpty { Note(d.news) }
+                VStack(alignment: .leading, spacing: 3) {
+                    Note("Liquid Deck is free. If you like it, you can support it.")
+                    Button { Outside.open(CreditsCard.coffee) } label: { Label("Buy Me a Coffee…", systemImage: "cup.and.saucer.fill") }.foregroundStyle(blue).help("Opens Ko-fi in your browser. Liquid Deck stays free")
+                }
+            }
             if p.did != nil { big("OK", .white.opacity(0.16)) { u.told() } }
             if let n = u.offer {
                 Dot("Version \(n.version)\(u.beta ? " (Beta)" : "") is available", "#30d158")
@@ -363,7 +376,7 @@ struct UpdateChip: View {
         } else if let d = p.did {
             let ok = d.undone != true
             Button { s.openSettings(.updates) } label: { Label(ok ? "Updated" : "Update Undone", systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
-                .buttonStyle(.plain).glassEffect(.regular.tint(Color(hex: ok ? "#30d158" : "#ff9f0a").opacity(0.55)).interactive(), in: .capsule).help(ok ? "Version \(d.version) was installed while you were away" : "Version \(d.version) didn’t start")
+                .buttonStyle(.plain).glassEffect(.regular.tint(Color(hex: ok ? "#30d158" : "#ff9f0a").opacity(0.55)).interactive(), in: .capsule).help(ok ? "Version \(d.version) was installed" + (d.clicked == true ? "" : " while you were away") : "Version \(d.version) didn’t start")
         }
     }
 }

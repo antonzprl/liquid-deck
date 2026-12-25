@@ -19,8 +19,8 @@
 - **Try before you plug in.** Every model is there in 3D. Turn it with the mouse, press its keys, turn its dials, even without owning one.
 - **Easy to set up.** Click the + on a key and choose a button or an app, or drop one from the Finder. Start with ready-made pages for music, work or streaming.
 - **Your own buttons.** Open apps and websites, run Shortcuts, press hotkeys, type text, or do several things in a row, with different actions for press, hold and double press. With real app icons, or [icons you build from layers of glass](docs/looks.md#your-own-icons).
-- **Volume, music, timer.** A volume slider across two keys, Spotify with album covers, a focus timer. On the + models, dials with glass that grows into a big slider.
-- **[Wallpapers and screensavers](docs/looks.md).** One picture across all keys, your own photos, or a set that follows the sun. A big glass clock, floating drops or your own video while you're away.
+- **Volume, music, timer.** A volume slider across two keys, Spotify, Apple Music and Cider with album covers, a focus timer. On the + models, dials with glass that grows into a big slider.
+- **[Wallpapers and screensavers](docs/looks.md).** One picture across all keys: your own photo or video, a sunset that moves, or a set that follows the sun. A big glass clock, floating drops, falling petals or your own video while you're away.
 - **[Bring your setup](docs/elgato.md).** Import profiles from Elgato's app, and run plugins that aren't encrypted by Elgato's Marketplace.
 - **[Claude, if you use it](docs/connections.md).** Dictate into any app, see your usage limits, and get a note when Claude Code is done.
 - **Private.** No tracking, no account needed, no server. Everything stays on your Mac.
@@ -64,7 +64,7 @@ macOS asks for two permissions:
 | Input Monitoring | To read the Neo's keys. Nothing works without it. Quit and reopen Liquid Deck after allowing it. |
 | Accessibility | For media keys, hotkeys, typed text and dictation |
 
-It also asks before it controls Spotify or Shortcuts for the first time, for Bluetooth to show when headphones or a speaker connect, and for the microphone only if you use a button for dictation.
+It also asks before it controls Spotify, Music or Shortcuts for the first time, for Bluetooth to show when headphones or a speaker connect, and for the microphone only if you use a button for dictation.
 
 Quit Elgato's app if it runs. Liquid Deck steps aside while it is open, because only one program can use the Neo.
 
@@ -82,7 +82,7 @@ This builds the app on your Mac (about a minute, the first time) and starts it. 
 
 ## More
 
-- [Connections](docs/connections.md): Spotify, Claude, Wave Link, your light, dictation
+- [Connections](docs/connections.md): Spotify, Apple Music, Cider, Claude, Wave Link, your light, dictation
 - [Buttons, wallpapers, icons and settings](docs/looks.md)
 - [Coming from Elgato's app](docs/elgato.md): profiles, pictures, plugins
 - [Help](docs/help.md): if something doesn't work, reporting a problem, updates, removing it

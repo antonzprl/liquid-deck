@@ -7,7 +7,7 @@ final class Prefs: ObservableObject {
     /// all optional, so files of older and newer versions can be read
     private struct File: Codable { var power: String?, battery: Bool?, solid: Bool?, rest: Int?, ask: Bool?, crash: Double?, saver: String?, saverAfter: Int?, saverLooks: [String: SaverLook]?, updates: Bool?, checked: Double?, later: String?, met: Bool?, betas: Bool?, alone: Bool?, since: Since?, failed: String?, did: Did?, recent: [String]?, shut: [String]?, welcomed: Bool? }
     struct Since: Codable { var version: String, at: Double }
-    struct Did: Codable, Equatable { var version: String, news: String, undone: Bool? = nil }
+    struct Did: Codable, Equatable { var version: String, news: String, undone: Bool? = nil, clicked: Bool? = nil }
     @Published private var file: File
     private let path: String
     private init(_ p: String) { path = p; file = Safe.read(p, File.self) ?? File() }
@@ -37,7 +37,7 @@ final class Prefs: ObservableObject {
     var alone: Bool { get { file.alone ?? false } set { change { $0.alone = newValue ? true : nil } } }       // install them without a click
     var since: Since? { get { file.since } set { change { $0.since = newValue } } }                           // the version on offer, and when this Mac first heard of it
     var failed: String? { get { file.failed } set { change { $0.failed = newValue } } }                       // did not start here: never again without a click
-    var did: Did? { get { file.did } set { change { $0.did = newValue } } }                                   // installed while nobody was there, and not told yet
+    var did: Did? { get { file.did } set { change { $0.did = newValue } } }                                   // what was installed, by itself or after a click, and not told yet
     var recent: [String] { get { file.recent ?? [] } set { change { $0.recent = newValue.isEmpty ? nil : newValue } } }        // kinds of buttons you added last, the newest first
     var shut: [String] { get { file.shut ?? [] } set { change { $0.shut = newValue.isEmpty ? nil : newValue } } }              // groups of the library that are folded up
     var welcomed: Bool? { get { file.welcomed } set { change { $0.welcomed = newValue } } }                                    // the welcome: nil never, false begun, true done

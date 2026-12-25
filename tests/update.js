@@ -1,8 +1,8 @@
 // Updating, played with small made-up apps: node tests/update.js seed DIR | env DIR CASE | check DIR OUT
 // good: works. broken: ruins the settings and stops. forged: right signature, wrong app. bent: the ZIP was changed. stranger: signed by someone else. old: nothing new. beta: nothing new but a beta
-// alone: installed without a click, but only once it is known long enough and nobody is there. alonebroken: the same, and it does not start. pulled: taken back before it was installed. told: what you read afterwards
+// alone: installed without a click, but only once it is known long enough and nobody is there. alonebroken: the same, and it does not start. pulled: taken back before it was installed. told: what you read afterwards. clicked: the same after a click, written by the new version itself
 const fs = require("fs"), path = require("path"), crypto = require("crypto"), { execFileSync: run } = require("child_process");
-const [what, dir, x] = process.argv.slice(2), at = (...p) => path.join(dir, ...p), cases = ["good", "broken", "forged", "bent", "stranger", "old", "beta", "alone", "alonebroken", "pulled", "told"];
+const [what, dir, x] = process.argv.slice(2), at = (...p) => path.join(dir, ...p), cases = ["good", "broken", "forged", "bent", "stranger", "old", "beta", "alone", "alonebroken", "pulled", "told", "clicked"];
 const APP = "Liquid Deck.app", ID = "dev.liquiddeck.sample";
 const SETTINGS = '{"power":"low","rest":15}', LAYOUT = fs.readFileSync(path.join(__dirname, "decks.json"), "utf8");
 if (what === "seed") {
@@ -33,6 +33,7 @@ int main(int n, char **a) { put("started.txt", VERSION "\\n", "a"); if (n > 1) p
     if (c === "bent") { z[z.length >> 1] ^= 1; fs.writeFileSync(zip, z); }
     const home = at("..", "update-" + c); fs.rmSync(home, { recursive: true, force: true }); fs.mkdirSync(path.join(home, "my-icons"), { recursive: true });
     fs.writeFileSync(path.join(home, "settings.json"), c === "told" ? SETTINGS.replace("}", ',"updates":true,"alone":true,"did":{"version":"2.0.0","news":"Screensavers have more settings.\\nThe volume no longer jumps."}}') : SETTINGS); fs.writeFileSync(path.join(home, "connections.json"), '{"spotifyId":"","focusMusic":true,"usage":false}');
+    if (c === "clicked") { fs.mkdirSync(path.join(home, "update")); fs.writeFileSync(path.join(home, "update/waiting"), ""); }
     fs.writeFileSync(path.join(home, "layout.json"), LAYOUT); fs.writeFileSync(path.join(home, "my-icons/x.json"), "{}"); fs.writeFileSync(path.join(home, "spotify-token.json"), "made up"); fs.writeFileSync(path.join(home, "cider-token.json"), "made up");
   }
 } else if (what === "check") {
@@ -61,6 +62,7 @@ int main(int n, char **a) { put("started.txt", VERSION "\\n", "a"); if (n > 1) p
   need(/undone=2\.10\.0.*did=2\.10\.0 undone/.test(state("alonebroken", "again")) && /state=found.*due=- /.test(state("alonebroken", "tried")), "alonebroken: " + state("alonebroken", "again") + " / " + state("alonebroken", "tried"));
   need(state("pulled", "first").startsWith("state=found") && state("pulled", "after").startsWith("state=quiet offer=-") && version("pulled") === "2.0.0" && !read("pulled", "started.txt"), "pulled: " + state("pulled", "after"));
   need(/did=2\.0\.0 dark=true/.test(state("told", "first")) && /did=- /.test(state("told", "after")) && !json(read("told", "settings.json")).did, "told: " + state("told", "first") + " / " + state("told", "after")); need(/glass room: live again/.test(out.told), "told: started with the display asleep, and the live glass did not come back");
+  need(/did=2\.0\.0 dark=/.test(state("clicked", "first")) && /did=- /.test(state("clicked", "after")) && !json(read("clicked", "settings.json")).did, "clicked: " + state("clicked", "first") + " / " + state("clicked", "after"));
   need(/ANSWER true/.test(out.old) && json(read("old", "settings.json")).updates === true, "the question whether to check was not asked or not kept");
   need(/settings.json was unreadable, kept a copy and went back to the backup/.test(fs.readFileSync(path.join(x, "update-spare.txt"), "utf8")) && json(read("old", "settings.json")).rest === 15, "a ruined settings.json did not come back");
   // everything a file of an older version says must still be there after this one has saved it. 0.54 is what 0.52 was called before 2.17

@@ -1,7 +1,4 @@
-2.40.0
-Your own moving wallpapers: add a video or an animated GIF and it plays behind all keys. A small play sign marks every wallpaper that moves.
-Music: buttons for Apple Music and Cider with album cover, play and next track. Their songs can also show on the Infobar and the song dial.
-Screensavers: Blossoms, Neon City, Pixels and Clockwork. Wallpapers: Neon Sunset, also as one that moves.
-Dials: bigger bars, your own colors, text in another size, or text that moves. Buttons that move a window to another display and connect an iPad as one.
-Icon packs for Elgato's app show up when you choose an icon, and you can add your own.
-Fixes for what people reported: buttons for Wave Link can hide the name of their channel, the menus in the settings look like menus again, and the screensaver no longer waits forever when another app keeps the microphone on.
+2.41.0
+Your own moving wallpapers: add a video or an animated GIF and it plays behind all keys. A small play sign marks every wallpaper that moves. New ones from us: Neon Sunset and Living Sunset.
+Buttons for Apple Music and Cider with album cover, play and next track. Four screensavers: Blossoms, Neon City, Pixels and Clockwork. Dials with bigger bars, your own colors and moving text. Buttons that move a window to another display and connect an iPad as one. Icon packs from Elgato's app show up when you choose an icon.
+Fixed: Wave Link buttons can hide the name of their channel, Turn Off When Away can be changed, and the screensaver no longer waits forever when another app keeps the microphone on. After an update you can now read here what is new.
