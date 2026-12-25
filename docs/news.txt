@@ -1,3 +1,4 @@
 2.42.0
 You decide when the screensaver starts: when nobody uses the Mac or the Stream Deck, only the Stream Deck, only the Mac, when the Mac is locked, or only by hand. You also choose if using the Mac ends it, or only a press on the Stream Deck.
 A new Screensaver button starts it from a key.
+Also new, since 2.41.0: your own videos and GIFs as wallpapers, buttons for Apple Music and Cider, the screensavers Blossoms, Neon City, Pixels and Clockwork, dials with bigger bars and your own colors, buttons that move a window or connect an iPad, and icon packs from Elgato's app.
