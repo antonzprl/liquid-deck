@@ -30,7 +30,7 @@ struct BarSample: View {
         .frame(width: width, height: 58 * k).clipShape(.rect(cornerRadius: 11 * k, style: .continuous)).foregroundStyle(.white)
     }
     private var dim: Color { .white.opacity(0.6) }
-    private func time(_ z: CGFloat) -> some View { Text(Date(), format: Connections.h12 ? .dateTime.hour(.defaultDigits(amPM: .omitted)).minute() : .dateTime.hour(.twoDigits(amPM: .omitted)).minute()).environment(\.locale, Locale(identifier: Connections.h12 ? "en_US" : "de_DE")).font(.system(size: z, weight: .semibold)).monospacedDigit().fixedSize() }
+    private func time(_ z: CGFloat) -> some View { Text(Date(), format: Connections.h12 ? .dateTime.hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits) : .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)).environment(\.locale, Locale(identifier: Connections.h12 ? "en_US" : "de_DE")).font(.system(size: z, weight: .semibold)).monospacedDigit().fixedSize() }
     private func bar(_ f: CGFloat, _ c: Color) -> some View { Capsule().fill(.white.opacity(0.2)).frame(width: 66, height: 7).overlay(alignment: .leading) { Capsule().fill(c).frame(width: 66 * f) } }
     @ViewBuilder private var contents: some View {
         switch kind.id {
