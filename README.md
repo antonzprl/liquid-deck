@@ -17,12 +17,12 @@
 
 - **Real Liquid Glass on the keys.** Every button bends the wallpaper behind it and swells when you press it. Frost, depth, edges, light and color can be adjusted.
 - **Try before you plug in.** Every model is there in 3D. Turn it with the mouse, press its keys, turn its dials, even without owning one.
-- **Easy to set up.** Click the + on a key and choose a button or an app, or drop one from the Finder. Start with ready-made pages for music, work or streaming.
+- **Easy to set up.** Click the + on a key and choose a button or an app, or drop one from the Finder. Start with ready-made pages for music, work or streaming, and learn the rest in a three-minute tutorial.
 - **Your own buttons.** Open apps and websites, run Shortcuts, press hotkeys, type text, or do several things in a row, with different actions for press, hold and double press. With real app icons, or [icons you build from layers of glass](docs/looks.md#your-own-icons).
 - **Volume, music, timer.** A volume slider across two keys, Spotify, Apple Music and Cider with album covers, a focus timer. On the + models, dials with glass that grows into a big slider.
-- **[Wallpapers and screensavers](docs/looks.md).** One picture across all keys: your own photo or video, a sunset that moves, or a set that follows the sun. A big glass clock, floating drops, falling petals or your own video while you're away.
+- **[Themes, wallpapers and screensavers](docs/looks.md).** One click gives a page a complete look. Or one picture across all keys: your own photo or video, a sunset that moves, or a set that follows the sun. A big glass clock, floating drops, falling petals or your own video while you're away.
 - **[Bring your setup](docs/elgato.md).** Import profiles from Elgato's app, and run plugins that aren't encrypted by Elgato's Marketplace.
-- **[Claude, if you use it](docs/connections.md).** Dictate into any app, see your usage limits, and get a note when Claude Code is done.
+- **[Claude, if you use it](docs/connections.md).** Dictate into any app, see your usage limits, and get a note when Claude Code is done. A small axolotl on a button shows what it is doing.
 - **Private.** No tracking, no account needed, no server. Everything stays on your Mac.
 
 ![A black Stream Deck Neo running Liquid Deck](docs/neo-black.jpg)

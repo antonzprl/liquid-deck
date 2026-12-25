@@ -1,7 +1,7 @@
 3.0.0
-Themes: One click gives a page a complete look, from Neon Sunset to Graphite. Click beside the Stream Deck to find them.
-Tutorial: Learn Liquid Deck in about three minutes, on a practice page of its own. It is in the Help menu.
-Help page: Search for an answer and go straight to the right setting.
-Screensavers: Choose what starts and ends them, and combine most of them with cherry blossoms or pixel art.
-Axolotl: A small pet for a button that shows what Claude Code is doing and visits your other buttons. It can also stay in its key.
-Already in 2.41.0: Your own videos as wallpapers, Apple Music and Cider, Move Window, iPad Display and icon packs from Elgato’s app.
+Themes: One click gives a page a complete look.
+Tutorial: Learn it all in three minutes, in the Help menu.
+Help page: Search and go straight to the right setting.
+Screensavers: Choose when they start, and combine them.
+Axolotl: A small pet for a button. It shows what Claude Code is doing and visits your other buttons.
+Already in 2.41.0: Your own videos as wallpapers, Apple Music, Cider, Move Window and iPad Display.
