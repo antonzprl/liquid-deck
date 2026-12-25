@@ -81,7 +81,7 @@ struct LookPicker: View {
     var body: some View {
         let l = key.appLook ?? AppLook()
         VStack(alignment: .leading, spacing: 9) {
-            Text("Style").title()
+            Text("Icon").title()
             HStack(spacing: 0) {
                 ForEach(Icon.Style.allCases, id: \.self) { t in
                     let on = l.worn == t
@@ -125,7 +125,7 @@ struct KeyPanel: View {
     var body: some View {
         let kind = Kind.of(key)
         let plugin = key.kind == "plugin" ? (s.plugins?.action(key)?.name ?? key.opts?["name"]).flatMap { $0.isEmpty ? nil : $0 } : nil
-        Head(title: key.label?.isEmpty == false ? key.label! : plugin ?? kind.name, detail: key.kind == "plugin" ? (s.plugins?.plugin(key)?.name ?? key.opts?["pluginName"] ?? key.opts?["plugin"] ?? "") : kind.detail) {
+        Head(title: key.label?.isEmpty == false ? key.label! : plugin ?? (kind.id == "app" && key.press?.name.isEmpty == false ? key.press!.name : kind.name), detail: key.kind == "plugin" ? (s.plugins?.plugin(key)?.name ?? key.opts?["pluginName"] ?? key.opts?["plugin"] ?? "") : kind.detail) {
             ZStack { Slice(wall: s.page.wall, i: i); if kind.tall { Tall(key: key, k: 0.31) } else { Chip(key: key, size: 52) } }.frame(width: 62, height: 62).clipShape(.rect(cornerRadius: 15, style: .continuous))
         }
         if let t = s.missing(key) { SetupCard(s: s, key: key, text: t) }

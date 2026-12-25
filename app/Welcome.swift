@@ -73,7 +73,7 @@ struct WelcomeView: View {
                 }
                 HStack(spacing: 7) { ForEach(0..<3, id: \.self) { i in Circle().fill(.white.opacity(i == step ? 0.9 : 0.25)).frame(width: 6, height: 6) } }.accessibilityHidden(true)
             }
-            .padding(28).frame(width: 520, height: 548)
+            .padding(28).frame(width: 520, height: 572)
             .background(.black.opacity(0.45), in: .rect(cornerRadius: 30, style: .continuous))
             .glassEffect(.regular.tint(.black.opacity(0.4)), in: .rect(cornerRadius: 30, style: .continuous))
         }.font(.system(size: 13))
@@ -90,7 +90,7 @@ struct WelcomeView: View {
     @ViewBuilder private var hello: some View {
         let there = s.here
         head("square.grid.2x2.fill", "Welcome to Liquid Deck", there.isEmpty ? "Plug in your Stream Deck, or choose the one you want to set up." : there.count == 1 ? "Your \(there[0].name) is plugged in." : "Choose the Stream Deck you want to use.")
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(148), spacing: 10), count: there.isEmpty ? 3 : min(3, there.count)), spacing: 10) {          // one alone lies in the middle
             ForEach(there.isEmpty ? Board.all : there, id: \.id) { b in
                 let on = b === Board.now
                 Button { s.choose(b) } label: {

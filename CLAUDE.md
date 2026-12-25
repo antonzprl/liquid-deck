@@ -143,6 +143,9 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 ## Learned the hard way
 
 - Never read `NSApp.currentEvent?.clickCount` in a tap: when the event is not a click (VoiceOver, tests), AppKit throws, and every gesture near it stays stuck. Use two `TapGesture`s.
+- What stands directly in `.contextMenu { }` is built with every picture of the view, not when the menu opens. 2.33.0 asked for the clipboard that way for every key in every frame. Menus that ask for anything are a view of their own (`KeyMenu`), and what `KeyItem` asks the disk is remembered (`Exists`).
+- More simulated decks beside the others make the tests of the 3D view fail for no other reason than load: a new test with a window belongs after the group that runs at once. To see whether a change made something slower, let old and new take turns in the same kind of folder.
+- After a popover closes, macOS puts the cursor into the first text field of the window, and Delete goes there: `Studio.still`. `typing` in a test says whether a text field has the keyboard. `picker 5 NAME` photographs the panel of an empty key.
 - `parts` in a test lists what VoiceOver finds in the front window with its place, `push! NAME` clicks it. That works without a picture and while the display is off. `shot`, `click` and `push!` take the settings while they are open, `main` closes them.
 - A popover is a window of its own and macOS moves it onto the screen, even when ours lies outside: `AwakeWindow.hidePopovers` keeps it clear in tests.
 - ⌘C, ⌘V and Delete go to the chosen button only while nobody types and no settings page of a plugin has the keyboard (`NSWindow.typing`). A copied button stays on this Mac and out of clipboard managers: the settings of a plugin can hold a login.

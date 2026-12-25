@@ -98,7 +98,7 @@ struct GlassPanel: View {
     @ViewBuilder var settings: some View {
         let g = look
         VStack(spacing: 9) {
-            Text("Style").title()
+            if slot == nil { Text("Style").title() }          // at a button the heading above says Glass already
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 10) {
                 ForEach(GlassLook.presets, id: \.0) { p in
                     let on = g == g.taking(p.1)

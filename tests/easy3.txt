@@ -6,6 +6,7 @@ wait .8
 shown
 push! Calendar
 wait .6
+typing
 state
 push! Style
 wait .3
@@ -29,7 +30,7 @@ wait .7
 pages
 click 690 676
 click 690 676
-wait .4
+wait 1
 parts
 type! 51
 page 2

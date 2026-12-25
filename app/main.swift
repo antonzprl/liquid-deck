@@ -144,6 +144,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         studio.report = { [unowned self] in report() }
         studio.openSettings = { [unowned self] t in showSettings(t) }
         studio.raise = { [unowned self] in showWindow() }
+        studio.still = { [unowned self] in window?.makeFirstResponder(nil) }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] e in e.window === window && press(e.keyCode, e.modifierFlags) ? nil : e }
         beginWelcome()
         Report.shared.look = { [unowned self] in window.flatMap { $0.isVisible ? Shot.of($0) : nil } }
@@ -240,7 +241,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             return
         }
         // the welcome explains Input Monitoring before macOS asks, which it does as soon as we open the deck
-        if link == nil && !(FAKE == nil && studio.welcome != nil && !Access.keys) { connect() } else if looking { look(present()) }
+        if link == nil && !(FAKE == nil && studio.welcome != nil && !Access.keys) { connect() } else if looking {
+            let l = present(); look(l)
+            if link == nil, let b = l.first, !l.contains(where: { $0 === Board.now }) { choose(b) }          // the welcome is about the one that is plugged in
+        }
         if host.noNode && link != nil { status = "Node.js is missing, see the README" }
         if link == nil && window?.isVisible == true { host.start() }       // without a deck the window still shows live keys
     }
@@ -433,6 +437,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
             let w = (FAKE == nil ? NSWindow.self : AwakeWindow.self).init(contentRect: NSRect(x: 0, y: 0, width: 780, height: 620), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "Settings"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
             w.appearance = NSAppearance(named: .darkAqua); w.backgroundColor = .black; w.colorSpace = .sRGB; w.delegate = self; w.tabbingMode = .disallowed
+            w.toolbar = NSToolbar(); w.toolbarStyle = .unified           // the three buttons lie in the sidebar, not on its edge
             w.contentView = FirstClick(rootView: SettingsRoot(s: studio)); w.contentMinSize = NSSize(width: 640, height: 440)
             w.center(); if FAKE == nil { w.setFrameAutosaveName("settings") }
             settings = w
@@ -726,6 +731,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "welcome": if w.count > 1, w[1] == "begin" { studio.begin(everyday: w[2] == "yes", Starter.all.filter { w[3...].contains($0.id) }) } else { studio.fresh = w.count > 2; studio.showWelcome(); studio.welcome = w.count > 1 ? Int(w[1]) : 0 }
                     case "pages": print("PAGES at=\(studio.pageIndex) " + layout.layout.pages.map { p in "\(p.name):" + p.slots.prefix(Board.now.keys).map { $0?.kind ?? "-" }.joined(separator: ",") }.joined(separator: " | ") + " redo=\(layout.future.count)")
                     case "parts": for p in top.map(parts) ?? [] { print("PART \(p.role)|\(p.name)|\(p.value.replacingOccurrences(of: "\n", with: " "))|\(Int(p.at.minX)),\(Int(p.at.minY)) \(Int(p.at.width))x\(Int(p.at.height))") }; print("PARTS end")
+                    case "typing": print("TYPING \(window?.typing == true)")          // does a text field have the keyboard?
+                    case "picker":                                                   // the panel of an empty key in a hidden window, a picture of the real one would be clear
+                        let p = AwakeWindow(contentRect: NSRect(x: 0, y: 0, width: 366, height: 432), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+                        p.titlebarAppearsTransparent = true; p.titleVisibility = .hidden; p.appearance = NSAppearance(named: .darkAqua); p.backgroundColor = NSColor(white: 0.16, alpha: 1); p.isReleasedWhenClosed = false
+                        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { p.standardWindowButton(b)?.isHidden = true }
+                        p.contentView = NSHostingView(rootView: KeyPicker(s: studio, slot: Int(w[1])!).ignoresSafeArea()); p.hideAway(); p.orderFrontRegardless()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self.shoot(p, w[2]); p.close() }
                     case "shown": for i in (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []) where i[kCGWindowOwnerPID as String] as? Int32 == getpid() { let b = i[kCGWindowBounds as String] as? [String: Any] ?? [:]; print("SHOWN \(b["X"] ?? 0),\(b["Y"] ?? 0) \(b["Width"] ?? 0)x\(b["Height"] ?? 0) alpha=\(i[kCGWindowAlpha as String] ?? "")") }          // which of our windows somebody could see
                     case "push!": let n = w.dropFirst().joined(separator: " "), l = top.map(parts) ?? []          // a click in the middle of what has this name
                         if let p = l.first(where: { $0.name == n && $0.role == "AXButton" }) ?? l.first(where: { $0.name == n || $0.value == n }) ?? l.first(where: { $0.name.hasPrefix(n) }) { mouse([p.at.midX, p.at.midY], in: p.win) } else { print("NOT THERE \(n)") }

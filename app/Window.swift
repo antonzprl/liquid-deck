@@ -382,7 +382,7 @@ struct Well: View {
         .overlay { if free && (over || s.filling == i) && !s.trying { RoundedRectangle(cornerRadius: 21 * k, style: .continuous).fill(.white.opacity(s.filling == i ? 0.22 : 0.12)).frame(width: 77 * k, height: 77 * k).allowsHitTesting(false) } }
         .contentShape(Rectangle()).onHover { over = $0 }.onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); s.pick = .page; if free { s.filling = i } }
         .popover(isPresented: Binding(get: { s.filling == i }, set: { if !$0, s.filling == i { s.filling = nil } }), arrowEdge: .trailing) { KeyPicker(s: s, slot: i) }
-        .contextMenu { if free { Button("Add Button…", systemImage: "plus") { s.filling = i }; Button("Paste", systemImage: "doc.on.clipboard") { s.paste(at: i) }.disabled(!s.canPaste) } }
+        .contextMenu { if free { Button("Add Button…", systemImage: "plus") { s.filling = i }; PasteHere(s: s, i: i) } }
         .accessibilityElement(children: .ignore).accessibilityLabel("Empty key \(i + 1)").accessibilityAddTraits(.isButton).accessibilityAction { s.filling = i }.accessibilityHidden(!free)
     }
 }
@@ -414,21 +414,31 @@ struct KeyItem: View {
             .onChanged { g in if s.drag == nil { withAnimation(.pop) { s.drag = Drag(key: it.key, from: it.slot, at: g.location) } }; s.move(g.location) }
             .onEnded { _ in s.drop() })
         .onTapGesture { NSApp.keyWindow?.makeFirstResponder(nil); s.pick = .key(it.slot) }          // or Delete would go on editing the search
-        .contextMenu {
-            Button("Cut", systemImage: "scissors") { s.pick = .key(it.slot); s.cut() }
-            Button("Copy", systemImage: "doc.on.doc") { s.pick = .key(it.slot); s.copy() }
-            Button("Paste to Next Free Key", systemImage: "doc.on.clipboard") { s.pick = .key(it.slot); s.paste() }.disabled(!s.canPaste)
-            Button("Duplicate", systemImage: "plus.square.on.square") { s.duplicate(it.slot) }.disabled(!s.canDuplicate(it.slot))
-            let l = s.store.layout.pages
-            if l.count > 1 { Menu("Move to Page") { ForEach(Array(l.enumerated()), id: \.element.id) { j, p in if j != s.pageIndex { Button(p.name.isEmpty ? "Page" : p.name) { s.move(it.key, from: it.slot, to: j) }.disabled(s.blocked(it.key, p)) } } } }
-            Divider()
-            Button("Remove from Page", systemImage: "trash", role: .destructive) { s.remove(it.slot) }
-        }
+        .contextMenu { KeyMenu(s: s, it: it) }
         .accessibilityElement(children: .ignore).accessibilityLabel("\(it.key.label ?? Kind.of(it.key).name), key \(it.slot + 1)").accessibilityAddTraits(.isButton).accessibilityAction { if s.trying { s.press(it.slot, true); DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { s.press(it.slot, false) } } else { s.pick = .key(it.slot) } }
         .position(at.map { CGPoint(x: $0.x - s.neo.minX, y: $0.y - s.neo.minY) } ?? home)
         .animation(.pop, value: it.slot)
         .transition(.scale(scale: 0.6).combined(with: .opacity))
     }
+}
+/// The right-click menus are views of their own: SwiftUI builds what stands directly in .contextMenu with every picture of the key, not when you open it,
+/// and asking for the clipboard that often made the whole window slow
+struct KeyMenu: View {
+    let s: Studio, it: Item
+    var body: some View {
+        Button("Cut", systemImage: "scissors") { s.pick = .key(it.slot); s.cut() }
+        Button("Copy", systemImage: "doc.on.doc") { s.pick = .key(it.slot); s.copy() }
+        Button("Paste to Next Free Key", systemImage: "doc.on.clipboard") { s.pick = .key(it.slot); s.paste() }.disabled(!s.canPaste)
+        Button("Duplicate", systemImage: "plus.square.on.square") { s.duplicate(it.slot) }.disabled(!s.canDuplicate(it.slot))
+        let l = s.store.layout.pages
+        if l.count > 1 { Menu("Move to Page") { ForEach(Array(l.enumerated()), id: \.element.id) { j, p in if j != s.pageIndex { Button(p.name.isEmpty ? "Page" : p.name) { s.move(it.key, from: it.slot, to: j) }.disabled(s.blocked(it.key, p)) } } } }
+        Divider()
+        Button("Remove from Page", systemImage: "trash", role: .destructive) { s.remove(it.slot) }
+    }
+}
+struct PasteHere: View {
+    let s: Studio, i: Int
+    var body: some View { Button("Paste", systemImage: "doc.on.clipboard") { s.paste(at: i) }.disabled(!s.canPaste) }
 }
 struct Slice: View {
     let wall: String, i: Int

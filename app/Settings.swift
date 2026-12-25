@@ -146,7 +146,7 @@ struct SaverCard: View {
     @State private var thumbs: [String: CGImage] = [:]
     var body: some View {
         Card("What It Shows", "sparkles.tv.fill") {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                 tile(nil, "Off", "nosign")
                 ForEach(Saver.all, id: \.0) { tile($0.0, $0.1, $0.2) }
                 ForEach(s.savers, id: \.0) { k in tile(k.0, k.1, "photo").contextMenu { Button("Move to Trash") { s.forget(saver: k.0) } } }

@@ -34,7 +34,13 @@ final class AppList: ObservableObject {
             DispatchQueue.main.async { self.reading = false; if self.all != l { self.all = l }; if self.open != o { self.open = o } }
         }
     }
-    static func has(_ id: String) -> Bool { FAKE == nil && NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) != nil }
+    private static var known: [String: (Bool, Date)] = [:]
+    /// is this app on the Mac? The library asks with every move of the mouse while you drag, macOS is asked every 10 seconds. Main thread only
+    static func has(_ id: String) -> Bool {
+        guard FAKE == nil else { return false }
+        if let x = known[id], -x.1.timeIntervalSinceNow < 10 { return x.0 }
+        let v = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) != nil; known[id] = (v, Date()); return v
+    }
 }
 
 extension Studio {
@@ -80,6 +86,7 @@ struct KeyPicker: View {
         }
         .frame(width: 366, height: 432).font(.system(size: 13)).foregroundStyle(.white).environment(\.colorScheme, .dark).environment(\.look, s.store.layout.look(s.page, nil))
         .onAppear { apps.load(); focus = true }
+        .onDisappear { DispatchQueue.main.async { s.still() } }          // macOS would put the cursor into the search of the window, and Delete would go there
     }
     @ViewBuilder private var usual: some View {
         if let k = Clip.key, s.canPaste, s.fits(Kind.of(k), slot) {
@@ -88,8 +95,8 @@ struct KeyPicker: View {
                     .padding(.horizontal, 12).frame(height: 34).background(.white.opacity(0.1), in: .rect(cornerRadius: 11, style: .continuous)).contentShape(Rectangle())
             }.buttonStyle(.plain)
         }
-        let sug = s.suggested(5), rec = s.recent(5, without: sug)
-        group("Suggested") { ForEach(sug) { kind($0) } }
+        let sug = s.suggested(5, library: true), rec = s.recent(5, without: sug)
+        if !sug.isEmpty { group("Suggested") { ForEach(sug) { kind($0) } } }
         if !rec.isEmpty { group("Recent") { ForEach(rec) { kind($0) } } }
         if !apps.all.isEmpty {
             let l = apps.open + apps.all.filter { !apps.open.contains($0) }

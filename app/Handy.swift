@@ -3,6 +3,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
+/// is a file still there?
+enum Exists {
+    private static var seen: [String: (Bool, Date)] = [:]
+    /// asked with every picture of a key, so the disk is only asked every 3 seconds. Main thread only
+    static func at(_ p: String) -> Bool {
+        if let x = seen[p], -x.1.timeIntervalSinceNow < 3 { return x.0 }
+        let v = FileManager.default.fileExists(atPath: p); if seen.count > 200 { seen = [:] }; seen[p] = (v, Date()); return v
+    }
+}
 /// one button on the clipboard, for this Mac only: the settings of a plugin can hold a login
 enum Clip {
     private static let type = NSPasteboard.PasteboardType("dev.liquiddeck.button")
@@ -108,7 +117,7 @@ extension Studio {
             }
         }
         guard Kind.of(k).engine == "custom", k.kind != "plugin", let a = k.press else { return nil }
-        let gone = !a.value.isEmpty && ["app", "open", "sound"].contains(a.kind) && !FileManager.default.fileExists(atPath: a.value)
+        let gone = !a.value.isEmpty && ["app", "open", "sound"].contains(a.kind) && !Exists.at(a.value)
         switch a.kind {
         case "app": return a.value.isEmpty ? "Choose the app it opens." : gone ? "The app was moved or removed. Choose it again." : nil
         case "shortcut": return a.value.isEmpty ? "Choose the Shortcut it runs." : nil

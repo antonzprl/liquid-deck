@@ -45,7 +45,7 @@ need(names[9:10]==[names[4]+['Streaming']],'pages added later must come after yo
 w=pages(c); on=[[n for n,_ in x[1]] for x in w]; k=lambda i,j: w[i][1][j][1] if i<len(w) and j<len(w[i][1]) else []
 need(len(w)==6,'the third part stopped early: %d'%len(w)); need('NOT THERE' not in c,'something to click is missing: %s'%re.findall(r'^NOT THERE.*',c,re.M))
 need(re.findall(r'^SHOWN .*',c,re.M)!=[] and all(x.endswith('alpha=0') for x in re.findall(r'^SHOWN .* 392x\d+ .*',c,re.M)),'the picker of a test could be seen on the screen')
-need(picks(c)[:1]==['key(5)'],'the picker did not fill the key it belongs to: %s'%picks(c)[:1]); need(k(0,0)[5:6]==['-'],'the Undo button: %s'%k(0,0))
+need(picks(c)[:1]==['key(5)'],'the picker did not fill the key it belongs to: %s'%picks(c)[:1]); need(re.findall(r'^TYPING (.*)',c,re.M)==['false'],'after the picker the cursor is in the search, Delete would go there'); need(k(0,0)[5:6]==['-'],'the Undo button: %s'%k(0,0))
 need(on[1:2]==[['Home','Work','Page 3']] and w[1][0]==2,'New Page: %s'%on[1:2]); need(on[2:3]==[['Work','Page 3','Home']] and w[2][0]==2,'dragging a page to another place: %s'%w[2:3])
 need('PART AXSlider|Frost|' in c and 'PART AXSlider|Edge Light|' not in c,'the glass of a button must begin with a few sliders'); need(re.search(r'^PART AXTextField\|\|Home\|599,',c,re.M),'a double click does not rename a page')
 need(k(3,2)[5:6]==['app'],'dragging from the library: %s'%k(3,2)); need(k(4,2)[2:3]==['-'] and 'skip' in k(4,0),'dropping a button on another page: %s'%w[4:5])

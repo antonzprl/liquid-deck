@@ -61,7 +61,7 @@ final class Studio: ObservableObject {
     @Published var welcome: Int?                              // the step of the welcome, nil: not open
     var fresh = false                                         // the very first start: the welcome may replace the standard pages
     var tabs: [Int: CGRect] = [:]                             // the pages below the deck, by their id
-    var openSettings: (Topic) -> Void = { _ in }, raise: () -> Void = {}
+    var openSettings: (Topic) -> Void = { _ in }, raise: () -> Void = {}, still: () -> Void = {}          // still: no text field has the keyboard
     @Published var barDrag: (kind: String, at: CGPoint)?      // an Infobar from the library
     @Published var shelf = 0                                  // library: 0 buttons, 1 Infobars
     @Published var pageIndex = 0
