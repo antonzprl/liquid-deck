@@ -161,6 +161,25 @@ extension Studio {
     struct Helper { let name: String, run: () -> Void }
     var unfinished: [(Int, Key, String)] { page.slots.enumerated().compactMap { i, k in k.flatMap { k in missing(k).map { (i, k, $0) } } } }
 
+    // ---------- the real deck ----------
+    var canHold: Bool { !trying && desk == nil && welcome == nil && drag == nil }
+    /// a key of the deck was held while the window is in front: its button is chosen, an empty key gets the picker
+    func held(_ i: Int) {
+        still(); let t = page.top(i)
+        if page.own(t) != nil { filling = nil; pick = .key(t); tab = 0 } else { pick = .page; filling = i }
+    }
+
+    // ---------- a word about what is gone, and Undo ----------
+    struct Said: Equatable { let id = UUID(); let text: String, layout: Layout }
+    var saying: Said? { said.flatMap { $0.layout == store.layout ? $0 : nil } }
+    static func name(_ k: Key) -> String { [k.label, k.press?.name].compactMap { $0 }.first { !$0.isEmpty } ?? Kind.of(k).name }
+    /// stays 6 seconds, or until something else changes: Undo must take back exactly this
+    func say(_ text: String) {
+        let n = Said(text: text, layout: store.layout); said = n
+        AccessibilityNotification.Announcement(text).post()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in if self?.said == n { self?.said = nil } }
+    }
+
     // ---------- the keyboard ----------
     /// Delete removes the chosen button, the arrows go to the next one, Escape lets go. false: not for us
     func typed(_ code: UInt16) -> Bool {
@@ -210,6 +229,24 @@ struct KeyDrop: DropDelegate {
         for (n, p) in l.enumerated() { all.enter(); _ = p.loadObject(ofClass: URL.self) { u, _ in DispatchQueue.main.async { got[n] = u; all.leave() } } }
         all.notify(queue: .main) { if !s.receive(got.compactMap { $0 }, at: i) { NSSound.beep() } }
         return true
+    }
+}
+
+/// lies on the gap between the deck and the pages
+struct SaidView: View {
+    @ObservedObject var s: Studio
+    var body: some View {
+        let t = s.saying
+        ZStack {
+            if let t {
+                HStack(spacing: 11) {
+                    Text(t.text).lineLimit(1).truncationMode(.middle).frame(maxWidth: 260).fixedSize()
+                    Button("Undo") { s.said = nil; s.undo() }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).fontWeight(.semibold)
+                }.font(.system(size: 13, weight: .medium)).padding(.horizontal, 15).frame(height: 32)
+                    .glassEffect(.regular.tint(.black.opacity(0.45)).interactive(), in: .capsule).shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+                    .transition(.opacity.combined(with: .offset(y: 6))).id(t.id)
+            }
+        }.animation(.easeOut(duration: 0.2), value: t?.id)
     }
 }
 

@@ -20,6 +20,9 @@ final class Deck {
     let lamps = Lamps(), knobs = Knobs(), connections: Connections
     var setLight: (Int) -> Void = { _ in }        // brightness of the deck, from a dial
     var onSetup: ((Int) -> Void)?                 // a key was pressed that needs to be set up first
+    var editing: () -> Bool = { false }           // our window is in front and in Edit: holding a key chooses its button there
+    var onHeld: ((Int) -> Void)?
+    private var choosing: [Int: DispatchWorkItem] = [:]
     var plugins: PluginHost? { didSet { plugins?.onFace = { [weak self] in self?.sync() }; plugins?.onAlert = { [weak self] c, ok in self?.pluginAlert(c, ok) } } }
     private var pluginDown: [Int: String] = [:]      // key -> plugin context that got keyDown
     private var drift: Timer?
@@ -214,6 +217,8 @@ final class Deck {
         }
         guard host.connected else { return }
         if !on { release(i); return }
+        let edit = !byMouse && editing()
+        if edit { choose(i) }
         guard let k = now.key(i), let l = live[i] else { return }
         let kind = Kind.of(k)
         if needsSetup(k) { if k.press == nil { onSetup?(i) }; tell("neoPress", l.ctx, ["down": true]); pressed[i] = Press(ctx: l.ctx, hold: nil, used: k.press == nil); return }
@@ -229,7 +234,7 @@ final class Deck {
             return
         }
         // buttons left as they are go straight to the engine
-        if kind.tall || (kind.engine != "custom" && k.press == nil && k.hold == nil && k.double == nil) { down[i] = l.ctx; send("keyDown", l, i); return }
+        if kind.tall || (kind.engine != "custom" && k.press == nil && k.hold == nil && k.double == nil && !(edit && kind.hold == nil)) { down[i] = l.ctx; send("keyDown", l, i); return }
         var p = Press(ctx: l.ctx, hold: nil)
         tell("neoPress", p.ctx, ["down": true])
         if let t = tapped.removeValue(forKey: i), let d = k.double {        // second press in time
@@ -245,7 +250,17 @@ final class Deck {
         }
         pressed[i] = p
     }
+    /// a moment longer than a hold: what a button does when it is held stays, but where nothing is on Hold, letting go must not press it
+    private func choose(_ i: Int) {
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            choosing[i] = nil; guard editing() else { return }
+            pressed[i]?.used = true; onHeld?(i)
+        }
+        choosing[i]?.cancel(); choosing[i] = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: w)
+    }
     private func release(_ i: Int) {
+        choosing.removeValue(forKey: i)?.cancel()
         if let c = down.removeValue(forKey: i), let l = live[i], l.ctx == c { send("keyUp", l, i) }
         if let c = pluginDown.removeValue(forKey: i) { plugins?.key(c, false); if let l = live[i] { tell("neoPress", l.ctx, ["down": false]) } }
         guard let p = pressed.removeValue(forKey: i) else { return }
@@ -266,6 +281,7 @@ final class Deck {
     /// nothing may stay "held" when the page changes or the Neo is unplugged (a held volume key repeats)
     func releaseAll() {
         if !touched.now.isEmpty { touched.now = [] }
+        choosing.values.forEach { $0.cancel() }; choosing = [:]
         for i in pressed.keys { pressed[i]!.used = true }
         for i in Set(down.keys).union(pressed.keys).union(pluginDown.keys) { release(i) }
         tapped.values.forEach { $0.cancel() }; tapped = [:]

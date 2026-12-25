@@ -527,7 +527,7 @@ struct PagePanel: View {
     @ObservedObject var s: Studio
     var body: some View {
         let p = s.page, n = s.store.layout.pages.count
-        Head(title: p.name.isEmpty ? "Page" : p.name, detail: s.trying ? "Click a button to press it. It really does what it says" : p.slots.allSatisfy { $0 == nil } ? "Click a + to add a button, or drop an app or a file on it" : "Click anything on the Stream Deck to change it") { EmptyView() }
+        Head(title: p.name.isEmpty ? "Page" : p.name, detail: s.trying ? "Click a button to press it. It really does what it says" : p.slots.allSatisfy { $0 == nil } ? "Click a + to add a button, or drop an app or a file on it" : s.connected ? "Click anything to change it, or hold its key on your Stream Deck" : "Click anything on the Stream Deck to change it") { EmptyView() }
         TodoCard(s: s)
         if GlassLayer.works { Picker("", selection: $s.tab) { Text("Page").tag(0); Text("Glass").tag(1) }.pickerStyle(.segmented).labelsHidden().accessibilityLabel("Settings of this page") }
         if s.tab == 1 && GlassLayer.works { GlassPanel(s: s, slot: nil) } else { settings(p, n) }

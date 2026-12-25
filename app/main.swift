@@ -112,6 +112,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         host = EngineHost(dir: ENV["NEO_ENGINE"] ?? Bundle.main.resourcePath! + "/engine",
                           env: ["NEO_DATA": BASE, "NEO_PX": String(Board.now.px)].merging(room == nil ? [:] : ["NEO_GLASS": "live"]) { $1 }.merging(ENV["NEO_HOME"].map { ["HOME": $0] } ?? [:]) { $1 })
         deck = Deck(host: host, painter: painter, store: layout, connections: Connections(path: BASE + "/connections.json"), page: FAKE != nil ? 0 : store.integer(forKey: Board.now.pageKey))
+        deck.editing = { [unowned self] in window?.isVisible == true && (window?.isKeyWindow == true || studio.filling != nil) && studio.canHold }
+        deck.onHeld = { [unowned self] i in studio.held(i) }
         deck.onSetup = { [unowned self] i in showWindow(); studio.setUp(i) }
         deck.plugins = plugins
         plugins.onSettings = { [unowned self] ctx, set in       // a plugin or its settings page keeps settings: in the layout, like Elgato
@@ -735,6 +737,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "copy": studio.copy()
                     case "paste": studio.paste(at: w.count > 1 ? Int(w[1]) : nil)
                     case "duplicate": studio.duplicate()
+                    case "told": print("TOLD \(studio.saying?.text ?? "-")")
                     case "nextpage": nextPage()
                     case "search!": searchButtons()
                     case "receive!": print("RECEIVE \(studio.receive(w[2...].map { URL(fileURLWithPath: $0) }, at: Int(w[1])))")          // several at once

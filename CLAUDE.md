@@ -144,6 +144,7 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 ## Learned the hard way
 
 - `Walls.preview` is the key pictures side by side: the strips between the keys are missing, which shows as hard edges, most of all on the Mini. For choosing a wallpaper there is `Walls.whole`.
+- Holding a key of the real deck chooses its button while the window is in front in Edit (`Deck.choose`, `Studio.held`). Whatever is on Hold still runs, only a press that would come with letting go is dropped. In a test the window always counts as in front: hold keys with `try on`, or before `window`.
 - Page tabs that are scrolled out of sight still report their place, below the panels. Ask `Studio.strip` before something may land on one.
 - A click does not take the cursor out of a text field by itself, and Delete goes there then. Whatever chooses something by a click calls `s.still()`. After the picker at an empty key closes, that takes about 0.4 seconds.
 - Never read `NSApp.currentEvent?.clickCount` in a tap: when the event is not a click (VoiceOver, tests), AppKit throws, and every gesture near it stays stuck. Use two `TapGesture`s.

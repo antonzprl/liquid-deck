@@ -1,0 +1,66 @@
+window
+wait 1
+down 5
+wait .8
+up 5
+wait .4
+state
+down 1
+wait .15
+up 1
+wait .4
+state
+down 3
+wait .9
+up 3
+wait .3
+state
+key 2 {"kind":"web","press":{"kind":"web","value":"example.com","name":"","code":0,"mods":0},"hold":{"kind":"web","value":"example.org","name":"","code":0,"mods":0}}
+down 2
+wait .8
+up 2
+wait .3
+state
+click 531 387
+wait .3
+type! 51
+wait .5
+told
+pages
+click 645 622
+wait .4
+told
+pages
+key 5
+wait .3
+down 5
+wait .8
+up 5
+wait .8
+parts
+filling 0
+wait .5
+try on
+wait .5
+down 6
+wait .8
+up 6
+wait .4
+state
+try off
+wait 1
+dropage 1
+wait .4
+told
+shot page
+rename 0 First
+wait .3
+told
+pages
+undo
+undo
+wait .3
+pages
+dropage 1
+wait 6.3
+told

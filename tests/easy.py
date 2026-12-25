@@ -7,7 +7,7 @@ def pages(t):
     """every PAGES line as (page in front, [(name, slots)], steps to redo)"""
     return [(int(a),[(n,s.split(',')) for n,s in (p.rsplit(':',1) for p in l.split(' | '))],int(r)) for a,l,r in re.findall(r'^PAGES at=(\d+) (.*) redo=(\d+)$',t,re.M)]
 def picks(t): return re.findall(r'^STATE .*? pick=(\S+)',t,re.M)
-t=open(sys.argv[1]).read(); u=open(sys.argv[2]).read(); c=open(sys.argv[3]).read(); e=open(sys.argv[4]).read()
+t=open(sys.argv[1]).read(); u=open(sys.argv[2]).read(); c=open(sys.argv[3]).read(); e=open(sys.argv[4]).read(); h=open(sys.argv[5]).read()
 
 p=[x[1][0][1] for x in pages(t)]; r=[x[2] for x in pages(t)]; full='vol,play,skip,focus,-,app,keys,folder'.split(',')
 def at(i,what,**w):
@@ -61,5 +61,11 @@ x=re.findall(r'^FOUND (.*)',e,re.M); need(len(x)==5 and x[0]=='vol,wave' and x[1
 need(re.search(r'^SUGGESTED .* recent=lamp$',e,re.M),'Recent: %s'%re.findall(r'^SUGGESTED .*',e,re.M)); need('|Choose App…|' in e.split('PARTS end')[0] and 'Finish Setting Up' in e,'the card has no button to choose the app')
 need('|macOS refused this|' in e and 'WOULD open the login items' in e,'a refused Open at Login must be explained')
 need(re.findall(r'^TYPED (.*)',e,re.M)[-1:]==['true'],'Escape must end Try'); need(on[7:8] and on[7][-2:]==['Music','Work'],'pages chosen in the welcome got lost: %s'%on[7:8])
-for w,x in (('first',t),('second',u),('third',c),('fourth',e)): need('Fatal' not in x and 'quit' in x,'the %s part crashed'%w)
+# holding a key of the deck, and the message with Undo
+w=pages(h); k=lambda i,j: w[i][1][j][1] if i<len(w) and j<len(w[i][1]) else []; x=re.findall(r'^(STATE .*? pick=\S+|WOULD .*)',h,re.M); x=[re.sub('^STATE .*pick=','',l) for l in x]
+need(x==['key(5)','WOULD press keys','key(5)','key(3)','WOULD open example.org','key(2)','WOULD press keys','page'],'holding a key must choose its button and not press it, but Hold, a short press and Try stay as they are: %s'%x)
+need('PART POPOVER' in h,'holding an empty key must open the picker'); need(len(w)==4,'the fifth part stopped early: %d'%len(w))
+need(re.findall(r'^TOLD (.*)',h,re.M)==['“Safari” removed','-','“Work” deleted','-','-'],'the message about what is gone: %s'%re.findall(r'^TOLD (.*)',h,re.M))
+need(k(0,0)[5:6]==['-'] and k(1,0)[5:6]==['app'],'Undo in the message: %s'%w[:2]); need(w[3:] and w[3][0]==1 and len(w[3][1])==2,'undoing the deletion of a page must show it: %s'%w[3:])
+for w,x in (('first',t),('second',u),('third',c),('fourth',e),('fifth',h)): need('Fatal' not in x and 'quit' in x,'the %s part crashed'%w)
 print('easy: '+('ok' if not bad else 'FAILED\n  '+'\n  '.join(bad))); sys.exit(bool(bad))

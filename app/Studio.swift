@@ -62,6 +62,7 @@ final class Studio: ObservableObject {
     var fresh = false                                         // the very first start: the welcome may replace the standard pages
     var tabs: [Int: CGRect] = [:]                             // the pages below the deck, by their id
     var strip = CGRect.zero                                   // what you see of them: with many pages some lie outside, below the panels
+    @Published var said: Said?                                // the short message with Undo above the pages
     @Published var refused = false                            // macOS said no to Open at Login
     @Published var search = 0                                 // goes up when the search of the library should have the cursor
     var openSettings: (Topic) -> Void = { _ in }, raise: () -> Void = {}, still: () -> Void = {}          // still: no text field has the keyboard
@@ -271,7 +272,7 @@ final class Studio: ObservableObject {
         let j = s != nil || neo.contains(at) || !strip.contains(at) ? nil : store.layout.pages.firstIndex { tabs[$0.id]?.insetBy(dx: -5, dy: -8).contains(at) == true }
         if j != over { over = j }
     }
-    func remove(_ i: Int) { edit { $0.slots[$0.top(i)] = nil }; if pick != .bar && pick != .touch { pick = .page } }
+    func remove(_ i: Int) { let was = page.key(i); edit { $0.slots[$0.top(i)] = nil }; if let was { say("“\(Studio.name(was))” removed") }; if pick != .bar && pick != .touch { pick = .page } }
 
     // ---------- pages ----------
     func show(_ i: Int) { deck.go(to: i); pick = .page }
@@ -295,7 +296,8 @@ final class Studio: ObservableObject {
     }
     func deletePage(_ at: Int? = nil) {
         guard store.layout.pages.count > 1 else { return }
-        let i = at ?? pageIndex, stay = page.id
+        let i = at ?? pageIndex, stay = page.id, name = store.layout.pages[i].name
+        defer { say("“\(name.isEmpty ? "Page" : name)” deleted") }
         if i != pageIndex {          // another one than you look at
             store.edit { $0.pages.remove(at: i) }
             if let n = store.layout.pages.firstIndex(where: { $0.id == stay }) { deck.go(to: n); pageIndex = n }

@@ -99,7 +99,7 @@ struct KeyPicker: View {
     @ViewBuilder private var usual: some View {
         if let k = Clip.key, s.canPaste, s.fits(Kind.of(k), slot) {
             Button { s.fill(slot, k) } label: {
-                HStack(spacing: 10) { Image(systemName: "doc.on.clipboard").fontWeight(.semibold); Text("Paste “\(k.label?.isEmpty == false ? k.label! : k.press?.name.isEmpty == false ? k.press!.name : Kind.of(k).name)”").fontWeight(.medium).lineLimit(1); Spacer(minLength: 0) }
+                HStack(spacing: 10) { Image(systemName: "doc.on.clipboard").fontWeight(.semibold); Text("Paste “\(Studio.name(k))”").fontWeight(.medium).lineLimit(1); Spacer(minLength: 0) }
                     .padding(.horizontal, 12).frame(height: 34).background(.white.opacity(0.1), in: .rect(cornerRadius: 11, style: .continuous)).contentShape(Rectangle())
             }.buttonStyle(.plain)
         }

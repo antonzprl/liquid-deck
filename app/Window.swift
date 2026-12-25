@@ -96,7 +96,7 @@ struct RootView: View {
                 if let d = s.desk { IconEditor(s: s, d: d).id(d.icon.id).padding([.horizontal, .bottom], 10) } else {
                 HStack(spacing: 10) {
                     Library(s: s).frame(width: 238).panel().zIndex(-1)
-                    VStack(spacing: 18) { Spacer(minLength: 0); ModeSwitch(s: s); NeoView(s: s).id(Board.now.id).zIndex(1); Pages(s: s); Spacer(minLength: 0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    VStack(spacing: 18) { Spacer(minLength: 0); ModeSwitch(s: s); NeoView(s: s).id(Board.now.id).zIndex(1); Pages(s: s).overlay(alignment: .top) { SaidView(s: s).offset(y: -27) }.zIndex(s.said == nil ? 0 : 2); Spacer(minLength: 0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(Rectangle()).onTapGesture { s.still(); s.pick = .page }
                     Inspector(s: s).frame(width: 290).panel().zIndex(-1)
                 }.padding([.horizontal, .bottom], 10)
