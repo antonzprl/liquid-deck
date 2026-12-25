@@ -259,6 +259,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     /// shows the screensaver and goes dark after the times you chose, and comes back when someone uses the Mac or the deck
     func rest() {
         let p = Prefs.shared, after = Double(p.rest) * 60, show = p.saver == nil ? .infinity : Double(p.saverAfter) * 60
+        waiting(show)
         if deck.busy { used = Date() }                    // the focus timer or dictation: someone looks at it without touching anything
         let away = self.away
         if trial, away > 60 { trial = false }              // you tried it and left: from now on it ends like any other
@@ -266,6 +267,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         else if after > 0, link != nil, away > after { log("nobody there, the deck goes dark"); endSaver(show: false); deck.releaseAll(); painter.sleep(); resting = true; deck.connections.dark = true }
         else if saving { if !trial && away < 3 || p.saver == nil || link == nil && window?.isVisible != true { rouse() } }
         else if link != nil, away > show { startSaver() }
+    }
+    private var toldWhy = false
+    /// says in the log, once, what holds the screensaver back although nobody touches the keyboard, the mouse or the deck: without this a report can't tell
+    private func waiting(_ show: Double) {
+        let hands = idle ?? (FAKE != nil ? 0 : CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: ~0)!))       // real keys and mice only
+        if hands < show { toldWhy = false; return }
+        guard !toldWhy, !saving, !resting, link != nil, hands > show + 30 else { return }
+        if let w = deck.why { toldWhy = true; log("the screensaver waits: \(w)") }
+        else if away < show, -used.timeIntervalSinceNow > show { toldWhy = true; log("the screensaver waits: a program acts as if someone used the Mac") }
     }
     func rouse() {
         used = Date(); if FAKE != nil { idle = nil }
@@ -447,7 +457,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     func showSettings(_ t: Topic) {
         studio.topic = Topic.listed.contains(t) || t == .report ? t : .general
         if settings == nil {
-            let w = (FAKE == nil ? NSWindow.self : AwakeWindow.self).init(contentRect: NSRect(x: 0, y: 0, width: 780, height: 620), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            let w = (FAKE == nil ? NSWindow.self : AwakeWindow.self).init(contentRect: NSRect(x: 0, y: 0, width: 780, height: 680), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "Settings"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false
             w.appearance = NSAppearance(named: .darkAqua); w.backgroundColor = .black; w.colorSpace = .sRGB; w.delegate = self; w.tabbingMode = .disallowed
             w.toolbar = NSToolbar(); w.toolbarStyle = .unified           // the three buttons lie in the sidebar, not on its edge
@@ -717,6 +727,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     switch w.first {
                     case "down": fake?.onInput?(Int(w[1])!, true)
                     case "up": fake?.onInput?(Int(w[1])!, false)
+                    case "press": fake?.onInput?(Int(w[1])!, true); fake?.onInput?(Int(w[1])!, false)          // in one step: on a busy Mac down and up can lie so far apart that it counts as holding
                     case "snap": fake?.snap("\(BASE)/\(w[1]).png")
                     case "turn": var p = [UInt8](repeating: 0, count: 14); p[0] = 1; p[1] = 3; p[2] = UInt8(Board.now.dials + 1); p[4] = 1; p[5 + Int(w[1])!] = UInt8(bitPattern: Int8(w[2])!); fake?.report(p)
                     case "push", "pull": var p = [UInt8](repeating: 0, count: 14); p[0] = 1; p[1] = 3; p[2] = UInt8(Board.now.dials + 1); if w[0] == "push" { p[5 + Int(w[1])!] = 1 }; fake?.report(p)
@@ -782,6 +793,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                         default: print("UPDATE \(w[1]) state=\({ switch u.state { case .quiet: return "quiet"; case .checking: return "checking"; case .latest: return "latest"; case .found: return "found"; case .loading: return "loading"; case .installing: return "installing"; case .failed: return "failed" } }()) offer=\(u.offer?.version ?? "-") beta=\(u.beta) chip=\(u.shown) undone=\(u.undone ?? "-") auto=\(Prefs.shared.updates.map(String.init) ?? "-") due=\(u.due.map { $0 <= Date() ? "now" : "later" } ?? "-") did=\(Prefs.shared.did.map { $0.version + ($0.undone == true ? " undone" : "") } ?? "-") dark=\(resting)") }
                     case "measure": Power.most = Double(w[1])!; measure()
                     case "powered": print("POWER \(Power.shared.why?.rawValue ?? "full") solid=\(Tilt.works) frames=\(Motion.shared.frames) dark=\(resting) rest=\(Prefs.shared.rest)")
+                    case "spoke": deck.spoke = Date(timeIntervalSinceNow: -Double(w[1])!)          // dictation began so many seconds ago
                     case "away": idle = Double(w[1])!; used = Date(timeIntervalSinceNow: -idle!); tick()
                     case "saver": switch w[1] {                    // saver clock 5: this one, after 5 minutes; none, now, stop, look
                         case "now": studio.preview(true)

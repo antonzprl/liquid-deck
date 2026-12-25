@@ -26,7 +26,7 @@ need(re.findall(r'^MOVE (.*)',asked,re.M)==['com.example.browser GAME-3'],'moves
 l=json.load(open(sys.argv[3]+'/layout-plus.json'))['pages'][0]
 need([d.get('name') for d in l['dials'][:3]]==['Music','Microphone','Games and Everything Else'],'names of the channels not saved: %s'%l['dials'])
 p=re.findall(r'^SNAP \S+/(\w+)\.png pictures=(.*?) ?lights.*packetErrors=(\d+)',t,re.M)
-need([x[0] for x in p]==['setup','rest','turned','muted','mutedturn','app','here','off'] and all(x[2]=='0' for x in p),'pictures: %s'%[(x[0],x[2]) for x in p])
+need([x[0] for x in p]==['setup','rest','turned','muted','mutedturn','app','here','noname','off'] and all(x[2]=='0' for x in p),'pictures: %s'%[(x[0],x[2]) for x in p])
 for n in ('window','dial','button','app','connections'): need('SHOT %s 0'%n in t,'no picture of the window: '+n)
 def dots(f):
     b=open(f,'rb').read(); w,h,deep,kind=struct.unpack('>IIBB',b[16:26]); i=8; z=b''
@@ -46,5 +46,8 @@ def dots(f):
 # the sound is a layer of its own (StripLayer.bars): is it in the picture the deck gets?
 px=dots(sys.argv[3]+'/rest.png'); green=lambda x0,x1: sum(1 for y in range(780,1000,2) for x in range(int(x0*1000),int(x1*1000),2) for c in [px(x/1000,y/1000)] if c[1]>170 and c[0]<90 and c[2]<120)
 need(green(0,.25)>30,'no green sound level in the first field: %d'%green(0,.25)); need(green(.5,.75)<3,'a silent channel is green: %d'%green(.5,.75))
+# the name of the channel below the icon of the button, and gone when it is switched off
+def white(f): at=dots(sys.argv[3]+'/'+f+'.png'); return sum(1 for y in range(180,212) for x in range(880,925) if min(at(x/1000,y/1000)[:3])>215)
+need(white('here')>10 and white('noname')<3,'the name of the channel: %d, switched off: %d'%(white('here'),white('noname')))
 print('wave link:','FAILED '+'; '.join(bad) if bad else 'ok')
 sys.exit(bool(bad))
