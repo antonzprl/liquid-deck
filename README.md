@@ -97,6 +97,8 @@ Everything stays on your Mac, in `~/Library/Application Support/Liquid Deck`. Th
 
 This is a hobby project. Bug reports and pull requests are welcome, but may go unanswered.
 
+Liquid Deck is free. If you like it, you can [buy me a coffee](https://ko-fi.com/antonz).
+
 ## Licence
 
 [MIT](LICENSE). Liquid Deck is not affiliated with or endorsed by Elgato, Apple, Anthropic or Spotify. Their names and marks belong to them.

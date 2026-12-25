@@ -130,6 +130,7 @@ struct HelpSettings: View {
 /// who helped, and what of others is inside. Only public user names, never real ones
 struct CreditsCard: View {
     static let maker = URL(string: Report.home)?.pathComponents.dropFirst().first ?? ""      // the user name in the address of this repository
+    static let coffee = URL(string: "https://ko-fi.com/antonz")!
     static let helpers = [("RozenKatzer", "Tried Wave Link on a real Stream\u{a0}Deck\u{a0}+ and wished for the screensavers"),
                           ("Eastern-Vegetable780", "Tried a real Stream Deck XL and had the idea for Dictate Anywhere")]
     var body: some View {
@@ -138,6 +139,7 @@ struct CreditsCard: View {
                 Button(Self.maker) { if let u = URL(string: "https://github.com/" + Self.maker) { Outside.open(u) } }.font(.system(size: 17, weight: .semibold)).help("Opens GitHub")
                 Note("Made Liquid Deck")
             }
+            Button("Support Liquid Deck…") { Outside.open(Self.coffee) }.foregroundStyle(Color(hex: "#64b5ff")).help("Opens Ko-fi, where you can buy me a coffee. Liquid Deck stays free")
             Text("Helpers on Reddit")
             VStack(alignment: .leading, spacing: 7) {
                 ForEach(Self.helpers, id: \.0) { h in

@@ -58,7 +58,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 - New fields in `Layout`, `Page` and `Key` must be optional, or old layout files can't be read.
 - Never read or store a Claude login. Usage comes only from Claude Code itself: the status line, or the optional check in `claude.js`.
 - Change `~/.claude/settings.json` only when the user flips a switch, and restore it exactly.
-- Nothing personal in the code: no names, places or paths of one person. User data belongs in the data folder. The exceptions are the address of this repository in `Report.home` and the public user names of helpers in `CreditsCard` (`Settings.swift`).
+- Nothing personal in the code: no names, places or paths of one person. User data belongs in the data folder. The exceptions are the address of this repository in `Report.home`, the Ko-fi page and the public user names of helpers in `CreditsCard` (`Settings.swift`; the Ko-fi page is also in `README.md` and `.github/FUNDING.yml`).
 - Never write names of apps, devices, files or people into a log, and never an answer that can hold a login. What a report contains is public: `Tidy` takes private things out, but it is the second line of defence.
 - The app never sends a report itself. It opens the browser with exactly the text the window shows.
 - No pictures by others in this project. Built-in wallpapers are drawn by `Scenery.swift`.
