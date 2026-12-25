@@ -115,8 +115,8 @@ run) [[ -d $APP ]] || ./neo build
   pgrep -f "^$APP/Contents/MacOS/LiquidDeck" >/dev/null || { echo "Your copy did not start. Quit Liquid Deck in the menu bar and try again"; exit 1; }
   echo "Liquid Deck $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") is running";;
 update) ./neo build && ./neo run;;
-test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1 shows them); nothing reaches Spotify, Wave Link, your light, Claude, the volume or the real Neo
-  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/talk $T/waits $T/looks $T/icons $T/saver $T/easy* $T/update*; jobs=()
+test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1 shows them); nothing reaches Spotify, Music, Cider, Wave Link, your light, Claude, the volume or the real Neo
+  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/talk $T/waits $T/looks $T/icons $T/saver $T/easy* $T/songs* $T/players-engine $T/update*; jobs=()
   for mode in live simple; do mkdir -p $T/home-$mode
     ( [[ $mode == live ]] && { export NEO_GLASS=live; p=28301 } || p=28302
       HOME=$T/home-$mode NEO_DATA=$T/home-$mode/data NEO_PX=96 NODE_OPTIONS="--require=\"$ROOT/tests/safe-nodraw.js\"" node tests/engine.js $p $T/walls/std-violet > $T/engine-$mode.txt 2>&1; c=$?; echo "engine, $mode glass: $(tail -1 $T/engine-$mode.txt)"; exit $c ) & jobs+=$!
@@ -124,6 +124,7 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
   node tests/claude.js $T & jobs+=$!
   node tests/stats.js $T & jobs+=$!
   node tests/wave.js 28311 & jobs+=$!
+  node tests/players.js 28341 & jobs+=$!
   ( sim new < tests/new.txt > $T/new.txt; python3 -I tests/new.py $T/new.txt $T/new ) & jobs+=$!
   ( NEO_BOARD=xl sim xl < tests/xl.txt > $T/xl.txt; python3 -I tests/xl.py $T/xl.txt $T/xl ) & jobs+=$!
   ( sim apps < tests/apps.txt > $T/apps.txt; python3 -I tests/apps.py $T/apps.txt ) & jobs+=$!
@@ -142,6 +143,9 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
   bad=0; for j in $jobs; do wait $j || bad=1; done
   # afterwards: more windows beside the others would slow down their timing
   ( sim easy < tests/easy.txt > $T/easy.txt & sim easy2 < tests/easy2.txt > $T/easy2.txt & sim easy3 < tests/easy3.txt > $T/easy3.txt & NEO_LOGIN=refused sim easy4 < tests/easy4.txt > $T/easy4.txt & sim easy5 < tests/easy5.txt > $T/easy5.txt; wait; python3 -I tests/easy.py $T/easy.txt $T/easy2.txt $T/easy3.txt $T/easy4.txt $T/easy5.txt ) || bad=1
+  ( node tests/cider.js 28331 made-up-token > $T/songs-cider.txt & c=$!      # a simulated Cider and made-up songs
+    NEO_CIDER_PORT=28331 NEO_PLAYERS=spotify:closed,music:play NEO_ASKED=$T/songs-asked.txt sim songs < tests/songs.txt > $T/songs.txt & s=$!
+    NEO_PLAYERS=spotify:play,music:play NEO_BOARD=plus sim songs2 < tests/songs2.txt > $T/songs2.txt; wait $s; kill $c; python3 -I tests/songs.py $T ) || bad=1
   NEO_BOARD=plus sim looks < tests/looks.txt > $T/looks.txt & sim waits < tests/waits.txt > $T/waits.txt; wait $!; python3 -I tests/waits.py $T/waits.txt || bad=1; python3 -I tests/looks.py $T/looks.txt $T/looks || bad=1
   # alone: its window and plugin would slow down the timing of the others
   ditto -c -k --keepParent tests/elgato/Studio.sdProfile $T/Studio.streamDeckProfile; sim elgato < tests/elgato.txt > $T/elgato.txt; python3 -I tests/elgato.py $T/elgato.txt || bad=1

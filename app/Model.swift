@@ -122,6 +122,8 @@ struct Kind: Identifiable {
         ("Media", [
             Kind(id: "vol", name: "Volume", icon: "speaker.wave.2.fill", detail: "One slider across two keys", engine: "vol", tall: true),
             Kind(id: "spotify", name: "Spotify", icon: "music.note", detail: "Album cover and playback", engine: "spotify", press: "Play or Pause", hold: "Next Track"),
+            Kind(id: "music", name: "Apple Music", icon: "music.quarternote.3", detail: "Album cover and playback", engine: "music", press: "Play or Pause", hold: "Next Track"),
+            Kind(id: "cider", name: "Cider", icon: "music.note.list", detail: "Album cover and playback of Cider, a player for Apple Music", engine: "cider", press: "Play or Pause", hold: "Next Track"),
             Kind(id: "wave", name: "Wave Link", icon: "speaker.wave.2.fill", detail: "Mutes a channel and shows if it's muted", engine: "wave", press: "Mute or Unmute", many: true),
             Kind(id: "waveapp", name: "App to Channel", icon: "arrow.down.app", detail: "Adds the app you are using to a channel of Wave Link", engine: "waveapp", press: "Add the App in Front", many: true),
             Kind(id: "play", name: "Play/Pause", icon: "playpause.fill", detail: "Works with any player", first: Act(kind: "media", value: "play"), many: true),
@@ -140,7 +142,7 @@ struct Kind: Identifiable {
     /// what people also type when they look for it
     static let words = [
         "blank": "custom text type write sound file folder document multi action request toggle", "app": "program open launch start", "short": "automation siri", "web": "url link internet browser address",
-        "keys": "keyboard shortcut keys command press", "folder": "folder next previous back switch", "window": "display screen monitor second app next", "ipad": "sidecar second screen monitor connect", "vol": "sound loud quiet mute speaker audio", "spotify": "music song album playlist",
+        "keys": "keyboard shortcut keys command press", "folder": "folder next previous back switch", "window": "display screen monitor second app next", "ipad": "sidecar second screen monitor connect", "vol": "sound loud quiet mute speaker audio", "spotify": "music song album playlist", "music": "itunes song album playlist player", "cider": "music song album playlist player",
         "wave": "elgato audio microphone mic mute sound", "waveapp": "elgato audio sound", "play": "music song media stop start", "skip": "music song media forward", "lamp": "lamp bulb home homekit switch",
         "focus": "pomodoro clock countdown concentrate", "dictate": "microphone mic voice speech speak talk", "anywhere": "microphone mic voice speech talk write", "ask": "microphone mic voice ai rewrite",
         "newchat": "ai message conversation", "claudeapp": "ai launch", "u5": "limit tokens claude", "u7": "limit tokens claude"]

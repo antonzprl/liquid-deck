@@ -118,6 +118,8 @@ extension Studio {
     // ---------- what is not set up yet ----------
     /// what a button still needs before it does something, nil: nothing
     func missing(_ k: Key) -> String? {
+        if k.kind == "cider", deck.connections.cider == "token" { return "Cider asks for a token." }
+        if k.kind == "music", deck.connections.music == "denied" { return "macOS doesn’t let Liquid Deck control Music." }
         if deck.needsSetup(k) {
             switch k.kind {
             case "lamp": return "Choose the Shortcut that switches your light."
@@ -148,6 +150,8 @@ extension Studio {
                 Studio.chooseApp { p, n in if self.page.id == id { self.editKey(i) { $0.press?.value = p; $0.press?.name = n } } }
             }
         }
+        if k.kind == "cider", deck.connections.cider == "token" { return Helper(name: "Add Token…") { [weak self] in self?.openSettings(.connections) } }
+        if k.kind == "music", deck.connections.music == "denied" { return Helper(name: "Open System Settings…") { Connections.allowMusic() } }
         guard deck.needsSetup(k) else { return nil }
         switch k.kind {
         case "u5", "u7": return Helper(name: "Connect Claude…") { [weak self] in self?.openSettings(.connections) }

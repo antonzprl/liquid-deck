@@ -274,8 +274,8 @@ final class Updates: ObservableObject {
 /// copies of everything that is yours, made before an update. On a Mac's disk a copy takes no room until something changes
 enum Backup {
     private static let dir = BASE + "/backups"
-    /// logs, what can be made again, and two things an old copy would break: Spotify renews its login each time, and claude/ belongs to Claude Code's settings
-    private static let skip: Set = ["backups", "update", "report", "art", "claude", "spotify-token.json", "app.log", "app.log.old", "engine.log", "engine.log.old", ".DS_Store"]
+    /// logs, what can be made again, and what an old copy would break or nobody should find in one: Spotify renews its login each time, Cider's token is a login too, and claude/ belongs to Claude Code's settings
+    private static let skip: Set = ["backups", "update", "report", "art", "claude", "spotify-token.json", "cider-token.json", "app.log", "app.log.old", "engine.log", "engine.log.old", ".DS_Store"]
     private static func items() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: BASE).filter { !skip.contains($0) } }
     static func make(_ version: String) -> String? {
         let fm = FileManager.default, to = dir + "/\(Int(Date().timeIntervalSince1970)) \(version)"

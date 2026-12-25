@@ -10,6 +10,13 @@ Click the gear at the top of the window, then **Connections**. Everything there 
 2. Add `http://127.0.0.1:47812/callback` as its Redirect URI.
 3. Paste the Client ID into Liquid Deck and click Log In.
 
+**Apple Music and Cider.** Both have a button of their own, which shows the cover, plays or pauses with a press and skips when you hold it. Neither needs a login. If the app is closed, a press opens it.
+
+- **Apple Music:** macOS asks once if Liquid Deck may control Music. Some songs you stream have no cover that other apps can read, then the button shows a symbol.
+- **[Cider](https://cider.sh):** Liquid Deck talks to Cider on this Mac. If the button says Token, make one in Cider's settings under Connectivity, Manage External Application Access, and paste it under Connections. It is kept in a file only you can read and never gets into a backup, a log or a report. Covers come from Apple's servers.
+
+To see their songs on the Infobar and the song dial of the + models too, switch that on for each app under Connections. On a page with one of their buttons this works without the switch. If several apps play, Spotify comes first, and the dial controls the app whose song it shows. While you dictate, the one that plays gets quieter, like Spotify does.
+
 **Claude usage.** Shows your 5-hour and weekly limits. Liquid Deck never sees your Claude login: Claude Code passes these numbers to a [status line script](https://code.claude.com/docs/en/statusline), and Liquid Deck reads them from there. They update while you use Claude Code in the terminal. If you already have a status line, it stays.
 
 The Claude desktop app doesn't run status lines. For it, you can switch on **Also Check for the Desktop App**. **This uses a little of your limit:** Liquid Deck then sends a one-word message to Haiku through Claude Code and reads the limits from the reply. That is about 600 tokens per check, at most every 10 minutes, and only while you use the Claude app or Claude Code is working. A long task that Claude Code does on its own counts too, so it can check while you are away. Normal chats count too, because the limits are for your whole account. To know when, Liquid Deck looks at whether the Claude app is in front and when you last typed or clicked, never at what. It is off by default.

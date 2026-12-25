@@ -29,7 +29,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `app/Saver.swift` | Screensavers: draws the whole deck on the graphics chip, cuts it like a wallpaper, sends it to the deck and shows it in the window |
 | `app/SaverLook.swift` | What can be adjusted for each built-in screensaver, and its panel in the settings |
 | `app/OwnSaver.swift` | Your own screensavers: copies a picture or video into `my-savers/`, small and without sound; `Film` reads it frame by frame |
-| `app/Connections.swift` | Spotify, Claude, permissions |
+| `app/Connections.swift` | Spotify, Apple Music, Cider, Claude, permissions |
 | `app/Power.swift` | Full or low power: what speaks for it, and measuring how fast this Mac draws |
 | `app/Report.swift` | Report a Problem: takes everything private out of the logs (`Tidy`), reads crash files, fits it into a link to a new GitHub issue |
 | `app/Updates.swift` | Looks for a new version, checks it, replaces the app and undoes that if it does not start; `Backup` copies what is yours, `Safe` reads small files |
@@ -49,6 +49,7 @@ Two programs. The **app** (Swift, `app/`) owns the Neo over USB, the window and 
 | `engine/src/engine.js` | Logic of all buttons and the Infobar |
 | `engine/src/look.js` | What lies on the glass, as layers for the helper |
 | `engine/src/spotify.js`, `volume.js` | The Spotify app on this Mac (works without a login), the Mac's volume |
+| `engine/src/players.js` | Apple Music (AppleScript) and Cider (its HTTP interface on this Mac): song, cover, play, skip, volume. `player` in `engine.js` is what all three music apps share |
 | `engine/src/wavelink.js` | Elgato Wave Link: volume, mute and sound level of its channels, and the app in front, over its local WebSocket |
 | `engine/miclevel.swift` | Small app of its own that measures the microphone level for the waveform |
 | `engine/src/claude.js` | Status line and hooks for Claude Code |
@@ -220,6 +221,9 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 - The sound levels cost 7 % of a core in the app and 3 % in the helper on an M5 while something plays (simulated +, three dials and a button), less in low power, nothing in silence. The green in the bars is a layer of its own (`StripLayer.bars`): only it moves 20 times a second, texts and icons are drawn again only when they change. That was 21 % before. `conf.dark` stops them while nobody sees the deck.
 - A dial for Wave Link is saved as `wave:` and the channel's id, with the name beside it. `Knob.of` knows the prefix, `Knob.standard` is what a page without own dials gets.
 - Spotify renews its login with a new token each time, so two programs can't share one.
+- `lead()` in `engine.js` says whose song the Infobar and the dial show. Music and Cider are only asked if their button is on the page, or if switched on under Connections and there is an Infobar with songs or the song dial. Never ask Music without that: macOS shows everyone a question the first time.
+- Cider (from its documentation and tests with `tests/cider.js`, not tried with the real app): port 10767, header `apptoken`, 401 or 403 means it wants a token. The token lies in `cider-token.json` (only the user can read it, not in backups). Never log `e.message` of a `fetch` with it: a refused header repeats its value.
+- `tests/songs.js` plays Spotify and Music for tests (`NEO_PLAYERS=spotify:play,music:closed`), and answers for the servers covers come from. In a test `songs music on` flips the switch, `token X` sets the one for Cider, `players` prints both states.
 - Plugins from Elgato's Marketplace are encrypted (the manifest starts with `ELGATO`). Never try to open them: we only say so. Open plugins work.
 - A plugin key's face is a normal custom key for the engine: the plugin's picture goes through `Pictures` (folder `plugin-images/`, tidied) and lands in `look`. Plugins never talk to the engine.
 - Test windows stay outside the screen (`AwakeWindow.hideAway`), all but the clear tip of one corner: without it macOS stops the display link and nothing moves. `NEO_SHOW=1` shows them. Never start `./neo try` while `./neo test` runs.
