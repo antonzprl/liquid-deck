@@ -7,7 +7,7 @@
 
 **Live Liquid Glass for your Elgato Stream Deck.** A free Mac app that talks to the Stream Deck directly, so you don't need Elgato's.
 
-[![Download for Mac](docs/download.svg)](https://github.com/antonzprl/liquid-deck/releases/latest/download/Liquid-Deck.zip)
+[![Download for Mac](docs/download.svg)](https://github.com/antonzprl/liquid-deck/releases/latest/download/Liquid-Deck.zip)&nbsp; [![Support on Ko-fi](docs/coffee.svg)](https://ko-fi.com/antonz)
 
 <sub>Free and open source · macOS 26 or newer · Apple silicon · [What's new](https://github.com/antonzprl/liquid-deck/releases/latest) · [How to open it the first time](#install)</sub>
 
@@ -96,6 +96,8 @@ Everything stays on your Mac, in `~/Library/Application Support/Liquid Deck`. Th
 `./neo` lists all commands. `./neo test` runs everything on a simulated Neo, so you don't need the hardware. [CLAUDE.md](CLAUDE.md) explains how the parts fit together.
 
 This is a hobby project. Bug reports and pull requests are welcome, but may go unanswered.
+
+Liquid Deck is free. If you like it, you can [buy me a coffee](https://ko-fi.com/antonz).
 
 ## Licence
 
