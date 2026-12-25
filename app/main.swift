@@ -406,19 +406,29 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         _ = menu("Liquid Deck", [("About Liquid Deck", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), ("Check for Updates…", #selector(checkUpdates), ""), nil, ("Settings…", #selector(openSettings), ","), ("Open at Login", #selector(toggleLogin), ""), nil,
                               ("Hide Liquid Deck", #selector(NSApplication.hide(_:)), "h"), nil, ("Quit Liquid Deck", #selector(quit), "q")])
         _ = menu("File", [("New Page", #selector(newPage), "n"), ("New Icon", #selector(newIcon), ""), ("Save", #selector(saveNow), "s"), nil, ("Close Window", #selector(NSWindow.performClose(_:)), "w")])
-        _ = menu("Edit", [("Undo", #selector(undoChange), "z"), ("Redo", #selector(redoChange), "Z"), nil, ("Cut", #selector(cutThis), "x"), ("Copy", #selector(copyThis), "c"), ("Paste", #selector(pasteThis), "v"), ("Duplicate", #selector(duplicateThis), "d"), ("Delete", #selector(deleteThis), ""), nil, ("Select All", #selector(NSText.selectAll(_:)), "a")])
+        _ = menu("Edit", [("Undo", #selector(undoChange), "z"), ("Redo", #selector(redoChange), "Z"), nil, ("Cut", #selector(cutThis), "x"), ("Copy", #selector(copyThis), "c"), ("Paste", #selector(pasteThis), "v"), ("Duplicate", #selector(duplicateThis), "d"), ("Delete", #selector(deleteThis), ""), nil, ("Select All", #selector(NSText.selectAll(_:)), "a"), nil, ("Search Buttons", #selector(searchButtons), "f")])
+        let pages = menu("Page", [("Next Page", #selector(nextPage), "\u{F703}"), ("Previous Page", #selector(lastPage), "\u{F702}"), nil, ("Rename Page", #selector(renamePage), ""), ("Duplicate Page", #selector(copyPage), ""), ("Delete Page", #selector(deletePage), "")])
+        for i in pages.items.prefix(2) { i.keyEquivalentModifierMask = [.command, .option] }          // with the arrows, they are on every keyboard
         NSApp.windowsMenu = menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
         NSApp.helpMenu = menu("Help", [("Welcome to Liquid Deck", #selector(welcomeAgain), ""), ("Report a Problem…", #selector(report), "")])
         NSApp.mainMenu = bar
     }
     @objc func newPage() { showWindow(); studio.closeIcon(keep: false); studio.addPage() }
+    @objc func nextPage() { studio.show((studio.pageIndex + 1) % layout.layout.pages.count) }
+    @objc func lastPage() { let n = layout.layout.pages.count; studio.show((studio.pageIndex + n - 1) % n) }
+    @objc func renamePage() { studio.naming = studio.page.id }
+    @objc func copyPage() { studio.copyPage() }
+    @objc func deletePage() { studio.deletePage() }
+    @objc func searchButtons() { studio.trying = false; studio.shelf = 0; studio.search += 1 }
+    /// the main window is in front and shows a page
+    private var onPages: Bool { window?.isKeyWindow == true && studio.desk == nil && studio.welcome == nil }
     @objc func newIcon() { showWindow(); studio.openIcon(nil, slot: studio.desk?.slot) }
     @objc func saveNow() { layout.saveNow() }
     @objc func undoChange() {
-        if let t = (NSApp.keyWindow ?? window)?.firstResponder as? NSTextView, t.undoManager?.canUndo == true { t.undoManager?.undo() } else { studio.undo() }
+        if let t = (NSApp.keyWindow ?? window)?.firstResponder as? NSTextView, t.undoManager?.canUndo == true { t.undoManager?.undo() } else if settings?.isKeyWindow != true { studio.undo() }
     }
     @objc func redoChange() {
-        if let t = (NSApp.keyWindow ?? window)?.firstResponder as? NSTextView, t.undoManager?.canRedo == true { t.undoManager?.redo() } else { studio.redo() }
+        if let t = (NSApp.keyWindow ?? window)?.firstResponder as? NSTextView, t.undoManager?.canRedo == true { t.undoManager?.redo() } else if settings?.isKeyWindow != true { studio.redo() }
     }
     // ---------- copy, paste and keys: for the chosen button, or for the text somebody types ----------
     private var onButtons: Bool { guard let w = window, w.isKeyWindow, !w.typing else { return false }; return studio.desk == nil && studio.welcome == nil && !studio.trying }
@@ -505,6 +515,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         case #selector(toggleLogin): i.state = Login.on ? .on : .off
         case #selector(cutThis), #selector(copyThis), #selector(deleteThis): if onButtons { return studio.chosen != nil }
         case #selector(pasteThis): if onButtons { return studio.canPaste }
+        case #selector(newPage), #selector(newIcon): return studio.welcome == nil
+        case #selector(undoChange), #selector(redoChange): return NSApp.keyWindow?.firstResponder is NSTextView || studio.welcome == nil && settings?.isKeyWindow != true          // nothing in the settings belongs to the pages
+        case #selector(nextPage), #selector(lastPage), #selector(deletePage): return onPages && layout.layout.pages.count > 1
+        case #selector(renamePage): return onPages && !studio.trying
+        case #selector(copyPage), #selector(searchButtons): return onPages
         case #selector(duplicateThis): return onButtons && studio.chosen.map(studio.canDuplicate) == true
         default: break
         }
@@ -693,6 +708,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         Thread.detachNewThread {
             while let line = readLine() {
                 let w = line.split(separator: " ").map(String.init)
+                // on a busy Mac the answer about an update comes later than a test looks: wait for it, but not forever
+                if w.first == "update" { for _ in 0..<200 { if DispatchQueue.main.sync(execute: { !Updates.shared.busy }) { break }; usleep(50_000) } }
                 DispatchQueue.main.async { [self] in
                     switch w.first {
                     case "down": fake?.onInput?(Int(w[1])!, true)
@@ -718,6 +735,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "copy": studio.copy()
                     case "paste": studio.paste(at: w.count > 1 ? Int(w[1]) : nil)
                     case "duplicate": studio.duplicate()
+                    case "nextpage": nextPage()
+                    case "search!": searchButtons()
+                    case "receive!": print("RECEIVE \(studio.receive(w[2...].map { URL(fileURLWithPath: $0) }, at: Int(w[1])))")          // several at once
                     case "filling": studio.filling = Int(w[1])
                     case "fill!": let i = Int(w[1])!; studio.fill(i, w[2].hasPrefix("/") ? Kind.app("App", w[2]) : Kind.all[w[2]]!.make())
                     case "found": print("FOUND " + studio.found(w.dropFirst().joined(separator: " ")).flatMap(\.1).map(\.id).joined(separator: ","))

@@ -135,6 +135,13 @@ struct Kind: Identifiable {
             Kind(id: "claudeapp", name: "Open Claude", icon: "claude", detail: "Brings Claude to the front", engine: "claudeapp", press: "Open Claude"),
             Kind(id: "u5", name: "5-Hour Usage", icon: "clock", detail: "How much of the 5-hour limit is used", engine: "usage5h", press: "Refresh"),
             Kind(id: "u7", name: "Weekly Usage", icon: "calendar", detail: "How much of the weekly limit is used", engine: "usage7d", press: "Refresh")])]
+    /// what people also type when they look for it
+    static let words = [
+        "blank": "custom text type write sound file folder document multi action request toggle", "app": "program open launch start", "short": "automation siri", "web": "url link internet browser address",
+        "keys": "keyboard shortcut keys command press", "folder": "folder next previous back switch", "vol": "sound loud quiet mute speaker audio", "spotify": "music song album playlist",
+        "wave": "elgato audio microphone mic mute sound", "waveapp": "elgato audio sound", "play": "music song media stop start", "skip": "music song media forward", "lamp": "lamp bulb home homekit switch",
+        "focus": "pomodoro clock countdown concentrate", "dictate": "microphone mic voice speech speak talk", "anywhere": "microphone mic voice speech talk write", "ask": "microphone mic voice ai rewrite",
+        "newchat": "ai message conversation", "claudeapp": "ai launch", "u5": "limit tokens claude", "u7": "limit tokens claude"]
     /// not in the library: an action of an Elgato plugin, opts say which (plugin, action, name, settings as JSON)
     static let plugin = Kind(id: "plugin", name: "Plugin", icon: "puzzlepiece.extension.fill", detail: "An action of an Elgato plugin", press: "What the Plugin Does", many: true)
     static let all = Dictionary(uniqueKeysWithValues: (list.flatMap { $0.1 } + [plugin]).map { ($0.id, $0) })

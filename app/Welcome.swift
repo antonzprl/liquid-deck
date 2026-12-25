@@ -44,7 +44,7 @@ extension Studio {
                 y.pages = n
             }
             pageIndex = deck.page
-        } else if !l.isEmpty, !fresh {
+        } else if !l.isEmpty {
             let at = store.layout.pages.count
             store.edit { y in for s in l { y.pages.append(s.page((y.pages.map(\.id).max() ?? 0) + 1, link: true)) } }
             show(at)

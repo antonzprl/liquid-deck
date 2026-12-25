@@ -61,6 +61,8 @@ final class Studio: ObservableObject {
     @Published var welcome: Int?                              // the step of the welcome, nil: not open
     var fresh = false                                         // the very first start: the welcome may replace the standard pages
     var tabs: [Int: CGRect] = [:]                             // the pages below the deck, by their id
+    var strip = CGRect.zero                                   // what you see of them: with many pages some lie outside, below the panels
+    @Published var search = 0                                 // goes up when the search of the library should have the cursor
     var openSettings: (Topic) -> Void = { _ in }, raise: () -> Void = {}, still: () -> Void = {}          // still: no text field has the keyboard
     @Published var barDrag: (kind: String, at: CGPoint)?      // an Infobar from the library
     @Published var shelf = 0                                  // library: 0 buttons, 1 Infobars
@@ -157,11 +159,21 @@ final class Studio: ObservableObject {
     func editKey(_ slot: Int, _ k: String = "", _ f: (inout Key) -> Void) { edit(k.isEmpty ? "" : "\(slot)-\(k)") { p in if var b = p.own(slot) { f(&b); p.slots[slot] = b } } }
     func undo() {
         if let desk { desk.undo(); return }
-        store.undo(); settle()
+        step(store.undo)
     }
     func redo() {
         if let desk { desk.redo(); return }
-        store.redo(); settle()
+        step(store.redo)
+    }
+    /// shows the page something changed on, or you would not see what undo did. The page you look at stays, also at another place
+    private func step(_ f: () -> Void) {
+        let old = Dictionary(store.layout.pages.map { ($0.id, $0) }) { a, _ in a }, stay = page.id, at = pageIndex
+        f()
+        let l = store.layout.pages, new = l.filter { old[$0.id] != $0 }.map(\.id), to = new.isEmpty || new.contains(stay) ? stay : new[0]
+        let i = l.firstIndex { $0.id == to } ?? min(at, l.count - 1)
+        deck.go(to: i); pageIndex = i
+        if l[i].id != stay { pick = .page }
+        settle()
     }
     private func settle() { if case .key(let i) = pick, page.own(i) == nil { pick = .page } }
     /// opens the place where this button can be set up
@@ -207,11 +219,13 @@ final class Studio: ObservableObject {
         if let to, to != d.from { place(d.key, from: d.from, to: to, at: d.at); if d.from == nil { note(d.key) } }
         else if let j = over { send(d, to: j) }
         else if let f = d.from {
-            if to == nil && !neo.contains(d.at) { remove(f) } else { landed = (f, d.at) }
+            if leaving { remove(f) } else { landed = (f, d.at) }
         }
         drag = nil; hot = nil; over = nil
         DispatchQueue.main.async { withAnimation(.pop) { self.landed = nil } }
     }
+    /// letting go now takes the button off the page
+    var leaving: Bool { guard let d = drag, d.from != nil, hot == nil, over == nil else { return false }; return !neo.contains(d.at) && !strip.insetBy(dx: 0, dy: -12).contains(d.at) }          // next to a page is a near miss
     func place(_ k: Key, from: Int?, to: Int, at point: CGPoint? = nil) {
         // the volume needs two keys: it goes to the pair around this one
         let b = Board.now, before = page, big = tall(k) || (from != nil && tall(page.slots[page.top(to)]))
@@ -253,7 +267,7 @@ final class Studio: ObservableObject {
         drag?.at = at
         let s = slot(at: at)
         if s != hot { hot = s }
-        let j = s != nil || neo.contains(at) ? nil : store.layout.pages.firstIndex { tabs[$0.id]?.insetBy(dx: -5, dy: -8).contains(at) == true }
+        let j = s != nil || neo.contains(at) || !strip.contains(at) ? nil : store.layout.pages.firstIndex { tabs[$0.id]?.insetBy(dx: -5, dy: -8).contains(at) == true }
         if j != over { over = j }
     }
     func remove(_ i: Int) { edit { $0.slots[$0.top(i)] = nil }; if pick != .bar && pick != .touch { pick = .page } }
@@ -269,6 +283,7 @@ final class Studio: ObservableObject {
         let id = (store.layout.pages.map(\.id).max() ?? 0) + 1, walls = ["std-dusk", "std-graphite", "std-violet", "std-dawn", "std-night"]
         var p = Page(id: id, name: "Page \(store.layout.pages.count + 1)", wall: walls[store.layout.pages.count % walls.count])
         if !Board.now.touch && Board.now.dials == 0 { p.slots[p.slots.count - 1] = Kind.all["folder"]!.make() }         // without touch points there would be no way back
+        p.touch.color = "match"
         store.edit { $0.pages.append(p) }
         show(store.layout.pages.count - 1)
     }

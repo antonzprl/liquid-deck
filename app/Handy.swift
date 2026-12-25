@@ -93,6 +93,17 @@ extension Studio {
         place(Key(kind: "blank", icon: folder.boolValue ? "folder.fill" : "doc.text.fill", label: String((name as NSString).deletingPathExtension.prefix(24)), press: Act(kind: "open", value: u.path, name: name)), from: nil, to: i)
         return true
     }
+    /// several at once: the first at the key you chose, the others at the next free ones. false: something had no place
+    func receive(_ l: [URL], at i: Int?) -> Bool {
+        var next = i, ok = !l.isEmpty, used = Set<Int>()
+        for u in l {
+            if !receive(u, at: next) { ok = false }
+            if let n = next { used.insert(n) }
+            let free = (0..<Board.now.keys).filter { page.key($0) == nil && !used.contains($0) }          // a picture lands a moment later
+            next = i.flatMap { i in free.first { $0 > i } ?? free.first }
+        }
+        return ok
+    }
     /// a button that is there wears it, an empty key gets a new button with it
     private func picture(_ u: URL, at i: Int) {
         let id = page.id
@@ -131,6 +142,12 @@ extension Studio {
     }
     /// the button that opens the right place for it, nil: the fields are in the panel already
     func helper(_ k: Key) -> Helper? {
+        if k.kind == "app", k.press?.kind == "app" {
+            return Helper(name: "Choose App…") { [weak self] in
+                guard let self, let i = chosen else { return }; let id = page.id
+                Studio.chooseApp { p, n in if self.page.id == id { self.editKey(i) { $0.press?.value = p; $0.press?.name = n } } }
+            }
+        }
         guard deck.needsSetup(k) else { return nil }
         switch k.kind {
         case "u5", "u7": return Helper(name: "Connect Claude…") { [weak self] in self?.openSettings(.connections) }
@@ -147,7 +164,8 @@ extension Studio {
     // ---------- the keyboard ----------
     /// Delete removes the chosen button, the arrows go to the next one, Escape lets go. false: not for us
     func typed(_ code: UInt16) -> Bool {
-        guard desk == nil, welcome == nil, !trying else { return false }
+        guard desk == nil, welcome == nil else { return false }
+        if trying { if code == 53 { trying = false; return true }; return false }
         switch code {
         case 51, 117: guard let i = chosen else { return false }; remove(i)
         case 53: if naming != nil { naming = nil } else if pick != .page { pick = .page } else { return false }
@@ -187,8 +205,10 @@ struct KeyDrop: DropDelegate {
     func dropExited(info: DropInfo) { s.incoming = false; s.hot = nil }
     func performDrop(info: DropInfo) -> Bool {
         let i = slot(info); s.incoming = false; s.hot = nil
-        guard let p = info.itemProviders(for: [.fileURL, .url]).first else { return false }
-        _ = p.loadObject(ofClass: URL.self) { u, _ in DispatchQueue.main.async { if u.map({ s.receive($0, at: i) }) != true { NSSound.beep() } } }
+        let l = info.itemProviders(for: [.fileURL, .url]); guard !l.isEmpty else { return false }
+        var got = [URL?](repeating: nil, count: l.count); let all = DispatchGroup()
+        for (n, p) in l.enumerated() { all.enter(); _ = p.loadObject(ofClass: URL.self) { u, _ in DispatchQueue.main.async { got[n] = u; all.leave() } } }
+        all.notify(queue: .main) { if !s.receive(got.compactMap { $0 }, at: i) { NSSound.beep() } }
         return true
     }
 }
@@ -213,7 +233,7 @@ struct TodoCard: View {
             VStack(alignment: .leading, spacing: 9) {
                 Label(l.count == 1 ? "One Button Isn’t Set Up" : "\(l.count) Buttons Aren’t Set Up", systemImage: "exclamationmark.circle.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(hex: "#ff9f0a"))
                 ForEach(l.prefix(4), id: \.0) { i, k, t in
-                    Button { s.pick = .key(i); s.tab = 0 } label: {
+                    Button { s.trying = false; s.pick = .key(i); s.tab = 0 } label: {
                         HStack(spacing: 9) {
                             Glyph(name: Icons.glyph(k) ?? Kind.of(k).icon, size: 13).frame(width: 22)
                             VStack(alignment: .leading, spacing: 1) { Text(k.label?.isEmpty == false ? k.label! : Kind.of(k).name).fontWeight(.medium); Text(t).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).fixedSize(horizontal: false, vertical: true) }

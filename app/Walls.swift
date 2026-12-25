@@ -111,6 +111,20 @@ enum Walls {
         return i
     }
 
+    /// the whole picture, small, for choosing one. The slices put together have edges where the space between the keys is missing
+    private static var small: [String: NSImage] = [:]
+    static func whole(_ w: String) -> NSImage? {
+        let id = sun(w)?[phase()] ?? w, b = Board.now, key = "\(b.id)/\(id)"
+        if let i = small[key] { return i }
+        guard let im = isBuiltIn(id) ? Scenery.picture(id, b) : Glass.load("\(photos)/\(id)/full.jpg") else { return preview(w) }
+        let (W, H) = size(b), h = 288.0 * Double(H) / Double(W), s = max(288 / Double(im.width), h / Double(im.height)), all = CGRect(x: 0, y: 0, width: 288, height: h)
+        let g = Glass.context(288, Int(h)); g.interpolationQuality = .high
+        g.draw(im, in: CGRect(x: (288 - Double(im.width) * s) / 2, y: (h - Double(im.height) * s) / 2, width: Double(im.width) * s, height: Double(im.height) * s))
+        let dark = dim(im); if dark > 0 { g.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: dark)); g.fill(all) }
+        let i = NSImage(cgImage: g.makeImage()!, size: NSSize(width: 144, height: h / 2)); small[key] = i
+        return i
+    }
+
     // ---------- lights that match ----------
     private static var palettes: [String: [[[Double]]]] = [:]
     /// the strongest colors of the left and the right half, as pure light

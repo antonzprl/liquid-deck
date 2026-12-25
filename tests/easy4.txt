@@ -1,0 +1,81 @@
+key 5
+window
+wait .8
+click 130 82
+wait .2
+typing
+push! Website
+wait .3
+typing
+type! 51
+wait .3
+state
+pages
+search!
+wait .3
+typing
+click 260 120
+wait .3
+typing
+push! Work
+wait .3
+rename 0 Home
+push! New Page
+wait .4
+click 594 676
+wait .5
+type! 53
+page 0
+wait .4
+movepage 0 2
+undo
+wait .3
+pages
+key 1
+page 2
+wait .3
+undo
+wait .3
+pages
+newpage
+newpage
+newpage
+newpage
+newpage
+page 0
+wait .5
+drag 609 262 1030 690
+wait .6
+pages
+drag 531 262 300 736
+wait .6
+pages
+nextpage
+wait .2
+pages
+page 2
+wait .3
+receive! 1 /System/Applications/Mail.app /System/Applications/Notes.app /System/Applications/Music.app
+wait .3
+pages
+found mute
+found sound
+key 0 {"kind":"app","press":{"kind":"app","value":"","name":"","code":0,"mods":0}}
+push! App, key 1
+wait .4
+parts
+found lautstärke
+found pomodoro
+found maps
+fill! 5 lamp
+suggested
+try on
+wait .8
+type! 53
+wait .3
+state
+welcome 0 fresh
+wait .3
+welcome begin no music work
+wait .5
+pages

@@ -5,7 +5,7 @@ push! Empty key 6
 wait .8
 shown
 push! Calendar
-wait .6
+wait 1.4
 typing
 state
 push! Style
@@ -34,7 +34,7 @@ wait 1
 parts
 type! 51
 page 2
-drag 60 210 531 387
+drag 130 210 531 387
 wait .7
 pages
 undo

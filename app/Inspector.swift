@@ -527,7 +527,7 @@ struct PagePanel: View {
     @ObservedObject var s: Studio
     var body: some View {
         let p = s.page, n = s.store.layout.pages.count
-        Head(title: p.name.isEmpty ? "Page" : p.name, detail: s.trying ? "Click a button to press it. It really does what it says" : "Click anything on the Stream Deck to change it") { EmptyView() }
+        Head(title: p.name.isEmpty ? "Page" : p.name, detail: s.trying ? "Click a button to press it. It really does what it says" : p.slots.allSatisfy { $0 == nil } ? "Click a + to add a button, or drop an app or a file on it" : "Click anything on the Stream Deck to change it") { EmptyView() }
         TodoCard(s: s)
         if GlassLayer.works { Picker("", selection: $s.tab) { Text("Page").tag(0); Text("Glass").tag(1) }.pickerStyle(.segmented).labelsHidden().accessibilityLabel("Settings of this page") }
         if s.tab == 1 && GlassLayer.works { GlassPanel(s: s, slot: nil) } else { settings(p, n) }
@@ -539,7 +539,7 @@ struct PagePanel: View {
                 ForEach(([Walls.standardSun] + (s.store.layout.suns ?? [])).map { ($0.id, $0.name) } + Walls.builtIn + s.photos.map { ($0, Walls.name($0)) }, id: \.0) { w in
                     Button { s.edit { $0.wall = w.0 } } label: {
                         VStack(spacing: 4) {
-                            RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.clear).frame(height: 46).overlay { if let i = Walls.preview(w.0) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill) } }.clipShape(.rect(cornerRadius: 11, style: .continuous))
+                            RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.clear).frame(height: 46).overlay { if let i = Walls.whole(w.0) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill) } }.clipShape(.rect(cornerRadius: 11, style: .continuous))
                                 .overlay(alignment: .topTrailing) { if Walls.sun(w.0) != nil { Image(systemName: "sun.horizon.fill").font(.system(size: 11)).padding(5) } }
                                 .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(.white, lineWidth: 2.5).opacity(p.wall == w.0 ? 1 : 0))
                             Text(w.1).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.85).foregroundStyle(.white.opacity(p.wall == w.0 ? 1 : 0.62))
@@ -593,7 +593,7 @@ struct SunPanel: View {
                             ForEach(s.photos.map { ($0, Walls.name($0)) } + Walls.builtIn, id: \.0) { w in Button(w.1) { s.editSun(sun.id) { $0[ph.0] = w.0 } } }
                         } label: {
                             VStack(spacing: 4) {
-                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.09)).frame(height: 42).overlay { if let i = Walls.preview(sun[ph.0]) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill) } }.clipShape(.rect(cornerRadius: 10, style: .continuous))
+                                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.09)).frame(height: 42).overlay { if let i = Walls.whole(sun[ph.0]) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill) } }.clipShape(.rect(cornerRadius: 10, style: .continuous))
                                     .overlay { Image(systemName: ph.2).font(.system(size: 13, weight: .semibold)).shadow(radius: 3) }
                                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white, lineWidth: 2).opacity(Walls.phase() == ph.0 ? 1 : 0))
                                 Text(ph.1).font(.system(size: 11)).foregroundStyle(.white.opacity(0.62))

@@ -95,6 +95,7 @@ A new file with something of the user in the data folder is copied by itself. Wh
 
 - **New button:** add a `Kind` to the list in `Model.swift`. Without engine code it does one fixed action (`first:`). With a face of its own: its action name in `Kind.engine`, the face in `look.js`, the logic in `engine.js`.
 - **New button that needs setting up first:** add it to `needsSetup` in `Deck.swift`, `setUp` in `Studio.swift`, and say in `missing` (`Handy.swift`) what it needs.
+- **What people type to find a button:** `Kind.words` in `Model.swift`, for words that are neither in its name nor in its description.
 - **New ready-made page:** `Starter.all` in `Welcome.swift`. Only what macOS always has or what `other` finds on this Mac, and look at it on every model.
 - **New action for a press:** `Actions.swift`, its settings in `ActDetail` (`Inspector.swift`).
 - **New glass setting:** a property in `GlassLook`, read it in `init(from:)`, use it in `GlassLayer.show` or `SceneLayer.show`, add a `Dial` in `GlassPanel.swift` and a value in `tests/restart.txt`.
@@ -142,6 +143,9 @@ Every deck also has a sleep timer in its firmware (`Board.nap`, from Elgato's US
 
 ## Learned the hard way
 
+- `Walls.preview` is the key pictures side by side: the strips between the keys are missing, which shows as hard edges, most of all on the Mini. For choosing a wallpaper there is `Walls.whole`.
+- Page tabs that are scrolled out of sight still report their place, below the panels. Ask `Studio.strip` before something may land on one.
+- A click does not take the cursor out of a text field by itself, and Delete goes there then. Whatever chooses something by a click calls `s.still()`. After the picker at an empty key closes, that takes about 0.4 seconds.
 - Never read `NSApp.currentEvent?.clickCount` in a tap: when the event is not a click (VoiceOver, tests), AppKit throws, and every gesture near it stays stuck. Use two `TapGesture`s.
 - What stands directly in `.contextMenu { }` is built with every picture of the view, not when the menu opens. 2.33.0 asked for the clipboard that way for every key in every frame. Menus that ask for anything are a view of their own (`KeyMenu`), and what `KeyItem` asks the disk is remembered (`Exists`).
 - More simulated decks beside the others make the tests of the 3D view fail for no other reason than load: a new test with a window belongs after the group that runs at once. To see whether a change made something slower, let old and new take turns in the same kind of folder.

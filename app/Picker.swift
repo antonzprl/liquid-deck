@@ -51,14 +51,18 @@ extension Studio {
         let l = ["app", "vol"] + (claude ? ["anywhere"] : []) + (spotify ? ["spotify"] : ["play"]) + ["focus", "web"] + (claude ? ["claudeapp"] : []) + ["keys", "short", "skip", "folder"]
         return Array(l.compactMap { Kind.all[$0] }.filter { k in library && Kind.list[0].1.contains { $0.id == k.id } ? false : k.many ? !["play", "skip", "folder"].contains(k.id) || !page.has(k.id) : !page.has(k.id) }.prefix(n))
     }
-    /// the kinds you added last, without those that are suggested anyway
+    /// the kinds you added last, without those that are suggested anyway and the general ones, which are always near
     func recent(_ n: Int, without l: [Kind] = []) -> [Kind] {
         let mine = Dictionary(Kind.plugins(plugins).map { ($0.id, $0) }) { a, _ in a }, no = Set(l.map(\.id))
-        return Array(Prefs.shared.recent.compactMap { Kind.all[$0] ?? mine[$0] }.filter { $0.id != "plugin" && !no.contains($0.id) }.prefix(n))
+        return Array(Prefs.shared.recent.compactMap { Kind.all[$0] ?? mine[$0] }.filter { k in k.id != "plugin" && !no.contains(k.id) && !Kind.list[0].1.contains { $0.id == k.id } }.prefix(n))
     }
     func found(_ q: String) -> [(String, [Kind])] {
-        let w = q.lowercased().split(separator: " ")
-        return (Kind.list + [("Plugins", Kind.plugins(plugins))]).map { g in (g.0, g.1.filter { k in let t = "\(k.name) \(k.detail)".lowercased(); return w.allSatisfy { t.contains($0) } }) }.filter { !$0.1.isEmpty }
+        let w = q.split(separator: " ")
+        // the ones whose name fits come first
+        func first(_ l: [Kind]) -> [Kind] { q.isEmpty ? l : l.filter { $0.name.localizedStandardContains(q) } + l.filter { !$0.name.localizedStandardContains(q) } }
+        let l = (Kind.list + [("Plugins", Kind.plugins(plugins))]).map { g in (g.0, g.1.filter { k in let t = "\(k.name) \(k.detail) \(Kind.words[k.id] ?? "")"; return w.allSatisfy { t.localizedStandardContains($0) } }) }.map { ($0.0, first($0.1)) }.filter { !$0.1.isEmpty }
+        func own(_ g: (String, [Kind])) -> Bool { g.1.count == 1 && g.1[0].id == "blank" }
+        return l.filter { !own($0) } + l.filter(own)          // Your Own can do nearly everything: alone it comes last
     }
 }
 
@@ -72,7 +76,11 @@ struct KeyPicker: View {
     private let grid = Array(repeating: GridItem(.flexible(), spacing: 3, alignment: .top), count: 5)
     private var words: String { q.trimmingCharacters(in: .whitespaces) }
     private var address: String? { words.contains(".") && !words.contains(" ") && !words.hasSuffix(".") && Actions.url(words)?.host?.contains(".") == true ? words : nil }
-    private var hits: [AppList.One] { apps.all.filter { $0.name.localizedCaseInsensitiveContains(words) } }
+    /// those that begin with it come first: Maps before Google Maps
+    private var hits: [AppList.One] {
+        let l = apps.all.filter { $0.name.localizedStandardContains(words) }, front = l.filter { $0.name.range(of: words, options: [.caseInsensitive, .diacriticInsensitive, .anchored]) != nil }
+        return front + l.filter { !front.contains($0) }
+    }
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
@@ -115,31 +123,32 @@ struct KeyPicker: View {
                     .padding(.horizontal, 12).frame(height: 34).background(.white.opacity(0.1), in: .rect(cornerRadius: 11, style: .continuous)).contentShape(Rectangle())
             }.buttonStyle(.plain)
         }
-        if !l.isEmpty { group("Apps") { ForEach(l.prefix(40)) { app($0) } } }
-        if !kinds.isEmpty { group("Buttons") { ForEach(kinds) { kind($0) } } }
+        let top = address != nil ? nil : l.first?.id ?? kinds.first { s.fits($0, slot) }?.id          // what Return takes
+        if !l.isEmpty { group("Apps") { ForEach(l.prefix(40)) { app($0, top) } } }
+        if !kinds.isEmpty { group("Buttons") { ForEach(kinds) { kind($0, top) } } }
         if l.isEmpty && kinds.isEmpty && address == nil { Text("Nothing called “\(words)”.").foregroundStyle(.white.opacity(0.6)).padding(.top, 30) }
     }
     private func group<V: View>(_ name: String, @ViewBuilder _ v: () -> V) -> some View { VStack(spacing: 9) { Text(name).title(); LazyVGrid(columns: grid, spacing: 10, content: v) } }
-    private func kind(_ k: Kind) -> some View {
+    private func kind(_ k: Kind, _ top: String? = nil) -> some View {
         let ok = s.fits(k, slot)
-        return PickTile(name: k.name, on: ok) { Chip(key: k.opts != nil ? Key(kind: "plugin", icon: k.icon) : Key(kind: k.id), size: 46) } tap: { s.fill(slot, k.make()) }
+        return PickTile(name: k.name, on: ok, top: k.id == top) { Chip(key: k.opts != nil ? Key(kind: "plugin", icon: k.icon) : Key(kind: k.id), size: 46) } tap: { s.fill(slot, k.make()) }
             .help(ok ? k.detail : k.tall && !s.page.has(k.id) ? "Needs two free keys, one above the other" : "Already on this page")
     }
-    private func app(_ a: AppList.One) -> some View {
-        PickTile(name: a.name, on: true) { Image(nsImage: NSWorkspace.shared.icon(forFile: URL(fileURLWithPath: a.id).resolvingSymlinksInPath().path)).resizable().interpolation(.high).frame(width: 56, height: 56).frame(width: 46, height: 46) } tap: { s.fill(slot, Kind.app(a.name, a.id)) }
+    private func app(_ a: AppList.One, _ top: String? = nil) -> some View {
+        PickTile(name: a.name, on: true, top: a.id == top) { Image(nsImage: NSWorkspace.shared.icon(forFile: URL(fileURLWithPath: a.id).resolvingSymlinksInPath().path)).resizable().interpolation(.high).frame(width: 56, height: 56).frame(width: 46, height: 46) } tap: { s.fill(slot, Kind.app(a.name, a.id)) }
     }
     private func site(_ a: String) -> Key { Key(kind: "web", label: String((Actions.url(a)?.host ?? a).replacingOccurrences(of: "www.", with: "").prefix(24)), press: Act(kind: "web", value: a)) }
     /// Return takes what is on top
     private func first() {
         if words.isEmpty { return }
         if let a = address { s.fill(slot, site(a)) }
-        else if let a = hits.first(where: { $0.name.lowercased().hasPrefix(words.lowercased()) }) { s.fill(slot, Kind.app(a.name, a.id)) }
-        else if let k = s.found(words).flatMap(\.1).first(where: { s.fits($0, slot) }) { s.fill(slot, k.make()) }
         else if let a = hits.first { s.fill(slot, Kind.app(a.name, a.id)) }
+        else if let k = s.found(words).flatMap(\.1).first(where: { s.fits($0, slot) }) { s.fill(slot, k.make()) }
     }
 }
 private struct PickTile<V: View>: View {
     let name: String, on: Bool
+    var top = false                                       // Return takes this one
     @ViewBuilder let face: V
     let tap: () -> Void
     @State private var over = false
@@ -148,7 +157,7 @@ private struct PickTile<V: View>: View {
             VStack(spacing: 4) {
                 face.scaleEffect(over && on ? 1.07 : 1).animation(.pop, value: over)
                 Text(name).font(.system(size: 10.5)).multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            }.frame(maxWidth: .infinity).contentShape(Rectangle())
+            }.frame(maxWidth: .infinity).padding(.vertical, top ? 5 : 0).background { if top { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.14)) } }.contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(!on).opacity(on ? 1 : 0.36).onHover { over = $0 }.accessibilityLabel(name)
     }
 }

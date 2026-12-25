@@ -97,7 +97,7 @@ struct RootView: View {
                 HStack(spacing: 10) {
                     Library(s: s).frame(width: 238).panel().zIndex(-1)
                     VStack(spacing: 18) { Spacer(minLength: 0); ModeSwitch(s: s); NeoView(s: s).id(Board.now.id).zIndex(1); Pages(s: s); Spacer(minLength: 0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .contentShape(Rectangle()).onTapGesture { s.pick = .page }
+                        .contentShape(Rectangle()).onTapGesture { s.still(); s.pick = .page }
                     Inspector(s: s).frame(width: 290).panel().zIndex(-1)
                 }.padding([.horizontal, .bottom], 10)
                 }
@@ -179,13 +179,16 @@ struct TopRight: View {
 // ---------- library ----------
 struct Library: View {
     @ObservedObject var s: Studio
+    @FocusState private var focus: Bool
     var body: some View {
         let q = s.query.trimmingCharacters(in: .whitespaces).lowercased()
         let groups = s.found(q), sug = q.isEmpty ? s.suggested(3, library: true) : [], rec = q.isEmpty ? s.recent(3, without: sug) : []
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.55))
-                TextField(s.shelf == 0 ? "Search Buttons" : "Search Infobars", text: $s.query).textFieldStyle(.plain)
+                TextField(s.shelf == 0 ? "Search Buttons" : "Search Infobars", text: $s.query).textFieldStyle(.plain).focused($focus)
+                    .onSubmit { if s.shelf == 0, !q.isEmpty, let k = groups.flatMap(\.1).first(where: { !s.used($0) }) { s.add(k) } }          // Return takes the first one
+                    .onExitCommand { if s.query.isEmpty { s.still() } else { s.query = "" } }.onChange(of: s.search) { focus = true }
                 if !s.query.isEmpty { Button { s.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.5)) }.buttonStyle(.plain).accessibilityLabel("Clear search") }
             }.padding(.horizontal, 12).frame(height: 32).background(.black.opacity(0.22), in: .capsule).padding([.horizontal, .top], 14).padding(.bottom, 4)
             if Board.now.infobar { Picker("", selection: $s.shelf) { Text("Buttons").tag(0); Text("Infobar").tag(1) }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 14).padding(.vertical, 6) }
@@ -240,7 +243,7 @@ struct LibraryItem: View {
         .frame(maxWidth: .infinity).opacity(s.used(kind) ? 0.36 : 1).contentShape(Rectangle()).onHover { over = $0 }
         .gesture(DragGesture(minimumDistance: 5, coordinateSpace: .named("win"))
             .onChanged { g in if s.drag == nil { s.startDrag(kind, at: g.location) }; s.move(g.location) }.onEnded { _ in s.drop() })
-        .onTapGesture { s.add(kind) }
+        .onTapGesture { s.still(); s.add(kind) }          // or Delete would go on editing the search
         .contextMenu { if let p = kind.opts?["plugin"], let n = s.plugins?.installed[p]?.name { Button("Remove Plugin “\(n)”…") { s.removePlugin(p) } } }
         .help(s.used(kind) ? "\(kind.detail). Already on this page" : kind.detail)
         .accessibilityElement(children: .ignore).accessibilityLabel(kind.name).accessibilityAddTraits(.isButton).accessibilityAction { s.add(kind) }
@@ -408,6 +411,7 @@ struct KeyItem: View {
                 .opacity(dragged ? 0 : s.pick == .key(it.slot) ? 1 : over && s.drag == nil ? 0.35 : 0)
         }
         .overlay(alignment: .topTrailing) { if !s.trying, !dragged, s.missing(it.key) != nil { Image(systemName: "exclamationmark").font(.system(size: 12 * k, weight: .heavy)).frame(width: 22 * k, height: 22 * k).background(Color(hex: "#ff9f0a"), in: .circle).shadow(color: .black.opacity(0.4), radius: 3 * k, y: 1).padding(4 * k).allowsHitTesting(false) } }
+        .overlay(alignment: .bottom) { if dragged, s.leaving { Label("Remove", systemImage: "trash.fill").font(.system(size: 11, weight: .semibold)).fixedSize().padding(.horizontal, 9).frame(height: 22).background(Color(hex: "#ff453a"), in: .capsule).offset(y: 14).transition(.opacity) } }
         .lifted(dragged)
         .frame(width: 96 * k, height: (tall ? 222 : 96) * k).contentShape(Rectangle()).onHover { over = $0 }
         .gesture(DragGesture(minimumDistance: 5, coordinateSpace: .named("win"))
@@ -588,6 +592,7 @@ struct Pages: View {
             }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .onChange(of: s.page.id) { _, id in withAnimation { sc.scrollTo(id) } }
         }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: CGFloat(l.count + 1) * 104 + 10).panel()
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("win")) } action: { s.strip = $0 }
     }
     private func target(_ i: Int, _ n: Int) -> Int { min(n - 1, max(0, i + Int(((held?.x ?? 0) / 104).rounded()))) }
     private func shift(_ i: Int, _ from: Int?, _ to: Int?) -> CGFloat {
@@ -614,7 +619,7 @@ struct PageTab: View {
         }
         .frame(width: 94).contentShape(Rectangle())
         .gesture(TapGesture(count: 2).onEnded { if !s.trying { s.naming = page.id } })
-        .simultaneousGesture(TapGesture().onEnded { if i != s.pageIndex { s.show(i) } else if s.naming == nil { s.pick = .page } })
+        .simultaneousGesture(TapGesture().onEnded { if s.naming != page.id { s.still() }; if i != s.pageIndex { s.show(i) } else if s.naming == nil { s.pick = .page } })
         .contextMenu {
             Button("Rename", systemImage: "pencil") { s.naming = page.id }
             Button("Duplicate", systemImage: "plus.square.on.square") { s.copyPage(i) }
