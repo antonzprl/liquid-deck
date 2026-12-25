@@ -23,7 +23,7 @@ engine() {     # $1 folder: the engine, its helper and the microphone meter
   compile "$1/helper" engine/helper.swift & local a=$!; compile "$M/MacOS/miclevel" engine/miclevel.swift & local b=$!
   wait $a; wait $b
 }
-walls() { [[ -f $2/std-violet/tile/done && $2/std-violet/tile/done -nt app/Scenery.swift && $2/std-violet/tile/done -nt app/Walls.swift && $2/std-violet/tile/done -nt app/Glass.swift ]] || { rm -rf $2; $1 --walls $2 } }
+walls() { [[ -f $2/std-violet/tile/done && $2/std-violet/tile/done -nt app/Scenery.swift && $2/std-violet/tile/done -nt app/NeonSunset.swift && $2/std-violet/tile/done -nt app/Walls.swift && $2/std-violet/tile/done -nt app/Glass.swift ]] || { rm -rf $2; $1 --walls $2 } }
 prepare() {    # test copy of app and engine
   need; mkdir -p $T
   engine $T/engine & local a=$!; compile $T/LiquidDeck app/*.swift & local b=$!
@@ -116,7 +116,7 @@ run) [[ -d $APP ]] || ./neo build
   echo "Liquid Deck $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") is running";;
 update) ./neo build && ./neo run;;
 test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1 shows them); nothing reaches Spotify, Wave Link, your light, Claude, the volume or the real Neo
-  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/talk $T/waits $T/icons $T/saver $T/easy* $T/update*; jobs=()
+  prepare; rm -rf $T/*.txt $T/home* $T/restart $T/new $T/xl $T/decks $T/plus $T/plusxl $T/connect $T/elgato $T/motion $T/wave $T/power $T/report $T/apps $T/talk $T/waits $T/icons $T/saver $T/easy* $T/painted* $T/update*; jobs=()
   for mode in live simple; do mkdir -p $T/home-$mode
     ( [[ $mode == live ]] && { export NEO_GLASS=live; p=28301 } || p=28302
       HOME=$T/home-$mode NEO_DATA=$T/home-$mode/data NEO_PX=96 NODE_OPTIONS="--require=\"$ROOT/tests/safe-nodraw.js\"" node tests/engine.js $p $T/walls/std-violet > $T/engine-$mode.txt 2>&1; c=$?; echo "engine, $mode glass: $(tail -1 $T/engine-$mode.txt)"; exit $c ) & jobs+=$!
@@ -147,6 +147,8 @@ test)          # about a minute, its windows stay outside the screen (NEO_SHOW=1
   ditto -c -k --keepParent tests/elgato/Studio.sdProfile $T/Studio.streamDeckProfile; sim elgato < tests/elgato.txt > $T/elgato.txt; python3 -I tests/elgato.py $T/elgato.txt || bad=1
   python3 -I tests/report.py seed $T/report; NEO_PEOPLE="Anna Exampleton,annae,Annas-Mac.local" sim report < tests/report.txt > $T/report.txt; python3 -I tests/report.py check $T/report.txt $T/report || bad=1
   mkdir -p $T/saver-files; python3 -I tests/saver.py seed $T/saver-files; sed "s|HERE|$T/saver-files|; s|TURNED|$ROOT/tests/turned.mov|" tests/saver.txt | sim saver > $T/saver.txt; python3 -I tests/saver.py $T/saver.txt $T/saver || bad=1
+  sim painted < tests/painted.txt > $T/painted.txt; for b in neo xl plus; do NEO_FAKE=$T/painted NEO_WALLS=$T/walls $T/LiquidDeck --savers $T/painted $b std-sunset '{}'; done > $T/painted-chip.txt 2>&1
+  python3 -I tests/painted.py $T/painted.txt $T/painted-chip.txt $T/painted || bad=1
   updates || bad=1
   sim motion < tests/motion.txt > $T/motion.txt; python3 -I tests/motion.py $T/motion.txt || bad=1
   [[ $bad == 0 ]] && echo "ALL TESTS PASSED" || { echo "SOMETHING FAILED, details in .test/"; exit 1; };;

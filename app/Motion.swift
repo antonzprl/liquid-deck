@@ -18,7 +18,7 @@ final class Motion {
     private(set) var wall: String?                  // the built-in wallpaper that moves now
     private var timer: Timer?, busy = false, n = 0, started = Date(), touched = Date(), stopped: Double?, sun: LivingSky.State?       // stopped: where it holds still in low power
     private let q = DispatchQueue(label: "motion", qos: .userInitiated)
-    private var sky = LivingSky()
+    private var movers: [String: Mover] = [:]           // on q
     private(set) var times: [Double] = [], frames = 0, held = false
 
     /// the piece of a wallpaper that moves, if it does and a frame is there
@@ -61,7 +61,8 @@ final class Motion {
         let b = Board.now, num = n, t = stopped ?? Date().timeIntervalSince(started)
         q.async { [self] in
             let t0 = Date()
-            let im = sky.frame(b, k: Motion.k, at: t, state)
+            let m = movers[w] ?? Scenery.mover(w); movers = [w: m]
+            let im = m.frame(b, k: Motion.k, at: t, state)
             var pieces: [String: CGImage] = [:], tall: [Int: CGImage] = [:]
             let cut = Walls.pieces(b, Motion.k), at = Dictionary(cut) { a, _ in a }
             for (name, r) in cut { if let c = im.cropping(to: r) { pieces[name] = c } }

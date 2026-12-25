@@ -7,7 +7,8 @@ import SwiftUI
 final class Saver {
     static let shared: Saver? = Saver()        // nil: no graphics chip that can
     /// id, name, symbol
-    static let all: [(String, String, String)] = [("clock", "Clock", "clock.fill"), ("drops", "Drops", "drop.fill"), ("silk", "Silk", "wind")]
+    static let all: [(String, String, String)] = [("clock", "Clock", "clock.fill"), ("drops", "Drops", "drop.fill"), ("silk", "Silk", "wind"),
+        ("blossoms", "Blossoms", "camera.macro"), ("neon", "Neon City", "building.2.fill"), ("pixels", "Pixels", "squareshape.split.3x3"), ("clockwork", "Clockwork", "gearshape.2.fill")]
     static let k = 2.0 / 3                          // 2 pixels per key unit
     static let fps = 20.0
 
@@ -18,6 +19,7 @@ final class Saver {
         var bright: Float = 1, tint = SIMD4<Float>.zero
     }
     private let device: MTLDevice, queue: MTLCommandQueue, pipe: MTLRenderPipelineState
+    private let painted: Painted                    // Blossoms, Neon City, Pixels and Clockwork
     /// your own picture or video, and the last frame of it for as long as the graphics chip needs it
     private var own: (kind: String, still: MTLTexture?, film: Film?)?, shown: CVMetalTexture?, cache: CVMetalTextureCache?
     private var wall: (key: String, at: Date, texture: MTLTexture)?, signs: (key: String, old: Shape, new: Shape, since: Double)?, ink: (key: String, texture: MTLTexture)?, target: MTLTexture?
@@ -27,7 +29,7 @@ final class Saver {
             guard let d = MTLCreateSystemDefaultDevice(), let q = d.makeCommandQueue() else { return nil }
             let lib = try d.makeLibrary(source: Saver.shader, options: nil), p = MTLRenderPipelineDescriptor()
             p.vertexFunction = lib.makeFunction(name: "corner"); p.fragmentFunction = lib.makeFunction(name: "scene"); p.colorAttachments[0].pixelFormat = .bgra8Unorm
-            device = d; queue = q; pipe = try d.makeRenderPipelineState(descriptor: p)
+            device = d; queue = q; painted = Painted(d); pipe = try d.makeRenderPipelineState(descriptor: p)
         } catch { log("screensaver: \(error)"); return nil }
     }
 
@@ -60,7 +62,8 @@ final class Saver {
         guard let to = target, let wall, let ink, let c = queue.makeCommandBuffer() else { return nil }
         let pass = MTLRenderPassDescriptor(); pass.colorAttachments[0].texture = to; pass.colorAttachments[0].loadAction = .dontCare; pass.colorAttachments[0].storeAction = .store
         guard let e = c.makeRenderCommandEncoder(descriptor: pass) else { return nil }
-        var l = Look(size: SIMD2(Float(W) / 3, Float(H) / 3), kind: Float(Saver.all.firstIndex { $0.0 == kind } ?? Saver.all.count), t: Float(t))
+        if Painted.kinds.contains(kind) { painted.draw(kind, e, b, looks[kind] ?? SaverLook(), size: SIMD2(Float(W) / 3, Float(H) / 3), at: t, rise: rise, wall: wall.texture); return finish(c, e, to) }
+        var l = Look(size: SIMD2(Float(W) / 3, Float(H) / 3), kind: Float(["clock", "drops", "silk"].firstIndex(of: kind) ?? 3), t: Float(t))
         l.melt = melts ? Float(min(1, max(0, (t - (signs?.since ?? 0)) / 1.6))) : 1; l.wide = Float(b.cols); l.rise = Float(rise)
         e.setRenderPipelineState(pipe)
         if let m = mine { let a = Float(m.width) / Float(m.height), b = Float(W) / Float(H); l.fit = a > b ? SIMD2(b / a, 1) : SIMD2(1, a / b) }       // fills the deck, what is too much is cut off
@@ -72,9 +75,14 @@ final class Saver {
         e.setFragmentBytes(&l, length: MemoryLayout<Look>.stride, index: 0)
         let dye = s.dyes.map { SIMD4<Float>($0, 1) }; e.setFragmentBytes(dye, length: dye.count * 16, index: 1)
         e.setFragmentTexture(wall.texture, index: 0); e.setFragmentTexture(mine ?? (signs?.old ?? nil)?.texture ?? wall.texture, index: 1); e.setFragmentTexture((signs?.new ?? nil)?.texture ?? wall.texture, index: 2); e.setFragmentTexture(ink.texture, index: 3)
-        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3); e.endEncoding()
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        return finish(c, e, to)
+    }
+    private(set) var cost = 0.0                     // ms the graphics chip was busy with the last frame
+    private func finish(_ c: MTLCommandBuffer, _ e: MTLRenderCommandEncoder, _ to: MTLTexture) -> CGImage? {
+        let w = to.width, h = to.height; e.endEncoding()
         if to.storageMode == .managed, let s = c.makeBlitCommandEncoder() { s.synchronize(resource: to); s.endEncoding() }
-        c.commit(); c.waitUntilCompleted()
+        c.commit(); c.waitUntilCompleted(); cost = (c.gpuEndTime - c.gpuStartTime) * 1000
         guard let g = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: Glass.srgb, bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
         to.getBytes(g.data!, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
         return g.makeImage()
@@ -101,7 +109,7 @@ final class Saver {
     // ---------- what is in it ----------
     /// The wallpaper in one piece. Only cut ones are on disk: each piece also fills the gap around it, which only shows bent through the glass
     private static func whole(_ s: Scene, _ b: Board, _ now: Date) -> CGImage? {
-        if s.moves { return LivingSky().frame(b, k: k, at: 0, LivingSky.now(now)) }
+        if s.moves { return Scenery.mover(s.id).frame(b, k: k, at: 0, LivingSky.now(now)) }
         let (W, H) = Walls.size(b), g = Glass.context(Int(Double(W) * k), Int(Double(H) * k)), all = CGRect(x: 0, y: 0, width: g.width, height: g.height)
         g.interpolationQuality = .high
         if Walls.isBuiltIn(s.id), let im = Scenery.picture(s.id, b) {
@@ -320,14 +328,23 @@ final class Saver {
         return g.makeImage()!
     }
 
-    static func drafts(_ dir: String, _ b: Board, _ wall: String, _ look: String?) -> Int32 {
+    static func drafts(_ dir: String, _ b: Board, _ wall: String, _ look: String?, _ only: String? = nil) -> Int32 {
         Board.now = b
         guard let s = Saver() else { print("no graphics chip"); return 1 }
         if let look { guard let l = try? JSONDecoder().decode(SaverLook.self, from: Data(look.utf8)) else { print("not a look: \(look)"); return 1 }; for k in all { s.looks[k.0] = l } }
-        for (id, _, _) in all { for (n, t) in [("1", 12.0), ("2", 60.0)] {
-            let t0 = Date(); guard let im = s.frame(id, b, Scene(wall), at: t) else { print("no picture of \(id)"); return 1 }
-            print(String(format: "%@ %.1f ms", id, -t0.timeIntervalSinceNow * 1000)); Glass.save(deck(im, b), "\(dir)/\(b.id)-\(id)\(n).png")
-        } }
+        for (id, _, _) in all where only == nil || only == id {
+            for (n, t) in [("1", 12.0), ("2", 60.0)] {
+                let t0 = Date(); guard let im = s.frame(id, b, Scene(wall), at: t) else { print("no picture of \(id)"); return 1 }
+                print(String(format: "%@ %.1f ms", id, -t0.timeIntervalSinceNow * 1000)); Glass.save(deck(im, b), "\(dir)/\(b.id)-\(id)\(n).png")
+            }
+            if id == "clockwork" { let (W, H) = Walls.size(b); for z in [0.6, 1, 1.6] { let m = Painted.mesh(SIMD2(Float(W) / 3, Float(H) / 3), Float(z)); print(String(format: "MESH %@ pairs=%d worst=%.3f", b.id, m.pairs, m.worst)) } }
+            // without a break, or the chip runs slowly; and whether it goes on from its end to its beginning as if nothing were
+            var c: [Double] = []; for i in 0..<60 { autoreleasepool { _ = s.frame(id, b, Scene(wall), at: 20 + Double(i) / 20); c.append(s.cost) } }
+            func shot(_ t: Double) -> [UInt8] { s.frame(id, b, Scene(wall), at: t).map { Array($0.dataProvider!.data! as Data) } ?? [] }
+            func apart(_ a: [UInt8], _ b: [UInt8]) -> Double { a.count == b.count ? stride(from: 0, to: a.count, by: 37).reduce(0.0) { $0 + abs(Double(a[$1]) - Double(b[$1])) } / Double(max(1, a.count / 37)) : 255 }
+            print(String(format: "CHIP %@ %@ %.2f ms", b.id, id, c.sorted()[30]))
+            if Painted.kinds.contains(id), look != nil || only != nil || b === Board.neo { let L = Painted.loop; var step = 0.0; for i in 0..<8 { let t = 40 + Double(i) / 20; step = max(step, apart(shot(t), shot(t + 0.05))) }; print(String(format: "LOOP %@ step=%.3f over=%.3f", id, step, apart(shot(L - 0.025), shot(L + 0.025)))) }
+        }
         return 0
     }
 

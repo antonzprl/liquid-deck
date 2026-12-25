@@ -1,0 +1,75 @@
+wall std-sunset
+wait 1
+window
+wait 1
+shot sunset
+snap buttons
+settings! saver
+wait 1.5
+shot tiles
+main
+wait .3
+wall std-dusk
+wait 1
+saver blossoms 5
+saver now
+wait 2.4
+saver look
+snap blossoms
+saver set branch off
+wait .3
+snap bare
+saver stop
+wait .5
+saver neon
+saver now
+wait 2.4
+saver look
+snap neon
+shot neon
+saver set colors ember
+wait .4
+snap ember
+saver stop
+wait .5
+saver pixels
+saver now
+wait 2.4
+saver look
+snap pixels
+saver set big 2
+wait .4
+snap big
+saver stop
+wait .5
+saver clockwork
+saver now
+wait 2.4
+saver look
+snap clockwork
+saver set colors steel
+saver set patina 0
+wait .4
+snap steel
+power low
+wait 1
+saver look
+wait 1
+saver look
+power auto
+saver stop
+wait .5
+saver look
+snap after
+settings! saver
+tall 1340
+saver adjust on
+wait 1.5
+shot adjust
+saver blossoms
+wait .8
+shot petals
+saver pixels
+wait .8
+shot chunky
+main

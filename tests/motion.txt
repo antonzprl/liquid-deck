@@ -30,3 +30,9 @@ snap plus1
 wait 1
 snap plus
 motion
+wall live-sunset
+wait 2
+snap sea1
+wait 1
+snap sea
+motion
