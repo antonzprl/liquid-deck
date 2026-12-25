@@ -59,6 +59,7 @@ final class Studio: ObservableObject {
     @Published var naming: Int?                               // id of the page that gets a new name right now
     @Published var topic = Topic.general                      // open in the settings window
     @Published var welcome: Int?                              // the step of the welcome, nil: not open
+    var covered: Bool { welcome != nil || Updates.tells && desk == nil }          // the welcome or the news lie over the page: nothing below may change
     var fresh = false                                         // the very first start: the welcome may replace the standard pages
     var tabs: [Int: CGRect] = [:]                             // the pages below the deck, by their id
     var strip = CGRect.zero                                   // what you see of them: with many pages some lie outside, below the panels

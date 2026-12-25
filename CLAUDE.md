@@ -90,6 +90,8 @@ The app downloads the ZIP, checks the signed note, the size, the fingerprint, th
 
 Install Automatically (`Prefs.alone`, off by default, 2.29.0) does the same without a click: `App.free` says whether nobody is there, `Updates.alone` is called every second then. `Updates.due` is two days after this Mac first heard of the version (`Prefs.since`), so a bad release can still be taken back: right before, it asks GitHub again whether the version is still on offer. Take a bad one back quickly by deleting the release, or by publishing a higher version, which starts the two days anew. A download that finishes while someone is there waits (`ready`). The new version starts with `--quiet`: no window, not in front, and a deck that was dark goes dark again. `Prefs.did` is what you read afterwards (after a click the new version writes it itself in `Updates.started`, with `docs/news.txt` from inside the app; below it is the link to Ko-fi, the only place besides Credits), `Prefs.failed` is never installed without a click again, or the app would restart over and over.
 
+After an update the news lie over the window until OK (`NewsView`, from `Prefs.did`), with the link to Ko-fi. While they do, `Studio.covered` keeps menus, keys and drops away from the page, as during the welcome. An update that was undone is only a button at the top.
+
 A new file with something of the user in the data folder is copied by itself. What can be made again, or breaks when it is old, belongs into `Backup.skip`. Read and write small files with `Safe`.
 
 ## Trying things

@@ -461,7 +461,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
     @objc func deletePage() { studio.deletePage() }
     @objc func searchButtons() { studio.trying = false; studio.shelf = 0; studio.search += 1 }
     /// the main window is in front and shows a page
-    private var onPages: Bool { window?.isKeyWindow == true && studio.desk == nil && studio.welcome == nil }
+    private var onPages: Bool { window?.isKeyWindow == true && studio.desk == nil && !studio.covered }
     @objc func newIcon() { showWindow(); studio.openIcon(nil, slot: studio.desk?.slot) }
     @objc func saveNow() { layout.saveNow() }
     @objc func undoChange() {
@@ -471,7 +471,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         if let t = (NSApp.keyWindow ?? window)?.firstResponder as? NSTextView, t.undoManager?.canRedo == true { t.undoManager?.redo() } else if settings?.isKeyWindow != true { studio.redo() }
     }
     // ---------- copy, paste and keys: for the chosen button, or for the text somebody types ----------
-    private var onButtons: Bool { guard let w = window, w.isKeyWindow, !w.typing else { return false }; return studio.desk == nil && studio.welcome == nil && !studio.trying }
+    private var onButtons: Bool { guard let w = window, w.isKeyWindow, !w.typing else { return false }; return studio.desk == nil && !studio.covered && !studio.trying }
     private func pass(_ a: Selector, _ s: Any?, _ f: () -> Void) { if onButtons { f() } else { NSApp.sendAction(a, to: nil, from: s) } }
     @objc func cutThis(_ s: Any?) { pass(#selector(NSText.cut(_:)), s) { studio.cut() } }
     @objc func copyThis(_ s: Any?) { pass(#selector(NSText.copy(_:)), s) { studio.copy() } }
@@ -555,8 +555,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         case #selector(toggleLogin): i.state = Login.on ? .on : .off
         case #selector(cutThis), #selector(copyThis), #selector(deleteThis): if onButtons { return studio.chosen != nil }
         case #selector(pasteThis): if onButtons { return studio.canPaste }
-        case #selector(newPage), #selector(newIcon): return studio.welcome == nil
-        case #selector(undoChange), #selector(redoChange): return NSApp.keyWindow?.firstResponder is NSTextView || studio.welcome == nil && settings?.isKeyWindow != true          // nothing in the settings belongs to the pages
+        case #selector(newPage), #selector(newIcon): return !studio.covered
+        case #selector(undoChange), #selector(redoChange): return NSApp.keyWindow?.firstResponder is NSTextView || !studio.covered && settings?.isKeyWindow != true          // nothing in the settings belongs to the pages
         case #selector(nextPage), #selector(lastPage), #selector(deletePage): return onPages && layout.layout.pages.count > 1
         case #selector(renamePage): return onPages && !studio.trying
         case #selector(copyPage), #selector(searchButtons): return onPages
@@ -833,7 +833,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "sign": let v = Double(w[2])!; switch w[1] { case "saving": Power.shared.signs.saving = v > 0; case "hot": Power.shared.signs.hot = v > 0; case "battery": Power.shared.signs.battery = v > 0; case "sky": Power.shared.signs.sky = v; case "light": Power.shared.signs.light = v; default: Power.shared.signs.frame = v }
                     case "update": let u = Updates.shared
                         switch w[1] { case "check": u.check(); case "install": u.install(); case "fetch": u.install(alone: true); case "since": u.pretend(days: Double(w[2])!); case "doubt": u.doubt(); case "auto": Prefs.shared.updates = true; Prefs.shared.alone = w[2] == "on"; case "told": u.told(); case "later": u.later(); case "betas": u.betas(w[2] == "on")
-                        default: print("UPDATE \(w[1]) state=\({ switch u.state { case .quiet: return "quiet"; case .checking: return "checking"; case .latest: return "latest"; case .found: return "found"; case .loading: return "loading"; case .installing: return "installing"; case .failed: return "failed" } }()) offer=\(u.offer?.version ?? "-") beta=\(u.beta) chip=\(u.shown) undone=\(u.undone ?? "-") auto=\(Prefs.shared.updates.map(String.init) ?? "-") due=\(u.due.map { $0 <= Date() ? "now" : "later" } ?? "-") did=\(Prefs.shared.did.map { $0.version + ($0.undone == true ? " undone" : "") } ?? "-") dark=\(resting)") }
+                        default: print("UPDATE \(w[1]) state=\({ switch u.state { case .quiet: return "quiet"; case .checking: return "checking"; case .latest: return "latest"; case .found: return "found"; case .loading: return "loading"; case .installing: return "installing"; case .failed: return "failed" } }()) offer=\(u.offer?.version ?? "-") beta=\(u.beta) chip=\(u.shown) undone=\(u.undone ?? "-") auto=\(Prefs.shared.updates.map(String.init) ?? "-") due=\(u.due.map { $0 <= Date() ? "now" : "later" } ?? "-") did=\(Prefs.shared.did.map { $0.version + ($0.undone == true ? " undone" : "") } ?? "-") dark=\(resting) news=\(studio.covered)") }
                     case "measure": Power.most = Double(w[1])!; measure()
                     case "powered": print("POWER \(Power.shared.why?.rawValue ?? "full") solid=\(Tilt.works) frames=\(Motion.shared.frames) dark=\(resting) rest=\(Prefs.shared.rest)")
                     case "spoke": deck.spoke = Date(timeIntervalSinceNow: -Double(w[1])!)          // dictation began so many seconds ago

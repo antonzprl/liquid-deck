@@ -331,7 +331,7 @@ struct PackDrop: DropDelegate {
     let s: Studio
     static func takes(_ u: URL) -> Bool { u.isFileURL && ["streamdeckiconpack", "sdiconpack"].contains(u.pathExtension.lowercased()) }
     private var dragged: [URL] { ((NSPasteboard(name: .drag).readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []).filter(Self.takes) }
-    func validateDrop(info: DropInfo) -> Bool { s.welcome == nil && !dragged.isEmpty }
+    func validateDrop(info: DropInfo) -> Bool { !s.covered && !dragged.isEmpty }
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
     func performDrop(info: DropInfo) -> Bool { let l = dragged; l.forEach(s.addPack); return !l.isEmpty }
 }

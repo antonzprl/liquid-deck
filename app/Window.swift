@@ -109,6 +109,7 @@ struct RootView: View {
         .accessibilityHidden(s.welcome != nil)
         .overlay { if let d = s.barDrag { BarSample(kind: .of(d.kind), wall: s.page.wall, width: max(150, s.neo.width / Board.now.face.width * 248) * 0.8, text: s.page.bar.text ?? "").lifted(true).position(d.at).allowsHitTesting(false) } }
         .overlay { if s.welcome != nil { WelcomeView(s: s).transition(.opacity) } }.animation(.easeInOut(duration: 0.25), value: s.welcome == nil)
+        .overlay { NewsView(s: s) }
         .onDrop(of: [.fileURL], delegate: PackDrop(s: s))
         .coordinateSpace(.named("win"))
         .ignoresSafeArea()
@@ -147,10 +148,11 @@ struct TopBar: View {
 /// sits in the window's title bar, which keeps clicks for itself otherwise
 struct TopRight: View {
     @ObservedObject var s: Studio
+    @ObservedObject private var p = Prefs.shared          // the news go away with a setting
     @State private var decks = false
     var body: some View {
         HStack(spacing: 14) {
-            if let d = s.desk { IconButtons(s: s, d: d) } else if s.welcome == nil { usual }
+            if let d = s.desk { IconButtons(s: s, d: d) } else if !s.covered { usual }
         }.font(.system(size: 13)).foregroundStyle(.white).environment(\.colorScheme, .dark).padding(.trailing, 12).padding(.bottom, 14).frame(width: 740, height: 52, alignment: .trailing)
     }
     @ViewBuilder private var usual: some View {

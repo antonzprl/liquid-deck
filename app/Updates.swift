@@ -114,6 +114,8 @@ final class Updates: ObservableObject {
         if -sure.timeIntervalSinceNow < 600 { install(alone: true) }
         else if -asked.timeIntervalSinceNow > 1800 { asked = Date(); check(quietly: true) }          // it may have been taken back since yesterday
     }
+    /// the news lie over the window until you read them. What went wrong stays a button at the top
+    static var tells: Bool { Prefs.shared.did.map { $0.undone != true } ?? false }
     /// you read what happened while you were away
     func told() { Prefs.shared.did = nil; undone = nil }
     /// tests: heard of it so many days ago, or no longer sure that it is there
@@ -364,6 +366,42 @@ struct UpdateCard: View {
         Button(action: f) { Text(t).font(.system(size: 13, weight: .medium)).frame(maxWidth: .infinity).frame(height: 30).background(c, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(Rectangle()) }
     }
 }
+/// after an update: what is new, once, over the window
+struct NewsView: View {
+    @ObservedObject var s: Studio
+    @ObservedObject private var p = Prefs.shared
+    var body: some View {
+        ZStack { if let d = p.did, Updates.tells, s.welcome == nil, s.desk == nil { sheet(d).transition(.opacity) } }.animation(.easeInOut(duration: 0.25), value: p.did == nil)
+    }
+    private func sheet(_ d: Prefs.Did) -> some View {
+        ZStack {
+            Color.black.opacity(0.55).contentShape(Rectangle()).onTapGesture {}          // nothing below takes clicks
+            VStack(spacing: 18) {
+                Image(nsImage: ENV["NEO_ICON"].flatMap(NSImage.init(contentsOfFile:)) ?? NSApp.applicationIconImage).resizable().frame(width: 84, height: 84).accessibilityHidden(true)
+                VStack(spacing: 5) {
+                    Text("Updated to \(d.version)").font(.system(size: 24, weight: .bold))
+                    if d.clicked != true { Text("Installed while you were away").font(.system(size: 14)).foregroundStyle(.white.opacity(0.7)) }
+                }
+                if !d.news.isEmpty {
+                    ViewThatFits(in: .vertical) { news(d.news); ScrollView { news(d.news) } }.frame(maxHeight: 250)
+                        .padding(16).background(.white.opacity(0.08), in: .rect(cornerRadius: 16, style: .continuous))
+                }
+                VStack(spacing: 5) {
+                    Text("Liquid Deck is free. If you like it, you can support it.").foregroundStyle(.white.opacity(0.7))
+                    Button { Outside.open(CreditsCard.coffee) } label: { Label("Buy Me a Coffee…", systemImage: "cup.and.saucer.fill").fontWeight(.medium).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(Color(hex: "#64b5ff")).help("Opens Ko-fi in your browser. Liquid Deck stays free")
+                }
+                Button { Updates.shared.told() } label: { Text("OK").font(.system(size: 13, weight: .medium)).frame(maxWidth: .infinity).frame(height: 32).background(Color(hex: "#0a84ff"), in: .rect(cornerRadius: 10, style: .continuous)).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).keyboardShortcut(.defaultAction)
+            }
+            .padding(28).frame(width: 480).fixedSize(horizontal: false, vertical: true)
+            .background(.black.opacity(0.45), in: .rect(cornerRadius: 30, style: .continuous))
+            .glassEffect(.regular.tint(.black.opacity(0.4)), in: .rect(cornerRadius: 30, style: .continuous))
+        }.font(.system(size: 13)).accessibilityAddTraits(.isModal)
+    }
+    private func news(_ t: String) -> some View {
+        VStack(alignment: .leading, spacing: 9) { ForEach(Array(t.split(separator: "\n").enumerated()), id: \.offset) { Text($0.element).foregroundStyle(.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) } }
+    }
+}
 /// at the top of the window, only while there is something new
 struct UpdateChip: View {
     @ObservedObject var s: Studio
@@ -373,7 +411,7 @@ struct UpdateChip: View {
         if u.shown {
             Button { s.openSettings(.updates) } label: { Label("Update", systemImage: "arrow.down.circle.fill").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
                 .buttonStyle(.plain).glassEffect(.regular.tint(Color(hex: "#0a84ff").opacity(0.75)).interactive(), in: .capsule).help("Version \(u.offer?.version ?? "") is available")
-        } else if let d = p.did {
+        } else if let d = p.did, !Updates.tells {
             let ok = d.undone != true
             Button { s.openSettings(.updates) } label: { Label(ok ? "Updated" : "Update Undone", systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill").fontWeight(.medium).padding(.horizontal, 14).frame(height: 30).contentShape(Capsule()) }
                 .buttonStyle(.plain).glassEffect(.regular.tint(Color(hex: ok ? "#30d158" : "#ff9f0a").opacity(0.55)).interactive(), in: .capsule).help(ok ? "Version \(d.version) was installed" + (d.clicked == true ? "" : " while you were away") : "Version \(d.version) didn’t start")

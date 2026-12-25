@@ -171,7 +171,7 @@ extension Studio {
     var unfinished: [(Int, Key, String)] { page.slots.enumerated().compactMap { i, k in k.flatMap { k in missing(k).map { (i, k, $0) } } } }
 
     // ---------- the real deck ----------
-    var canHold: Bool { !trying && desk == nil && welcome == nil && drag == nil }
+    var canHold: Bool { !trying && desk == nil && !covered && drag == nil }
     /// a key of the deck was held while the window is in front: its button is chosen, an empty key gets the picker
     func held(_ i: Int) {
         still(); let t = page.top(i)
@@ -192,7 +192,7 @@ extension Studio {
     // ---------- the keyboard ----------
     /// Delete removes the chosen button, the arrows go to the next one, Escape lets go. false: not for us
     func typed(_ code: UInt16) -> Bool {
-        guard desk == nil, welcome == nil else { return false }
+        guard desk == nil, !covered else { return false }
         if trying { if code == 53 { trying = false; return true }; return false }
         switch code {
         case 51, 117: guard let i = chosen else { return false }; remove(i)
@@ -227,7 +227,7 @@ extension Kind {
 struct KeyDrop: DropDelegate {
     let s: Studio
     private func slot(_ i: DropInfo) -> Int? { s.slot(at: CGPoint(x: s.neo.minX + i.location.x, y: s.neo.minY + i.location.y)) }
-    func validateDrop(info: DropInfo) -> Bool { !s.trying && s.desk == nil && s.welcome == nil && info.hasItemsConforming(to: [.fileURL, .url]) }
+    func validateDrop(info: DropInfo) -> Bool { !s.trying && s.desk == nil && !s.covered && info.hasItemsConforming(to: [.fileURL, .url]) }
     func dropEntered(info: DropInfo) { s.incoming = true; s.filling = nil }
     func dropUpdated(info: DropInfo) -> DropProposal? { let i = slot(info); if s.hot != i { s.hot = i }; return DropProposal(operation: .copy) }
     func dropExited(info: DropInfo) { s.incoming = false; s.hot = nil }
