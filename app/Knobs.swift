@@ -235,7 +235,7 @@ final class StripLayer: CALayer {
         shade.shadowPath = path; shade.shadowOpacity = Float(min(1, look.shadow)); shade.shadowRadius = (4 + 5 * look.shadow) * z; shade.shadowOffset = CGSize(width: 0, height: (1.5 + 3 * look.shadow) * z)
         // a field that rests shows its sound with a layer; one that changes its size has it in the picture, below its text
         var still = i.strip; let rests = f.indices.map { still[$0].grow == 0 && StripLayer.narrow(f[$0]) == 0 }
-        for n in f.indices where rests[n] || StripLayer.narrow(f[n]) > 0.5 { still[n].loud = min(0, still[n].loud) }
+        for n in f.indices where rests[n] || StripLayer.narrow(f[n]) > 0.5 && still[n].look.bar != "full" { still[n].loud = min(0, still[n].loud) }
         // a bar as big as the field lies under its text, so there the layer is the whole bar while it rests
         let under = f.indices.filter { rests[$0] && i.strip[$0].look.bar == "full" && i.strip[$0].loud >= 0 && i.strip[$0].sub.isEmpty }
         top.frame = whole
@@ -348,7 +348,7 @@ final class StripLayer: CALayer {
         g.setShadow(offset: CGSize(width: 0, height: -1 * scale), blur: 2.5 * scale, color: CGColor(gray: 0, alpha: 0.35))
         draw(ink0 ?? (k.kind == "vol" || named ? .white : tint), ink0 ?? (orange && t < 0.5 ? tint : .white), own.move); g.restoreGState()
         // on a dark color of your own it stays light
-        if split { let dark = bright(paint) > 0.42 || k.dim; g.saveGState(); g.clip(to: fill); draw(NSColor(white: dark ? 0 : 1, alpha: dark ? 0.55 : 0.9), NSColor(white: dark ? 0 : 1, alpha: dark ? 0.7 : 1), own.move == "wave" ? "wave" : nil); g.restoreGState() }
+        if split { let dark = bright(paint) > 0.42; g.saveGState(); g.clip(to: fill); draw(NSColor(white: dark ? 0 : 1, alpha: dark ? 0.55 : 0.9), NSColor(white: dark ? 0 : 1, alpha: dark ? 0.7 : 1), own.move == "wave" ? "wave" : nil); g.restoreGState() }
     }
     /// a cover or symbol with two lines
     private static func media(_ g: CGContext, _ k: KnobFace, _ r: CGRect, _ t: CGFloat, _ c: CGFloat, _ scale: CGFloat) {

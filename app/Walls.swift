@@ -114,9 +114,10 @@ enum Walls {
     /// the whole picture, small, for choosing one. The slices put together have edges where the space between the keys is missing
     private static var small: [String: NSImage] = [:]
     static func whole(_ w: String) -> NSImage? {
-        let id = sun(w)?[phase()] ?? w, b = Board.now, key = "\(b.id)/\(id)"
+        let id = sun(w)?[phase()] ?? w, b = Board.now, sunset = id.hasSuffix("-sunset") && isBuiltIn(id), key = "\(b.id)/\(sunset ? "sunset" : id)"
         if let i = small[key] { return i }
-        guard let im = isBuiltIn(id) ? Scenery.picture(id, b) : Glass.load("\(photos)/\(id)/full.jpg") else { return preview(w) }
+        // both sunsets begin with the same picture. In full size it would take a tenth of a second each, while the window waits
+        guard let im = sunset ? Scenery.mover("live-sunset").frame(b, k: 0.4, at: 0, LivingSky.now()) : isBuiltIn(id) ? Scenery.picture(id, b) : Glass.load("\(photos)/\(id)/full.jpg") else { return preview(w) }
         let (W, H) = size(b), h = 288.0 * Double(H) / Double(W), s = max(288 / Double(im.width), h / Double(im.height)), all = CGRect(x: 0, y: 0, width: 288, height: h)
         let g = Glass.context(288, Int(h)); g.interpolationQuality = .high
         g.draw(im, in: CGRect(x: (288 - Double(im.width) * s) / 2, y: (h - Double(im.height) * s) / 2, width: Double(im.width) * s, height: Double(im.height) * s))

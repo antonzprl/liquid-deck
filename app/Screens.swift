@@ -38,10 +38,22 @@ enum Screens {
         guard AXIsProcessTrusted() else { return failed("Accessibility is not allowed yet") }
         guard let app else { return failed("no app in front") }
         let l = all()
-        DispatchQueue.global(qos: .userInitiated).async {          // an app that hangs answers late: nobody waits for it
+        // our own window: macOS would move it on the thread that asks, and a window may only be touched on this one
+        if app.processIdentifier == getpid() { if let why = ours(l, want) { failed(why) }; return }
+        line.async {          // an app that hangs answers late: nobody waits for it. One after the other: leaving full screen takes seconds
             let why = shift(app.processIdentifier, l, want)
             if let why { DispatchQueue.main.async { failed(why) } }
         }
+    }
+    private static let line = DispatchQueue(label: "windows", qos: .userInitiated)
+    private static func ours(_ l: [Place], _ want: String) -> String? {
+        guard let w = NSApp.keyWindow ?? NSApp.mainWindow else { return "the app in front has no window" }
+        guard l.count > 1 else { return "there is only one display" }
+        if w.styleMask.contains(.fullScreen) { return "this window cannot be moved" }
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        func turn(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height) }
+        guard let g = goal(turn(w.frame), l, want) else { return l.contains { $0.id == want } ? nil : "that display is not connected" }
+        w.setFrame(turn(fit(turn(w.frame), g.from.room, g.to.room)), display: true); return nil
     }
     private static func shift(_ pid: pid_t, _ l: [Place], _ want: String) -> String? {
         let a = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(a, 1.5)
@@ -67,7 +79,7 @@ enum Screens {
         if r.width < now.width || r.height < now.height { size(r.size) }
         guard put(r.origin) else { return "this window cannot be moved" }
         size(r.size); _ = put(r.origin)
-        if full { usleep(300_000); AXUIElementSetAttributeValue(w, "AXFullScreen" as CFString, kCFBooleanTrue) }
+        if full { usleep(300_000); AXUIElementSetAttributeValue(w, "AXFullScreen" as CFString, kCFBooleanTrue); usleep(1_000_000) }        // the next one waits until that is over
         return nil
     }
 }

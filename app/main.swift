@@ -785,6 +785,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                         case "open": let n = w[2...].joined(separator: " "); Packs.shared.load { Packs.shared.tab = Packs.shared.all.first { $0.name == n }?.id ?? "" }
                         case "find": let t = DispatchTime.now().uptimeNanoseconds, l = Packs.shared.all.first { $0.id == Packs.shared.tab }?.find(w[2...].joined(separator: " ")) ?? []; print("FOUND \(l.count) " + l.prefix(4).map(\.name).joined(separator: ",") + " ms=\((DispatchTime.now().uptimeNanoseconds - t) / 1_000_000)")
                         case "remove": if let p = Packs.shared.all.first(where: { $0.id == Packs.shared.tab }) { studio.removePack(p) }
+                        case "fits": print("FITS \((w[2] as NSString).lastPathComponent) \(Packs.fits(w[2]))")
                         case "worn": let k = studio.page.own(Int(w[2])!); print("WORN \(w[2]) own=\(k?.icon.map(Pictures.isOwn) == true) glass=\(k?.icon.flatMap(Pictures.glass) != nil) full=\(k?.original == true) there=\(k?.icon.map { FileManager.default.fileExists(atPath: $0) } == true)")
                         default: let l = Packs.shared.all.first { $0.id == Packs.shared.tab }?.icons ?? []; if let i = l.first(where: { $0.name == w[3...].joined(separator: " ").replacingOccurrences(of: " full", with: "") }) { studio.wear(i, fill: w.last == "full", on: Int(w[2])!) } else { print("NO ICON") }
                         }

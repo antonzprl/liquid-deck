@@ -10,7 +10,7 @@ struct Inspector: View {
                 case .key(let i): if let k = s.page.own(i) { KeyPanel(s: s, i: i, key: k).id("\(s.page.id)-\(i)") }
                 case .bar: BarPanel(s: s)
                 case .touch: TouchPanel(s: s)
-                case .dial(let i): if i < Board.now.dials { DialPanel(s: s, c: s.deck.connections, i: i) }
+                case .dial(let i): if i < Board.now.dials { DialPanel(s: s, c: s.deck.connections, i: i).id("\(s.page.id)-\(i)") }
                 case .page: PagePanel(s: s).id(s.page.id)
                 }
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading)

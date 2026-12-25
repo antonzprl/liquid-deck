@@ -52,6 +52,13 @@ if sys.argv[1]=='seed':
     # says it is small, but is not
     z('Liar.streamDeckIconPack',r,[(r+'icons/big.png',bytes(3<<20))]); b=bytearray(open(d+'/Liar.streamDeckIconPack','rb').read()); at=b.rfind(b'PK\1\2'); b[at+24:at+28]=struct.pack('<I',5000); open(d+'/Liar.streamDeckIconPack','wb').write(b)
     open(d+'/Broken.streamDeckIconPack','wb').write(open(d+'/Rings.streamDeckIconPack','rb').read()[:900]); open(d+'/Whole.streamDeckIconPack','wb').write(b'ELGATO'+bytes(999))
+    # other packs: one in a folder with the same name, two whose names have no plain letter
+    for n,root,name in [('Other',r,'Paper Squares'),('猫','','Cats'),('犬','','Dogs')]: z(n+'.streamDeckIconPack',root,man=json.dumps({'Name':name,'Author':'Example Maker','Icon':'icons/ring.png'}))
+    # pictures that would take minutes to draw, one that uses itself, and one as Illustrator writes it
+    v=lambda n,b,top='':open(d+'/%s.svg'%n,'w').write(top+'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 9 9">%s</svg>'%b)
+    v('plain','<defs><linearGradient id="g"/><path id="a" d="M0 0h9v9z"/></defs>'+'<use href="#a" fill="url(#g)"/>'*50); v('round','<g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g>')
+    v('laughs','<defs><path id="a0" d="M0 0h1v1z"/>'+''.join('<g id="a%d">%s</g>'%(i,('<use xlink:href="#a%d"/>'%(i-1))*10) for i in range(1,7))+'</defs><use xlink:href="#a6"/>')
+    v('adobe','<path d="M0 0h9v9z"/>','<!DOCTYPE svg [<!ENTITY ns "http://example.com/one/">]>'); v('entities','<path d="&b;"/>','<!DOCTYPE svg [<!ENTITY a "M0 0"><!ENTITY b "&a;&a;">]>')
     zipfile.ZipFile(d+'/Rings.streamDeckIconPack').extractall(d+'/loose')          # a folder with the pack in it
     # a profile whose button wears an icon of a pack
     q=d+'/Packed.sdProfile/Profiles/A1.sdProfile'; os.makedirs(q,exist_ok=True); json.dump({'Name':'Packed','Pages':{'Pages':['a1']}},open(d+'/Packed.sdProfile/manifest.json','w'))
@@ -64,7 +71,7 @@ need(l[:1]==['|'.join([garden,sealed])+' tab=symbols'],"Elgato's packs: %s"%l[:1
 need(l[1:2]==['|'.join([garden,rings,sealed])+' tab=Paper Rings'],'after adding: %s'%l[1:2])
 need(l[2:3]==['|'.join([garden,rings,sealed])+' tab=Paper Rings'],'a bad one came in, or the pack is there twice: %s'%l[2:3])
 need(l[3:4]==['|'.join([garden,sealed])+' tab=symbols'],'after removing: %s'%l[3:4]); need(l[4:5]==['|'.join([garden,sealed])+' tab=Example Garden'],"one of Elgato's was removed: %s"%l[4:5])
-need(re.findall(r'^PACK (.*)$',t,re.M)==['added com.example.rings.sdIconPack icons=3','broken','broken','large','locked','broken','broken','locked']+['added com.example.rings.sdIconPack icons=3']*3,'added: %s'%re.findall(r'^PACK (.*)$',t,re.M))
+need(re.findall(r'^PACK (.*)$',t,re.M)==['added com.example.rings.sdIconPack icons=3','broken','broken','large','locked','broken','broken','locked']+['added com.example.rings.sdIconPack icons=3']*3+['added com.example.rings 2.sdIconPack icons=3','added 猫.sdIconPack icons=3','added 犬.sdIconPack icons=3'],'added: %s'%re.findall(r'^PACK (.*)$',t,re.M))
 f=re.findall(r'^FOUND (\d+) (.*) ms=(\d+)$',t,re.M); need([x[:2] for x in f]==[('400','Blossom Rose,Daisy Rose,Tulip Rose,Clover Rose'),('160','Star Rose,Moon Rose,Star Coral,Moon Coral'),('4','Tulip Sky,Tulip Sky Cream,Tulip Sky Night,Tulip Sky Clear'),('0',''),('1','Ring')],'search: %s'%f)
 need(all(int(x[2])<50 for x in f),'search is slow: %s'%f)
 w=re.findall(r'^WORN (.*)$',t,re.M); on='own=true glass=true full=%s there=true'; no='own=false glass=false full=false there=false'
@@ -72,7 +79,9 @@ w=re.findall(r'^WORN (.*)$',t,re.M); on='own=true glass=true full=%s there=true'
 need(w==['5 '+on%'false','5 '+on%'true','5 '+on%'false','5 '+on%'false','6 '+on%'false','1 '+on%'false','0 '+no,'1 '+on%'false','0 '+on%'false','1 '+no],'on the keys: %s'%w)
 need('NOT THERE' not in t,'the picker of a button: %s'%re.findall('^NOT THERE.*',t,re.M)); need('|Add Pack…|' in t and '400 icons by Example Studio' in t and 'Made up for a test.' in t,'what the picker says')
 for n in ('symbols','pack','search','sealed','window'): need('SHOT %s 0'%n in t,'no picture: '+n)
-p=d+'/icon-packs/com.example.rings.sdIconPack'; files=sorted(os.path.relpath(os.path.join(a,x),p) for a,_,c in os.walk(d+'/icon-packs') for x in c)
+p=d+'/icon-packs/com.example.rings.sdIconPack'; files=sorted(os.path.relpath(os.path.join(a,x),p) for a,_,c in os.walk(p) for x in c)
+need(sorted(os.listdir(d+'/icon-packs'))==sorted(['com.example.rings.sdIconPack','com.example.rings 2.sdIconPack','猫.sdIconPack','犬.sdIconPack']),'packs next to each other: %s'%os.listdir(d+'/icon-packs'))
+need(re.findall(r'^FITS (\S+) (\w+)',t,re.M)==[('plain.svg','true'),('adobe.svg','true'),('laughs.svg','false'),('round.svg','false'),('entities.svg','false')],'pictures: %s'%re.findall(r'^FITS.*',t,re.M))
 need(files==['icons.json','icons/huge.png','icons/more/blink.gif','icons/ring.png','license.txt','manifest.json'],'files of the added pack: %s'%files)
 log=[x for x in t.split('\n') if x.startswith('LOG')]+open(d+'/app.log').read().split('\n'); need(not [x for x in log if re.search(r'\b(garden|rings|streamDeckIconPack|sdIconPack)\b',x,re.I)],'a name in the log'); need('LOG icon pack: added, 3 icons' in t,'not in the log')
 print('packs:','FAILED '+'; '.join(bad) if bad else 'ok'); sys.exit(bool(bad))

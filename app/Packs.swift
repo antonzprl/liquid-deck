@@ -66,13 +66,14 @@ final class Packs: ObservableObject {
     private let q = DispatchQueue(label: "packs", qos: .userInitiated)
 
     // ---------- which there are ----------
+    private static func same(_ p: Pack) -> String { [(p.dir as NSString).lastPathComponent.lowercased(), p.name, p.author].joined(separator: "\n") }
     private static func list() -> [Pack] {
         func at(_ d: String?, mine: Bool) -> [Pack] {
             guard let d else { return [] }
             return ((try? FileManager.default.contentsOfDirectory(atPath: d)) ?? []).filter { $0.lowercased().hasSuffix(".sdiconpack") }.map { Pack.read(d + "/" + $0, mine: mine) }
         }
-        let own = at(dir, mine: true), ids = Set(own.map { ($0.dir as NSString).lastPathComponent.lowercased() })
-        return (own + at(elgato, mine: false).filter { !ids.contains(($0.dir as NSString).lastPathComponent.lowercased()) }).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let own = at(dir, mine: true), ids = Set(own.map(same))
+        return (own + at(elgato, mine: false).filter { !ids.contains(same($0)) }).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
     /// looks again: Elgato's app may have added one since
     func load(_ then: @escaping () -> Void = {}) {
@@ -88,11 +89,15 @@ final class Packs: ObservableObject {
     // ---------- pictures ----------
     /// a small file can hold a gigantic picture
     static func fits(_ p: String) -> Bool {
-        if p.lowercased().hasSuffix(".svg") { return true }
+        if p.lowercased().hasSuffix(".svg") {
+            if let k = drawable.object(forKey: p as NSString) { return k.boolValue }
+            let ok = SVGSize.fits(p); drawable.setObject(NSNumber(value: ok), forKey: p as NSString); return ok
+        }
         guard let s = CGImageSourceCreateWithURL(URL(fileURLWithPath: p) as CFURL, nil), let v = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any],
               let w = v[kCGImagePropertyPixelWidth] as? Int, let h = v[kCGImagePropertyPixelHeight] as? Int else { return false }
         return w > 0 && h > 0 && w <= 8192 && h <= 8192
     }
+    private static let drawable = NSCache<NSString, NSNumber>()
     private static let small: NSCache<NSString, CGImage> = { let c = NSCache<NSString, CGImage>(); c.totalCostLimit = 64 << 20; return c }()
     static func ready(_ p: String) -> CGImage? { small.object(forKey: p as NSString) }
     /// what the picker shows: drawn once, when the icon comes into view
@@ -124,13 +129,13 @@ final class Packs: ObservableObject {
             let r = Packs.unpack(u)
             // never its name: a log can become a public report
             switch r { case .pack(_, _, let n): log("icon pack: added, \(n) icons"); case .locked: log("icon pack: locked"); case .broken: log("icon pack: not readable"); case .large: log("icon pack: too large") }
-            Packs.small.removeAllObjects(); let l = Packs.list()
+            Packs.small.removeAllObjects(); Packs.drawable.removeAllObjects(); let l = Packs.list()
             DispatchQueue.main.async { self.used = [:]; self.all = l; if case .pack(let id, _, _) = r { self.tab = id }; then(r) }
         }
     }
     func remove(_ p: Pack) {
         guard p.mine, p.dir.hasPrefix(Packs.dir + "/") else { return }          // never one of Elgato's
-        Packs.trash(p.dir); Packs.small.removeAllObjects(); used = [:]; if tab == p.id { tab = "" }
+        Packs.trash(p.dir); Packs.small.removeAllObjects(); Packs.drawable.removeAllObjects(); used = [:]; if tab == p.id { tab = "" }
         log("icon pack: removed"); load()
     }
     private static func trash(_ p: String) {
@@ -183,8 +188,13 @@ final class Packs: ObservableObject {
         let p = Pack.read(tmp, mine: true)
         if p.locked { return p.icons.isEmpty && fm.fileExists(atPath: tmp + "/icons.json") && sealedIcon(tmp) ? .locked : .broken }
         guard !p.icons.isEmpty else { return .broken }
-        let safe = String(own.map { $0.isASCII && ($0.isLetter || $0.isNumber || ".-_ ".contains($0)) ? $0 : "-" }.prefix(100)).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-        let to = dir + "/" + (safe.isEmpty ? "pack" : safe) + ".sdIconPack"
+        var safe = String(own.map { "/:\\".contains($0) || $0.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } ? "-" : $0 }).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        while safe.utf8.count > 200 { safe.removeLast() }
+        if safe.isEmpty { safe = "pack" }
+        // the same pack replaces its older version. Another one that only has the same folder name gets a number
+        func place(_ n: Int) -> String { dir + "/" + safe + (n == 1 ? "" : " \(n)") + ".sdIconPack" }
+        func older(_ d: String) -> Bool { let o = Pack.read(d, mine: true); return !o.locked && o.name == p.name && o.author == p.author }
+        guard let to = (1...999).lazy.map(place).first(where: { !fm.fileExists(atPath: $0) || older($0) }) else { return .broken }
         do {
             try fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
             if fm.fileExists(atPath: to) { trash(to) }          // an older version
@@ -196,6 +206,46 @@ final class Packs: ObservableObject {
         guard let e = FileManager.default.enumerator(atPath: d + "/icons") else { return false }
         for case let f as String in e where Pack.ends.contains((f as NSString).pathExtension.lowercased()) { return Pack.sealed(d + "/icons/" + f) }
         return false
+    }
+}
+
+/// An SVG can use a part of itself many times, and that part another one: a file of 2 KB can take minutes to draw. Counts what would be drawn before anything is
+private final class SVGSize: NSObject, XMLParserDelegate {
+    private struct Part { var id: String?, many = 1, uses: [String] = [] }
+    private var open: [Part] = [], known: [String: Part] = [:], all: Part?, sum: [String: Int] = [:], busy = Set<String>()
+    private static let most = 20_000, bytes = 2 << 20
+    static func fits(_ p: String) -> Bool {
+        guard let v = try? URL(fileURLWithPath: p).resourceValues(forKeys: [.fileSizeKey]), (v.fileSize ?? 0) <= bytes, let d = FileManager.default.contents(atPath: p) else { return false }
+        // Illustrator writes short entities for its addresses. One that contains others, or a long one, can grow the same way
+        let s = String(decoding: d, as: UTF8.self)
+        for e in s.components(separatedBy: "<!ENTITY").dropFirst() { let t = e.prefix(301); guard let end = t.firstIndex(of: ">"), !t[..<end].contains("&") else { return false } }
+        let x = XMLParser(data: d), me = SVGSize(); x.shouldResolveExternalEntities = false; x.delegate = me
+        guard x.parse(), let a = me.all else { return false }
+        return me.count(a) <= most
+    }
+    func parser(_: XMLParser, didStartElement _: String, namespaceURI _: String?, qualifiedName _: String?, attributes a: [String: String]) {
+        var p = Part(id: a["id"])
+        for (k, v) in a {
+            if k == "href" || k.hasSuffix(":href") { if v.hasPrefix("#") { p.uses.append(String(v.dropFirst())) } }
+            else if v.contains("url(") { for u in v.components(separatedBy: "url(").dropFirst() { if let e = u.firstIndex(of: ")") { let n = u[..<e].trimmingCharacters(in: CharacterSet(charactersIn: "'\" ")); if n.hasPrefix("#") { p.uses.append(String(n.dropFirst())) } } } }
+        }
+        open.append(p)
+    }
+    func parser(_: XMLParser, didEndElement _: String, namespaceURI _: String?, qualifiedName _: String?) {
+        guard let p = open.popLast() else { return }
+        if let i = p.id { known[i] = p }
+        if open.isEmpty { all = p } else { open[open.count - 1].many += p.many; open[open.count - 1].uses += p.uses }
+    }
+    private func count(_ p: Part) -> Int {
+        var n = p.many
+        for u in p.uses { n += size(u); if n > SVGSize.most { return SVGSize.most + 1 } }
+        return n
+    }
+    private func size(_ id: String) -> Int {
+        if let s = sum[id] { return s }
+        guard let p = known[id] else { return 0 }
+        guard busy.insert(id).inserted else { return SVGSize.most + 1 }          // it contains itself
+        let n = count(p); busy.remove(id); sum[id] = n; return n
     }
 }
 

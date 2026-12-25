@@ -30,10 +30,38 @@ const idleFace = (c) => LOOK.dictateIdle((holds.get(c) || {}).icon);
 function disarm() { armed = false; sawMic = false; clearTimeout(armTimer); contexts.forEach(sync); unduckSpotify(); }
 const players = require("./players");
 // ---- duck Spotify while dictating: down to ~20 % of its own volume, faded; back up afterwards ----
-let duckedFrom = null, duckBusy = false;
+/// One app that gets quieter and loud again, one step after the other. It keeps how loud it was until it is that loud again:
+/// a second dictation while it still rises would otherwise take the half-raised volume for the right one
+function quieter(pick) {
+  let d = null;
+  const next = (mine, f) => {
+    const job = mine.job = mine.job.then(f).catch(() => {}).then(() => {
+      if (mine.job !== job) return;                 // more is waiting
+      if (mine.from === null) mine.on = false;      // there was nothing to turn down
+      if (!mine.on && d === mine) d = null;
+    });
+  };
+  return {
+    down() {
+      if (d && d.on) return;
+      const app = d ? d.app : pick();
+      if (!app) return;
+      if (!d) d = { app, from: null, job: Promise.resolve() };
+      const mine = d; mine.on = true;
+      next(mine, async () => { const v = await app.down(); if (mine.from === null) mine.from = v; });
+    },
+    up() {
+      if (!d || !d.on) return;
+      const mine = d; mine.on = false;
+      next(mine, async () => { if (!mine.on && mine.from !== null) await mine.app.up(mine.from); });
+    },
+  };
+}
+const spotVolume = (script) => new Promise((ok) => execFile("/usr/bin/osascript", ["-e", script], (e, out) => { const v = parseInt(String(out || "").trim(), 10); ok(!e && v > 0 ? v : null); }));
+const duckHere = quieter(() => ({ down: () => spotVolume(players.fadeDown("Spotify")), up: (v) => spotVolume(players.fadeUp("Spotify", v)) }));
 let duckRemote = null, duckPausedRemote = false;
 async function duckSpotify() {
-  duckOther();
+  duckThere.down();
   // music on a device whose volume can't be set (iPhone): pause it there while you talk, resume afterwards
   if (spRemote && !spRemote.supportsVol && !duckPausedRemote && spotTok) {
     duckPausedRemote = true;
@@ -52,16 +80,10 @@ async function duckSpotify() {
     if (!armed) unduckSpotify();
     return;
   }
-  if (duckedFrom !== null || duckBusy) return;
-  duckBusy = true;
-  execFile("/usr/bin/osascript", ["-e", players.fadeDown("Spotify")], (e, out) => {
-    duckBusy = false;
-    const v = parseInt(String(out || "").trim(), 10);
-    if (!e && v > 0) { duckedFrom = v; if (!armed) unduckSpotify(); }   // dictation may already be over
-  });
+  duckHere.down();
 }
 function unduckSpotify() {
-  unduckOther();
+  duckThere.up();
   if (duckPausedRemote) {
     duckPausedRemote = false;
     setTimeout(() => spotApi("PUT", "/me/player/play"), 400);   // after Claude has the text
@@ -72,24 +94,11 @@ function unduckSpotify() {
     (async () => { for (let i = 1; i <= 4; i++) { await spotApi("PUT", `/me/player/volume?volume_percent=${Math.round(from * (0.2 + 0.8 * i / 4))}&device_id=${id}`); } })();
     return;
   }
-  if (duckedFrom === null) return;
-  const to = duckedFrom; duckedFrom = null;
-  execFile("/usr/bin/osascript", ["-e", players.fadeUp("Spotify", to)], () => {});
+  duckHere.up();
 }
 
 // Apple Music or Cider, if one of them plays for a button, a dial or the Infobar
-let duckedOther = null;
-function duckOther() {
-  const p = duckedOther ? null : others.find((p) => fresh(p) && p.now.playing);
-  if (!p) return;
-  const d = duckedOther = { p, from: null };
-  p.app.down().then((v) => { d.from = v; if (v === null) duckedOther = null; else if (!armed) unduckOther(); }).catch(() => { duckedOther = null; });
-}
-function unduckOther() {
-  if (!duckedOther || duckedOther.from === null) return;
-  const { p, from } = duckedOther; duckedOther = null;
-  p.app.up(from).catch(() => {});
-}
+const duckThere = quieter(() => (others.find((p) => fresh(p) && p.now.playing) || {}).app);
 
 const ws = new WebSocket("ws://127.0.0.1:" + args.port);
 const send = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
@@ -456,14 +465,15 @@ function drawBar(ctx) {
   const now = new Date();
   const time = clock(now);
   const draft = noSend && !talking;
-  const o = { draft, time, five: usage && usage.five_hour, week: usage && usage.seven_day, listening: armed && mic, err: claudeState.usage ? "No numbers yet" : "Not connected", levels, timer: claudeFront && claudeState.usage ? null : timerPill(), song: claudeFront && claudeState.usage ? null : songInfo(), music: claudeFront && claudeState.usage ? null : nowPlaying(), limits: claudeFront && claudeState.usage,
+  const np = nowPlaying(); lastMusicSig = songSig(np);          // what is drawn, so the next look at the players notices a song that is missing here
+  const o = { draft, time, five: usage && usage.five_hour, week: usage && usage.seven_day, listening: armed && mic, err: claudeState.usage ? "No numbers yet" : "Not connected", levels, timer: claudeFront && claudeState.usage ? null : timerPill(), song: claudeFront && claudeState.usage ? null : songInfo(), music: claudeFront && claudeState.usage ? null : np, limits: claudeFront && claudeState.usage,
     flash: barFlash && Date.now() < barFlash.until ? barFlash : null,
     date: now.toLocaleDateString("en-GB", { weekday: "long" }) + "\u0000" + now.toLocaleDateString(conf.monthFirst ? "en-US" : "en-GB", { day: "numeric", month: "long" }) };   // look.js: "Saturday 12 December" like the lock screen
   const bo = barOpt.get(ctx);          // what this page's Infobar should show
   if (bo) {
     if (bo.show === "usage") { o.limits = true; o.timer = o.song = o.music = null; }
     else if (bo.show === "clock") { o.limits = false; o.timer = o.song = o.music = null; }
-    else if (bo.show === "music") { o.limits = false; o.timer = null; o.song = songInfo(); o.music = nowPlaying(); }
+    else if (bo.show === "music") { o.limits = false; o.timer = null; o.song = songInfo(); o.music = np; }
     else if (bo.show === "timer") { o.limits = false; o.song = o.music = null; o.timer = timerPill(); }
     else if (bo.show === "big" || bo.show === "battery" || bo.show === "text") { o.limits = false; o.timer = o.song = o.music = null; o.extra = { kind: bo.show, text: bo.text, pct: battPct, ac: battAC }; }
     if (bo.dictation === false) o.listening = false;
@@ -1022,8 +1032,7 @@ function player(id, name, o) {
     const track = P.now && P.now.running ? `${P.now.name}\u0000${P.now.artist}` : null;
     if (track && lastTrack !== null && track !== lastTrack && lead() === P) showBanner(P);
     if (track) lastTrack = track;
-    const np = nowPlaying();
-    const musicSig = JSON.stringify(np && { ...np, mq: 0 });
+    const musicSig = songSig(nowPlaying());
     if (musicSig !== lastMusicSig) { lastMusicSig = musicSig; barCtx.forEach(drawBar); }
     const sig = JSON.stringify([P.now && P.now.running, P.art, P.paused, o.remote ? o.remote() : null, ...(o.plain ? [P.state, !!P.now && !!P.now.name] : [])]);
     if (sig === P.last && !anim && !skipping) return;
@@ -1033,9 +1042,21 @@ function player(id, name, o) {
   }
   const soon = () => setTimeout(() => tick(true), 300);
   const wrong = (e, ctx) => { log(id + ": " + e.message); if (ctx) showError(ctx); };
-  function tap(ctx) {
-    // closed: a press opens it, like the play key of a keyboard does. Only a press, asking never does
-    if (o.plain && P.now && !P.now.running) { execFile("/usr/bin/open", o.app.open, (e) => { if (e) wrong(new Error("could not be opened"), ctx); else setTimeout(() => tick(true), 3000); }); return; }
+  let waiting = null;
+  function open(ctx) {
+    execFile("/usr/bin/open", o.app.open, (e) => {
+      if (e) return wrong(new Error("could not be opened"), ctx);
+      const until = Date.now() + 20000; clearInterval(waiting);          // an app takes a while until it answers
+      waiting = setInterval(() => { if ((P.now && P.now.running) || Date.now() > until) { clearInterval(waiting); waiting = null; } else tick(true); }, 2000);
+    });
+  }
+  async function tap(ctx) {
+    // closed: a press opens it, like the play key of a keyboard does. Only a press, asking never does. What we know can be 15 seconds old
+    if (o.plain && P.now && !P.now.running) {
+      let now; try { now = await o.app.read(); } catch (e) { return wrong(e, ctx); }
+      if (!now.running) return open(ctx);
+      P.now = now; P.seen = Date.now(); P.paused = !now.playing; mood("on");
+    }
     if (helper && (typeof P.art === "string" || (o.plain && P.now)) && P.paused !== null) { spring(!P.paused); P.holdUntil = Date.now() + 2500; }   // respond instantly, the app confirms a moment later
     o.app.cmd("play").then(soon).catch((e) => wrong(e, ctx));
   }
@@ -1046,15 +1067,17 @@ function player(id, name, o) {
   function step(n) { o.app.cmd(n > 0 ? "next" : "prev").then(soon).catch((e) => wrong(e)); }
   return P;
 }
-const spot = player("spotify", "Spotify", { remote: () => spRemote, wanted: () => spot.ctx.size > 0 || stripHas("spotify"),
+const spot = player("spotify", "Spotify", { remote: () => spRemote, wanted: () => spot.ctx.size > 0 || stripHas("spotify") || spotBar(),
   app: { read: spotifyRead, art: (n, dir) => artFile(n.art, dir), cmd: (c) => spotifyCmd({ play: "playpause", next: "next track", prev: "previous track" }[c]) } });
 // a button of theirs, or the song dial and an Infobar with a song if that was switched on under Connections. Nobody else makes us ask, and nobody asks in the dark
 const songBar = () => [...barCtx].some((c) => ["auto", "music"].includes((barOpt.get(c) || {}).show || "auto"));
+// "Spotify first" also on a page that only has an Infobar, once another app may show its songs there. known: never the first one to ask macOS for Spotify
+const spotBar = () => spot.known && !conf.dark && others.some((p) => conf[p.id]) && songBar();
 const other = (id, name, plain) => { const p = player(id, name, { app: players[id], plain, wanted: () => !conf.dark && (p.ctx.size > 0 || (conf[id] && (stripHas("spotify") || songBar()))) }); return p; };
 const others = [other("music", "Apple Music", "music.quarternote.3"), other("cider", "Cider", "music.note.list")];
 const CIDER_TOK = path.join(DATA, "cider-token.json");
 const playerOf = (ctx) => [spot, ...others].find((p) => p.ctx.has(ctx));
-const fresh = (p) => !!p.now && p.now.running && (p === spot ? spot.ctx.size > 0 || stripHas("spotify") : Date.now() - p.seen < 20000 && !conf.dark && (p.ctx.size > 0 || conf[p.id]));
+const fresh = (p) => !!p.now && p.now.running && (p === spot ? spot.ctx.size > 0 || stripHas("spotify") || spotBar() : Date.now() - p.seen < 20000 && !conf.dark && (p.ctx.size > 0 || conf[p.id]));
 /// whose song the Infobar and the dial show: the one that plays, Spotify first. If none does, the one that played last. Always Spotify if nobody uses another
 function lead() {
   const l = [spot, ...others].filter(fresh);
@@ -1087,6 +1110,7 @@ function marqueeTick(on) {
 }
 const tooLong = (t, px, z) => (t || "").length * z * 0.58 > px;   // rough SF Pro width estimate
 const KEEP_PAUSED_MS = 5 * 60 * 1000;   // like the Lock Screen: a paused song stays a while
+const songSig = (np) => JSON.stringify(np && { ...np, mq: 0 });
 const songOf = (p) => ({ name: p.now.name, artist: p.now.artist, art: typeof p.art === "string" ? p.art : null });
 function nowPlaying() {
   const p = lead(), sp = p.now;
@@ -1673,7 +1697,7 @@ ws.on("message", (raw) => {
       if (m.action === ACTION_WAVE || m.action === ACTION_WAVEAPP) { if (m.action === ACTION_WAVEAPP) waveApp.add(m.context); waveSet(m.context, m); break; }
       if (m.action === ACTION_BAR) {
         barCtx.add(m.context);
-        drawBar(m.context); others.forEach((p) => p.tick());
+        drawBar(m.context); if (spotBar()) spot.tick(); others.forEach((p) => p.tick());
         break;
       }
       if (m.action === ACTION_5H || m.action === ACTION_7D) {

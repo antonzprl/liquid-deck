@@ -92,3 +92,14 @@ import HERE/Packed.sdProfile
 wait 1
 pack worn 0
 pack worn 1
+pack add HERE/Other.streamDeckIconPack
+wait .8
+pack add HERE/猫.streamDeckIconPack
+wait .8
+pack add HERE/犬.streamDeckIconPack
+wait .8
+pack fits HERE/plain.svg
+pack fits HERE/adobe.svg
+pack fits HERE/laughs.svg
+pack fits HERE/round.svg
+pack fits HERE/entities.svg

@@ -37,9 +37,14 @@ new WebSocketServer({ port, host: "127.0.0.1" }).on("connection", async (ws) => 
   await tap("cider", 700); await until(() => strip.spotify.name === "Elsewhere", "one more"); await wait(400); assert.equal(strip.spotify.art, ""); assert.ok(!log().some((l) => l.includes("covers.example.com")), "a cover from anywhere was fetched");
   // quieter while you dictate, and back
   show("dictate", { hotkey: "2,1835008" }); await wait(200); await tap("dictate"); await until(() => cider.includes("VOLUME cider 0.1"), "quieter"); await until(() => cider.filter((l) => l.startsWith("VOLUME")).at(-1) === "VOLUME cider 0.5", "loud again", 9000);
+  // again while it still gets louder: it must end as loud as it was
+  const vols = () => cider.filter((l) => l.startsWith("VOLUME")).map((l) => +l.split(" ")[2]), low = vols().length; await tap("dictate"); await until(() => vols().length >= low + 5 && vols().at(-1) === 0.1, "quieter again"); const up = vols().length;
+  await until(() => vols().length >= up + 2, "it rises", 9000); await tap("dictate"); await until(() => vols().slice(up + 2).includes(0.1), "quieter while it rose", 9000); await until(() => vols().at(-1) === 0.5, "as loud as before", 9000); await wait(700); assert.equal(vols().at(-1), 0.5);
   hide("cider"); await wait(400); n = count("ASK cider"); await wait(2500); assert.equal(count("ASK cider"), n, "asked although its button is gone");
   // closed again
   show("cider"); c.kill(); await until(() => state.cider === "closed", "closed", 12000); await tap("cider"); await until(() => log().some((l) => l === "OPEN -g -a Cider"), "a press opens it"); assert.equal(count("UNGUARDED"), 0);
+  // something else on that port is not Cider
+  const http = require("http").createServer((q, a) => { a.writeHead(404); a.end("{}"); }); await new Promise((ok) => http.listen(port + 1, "127.0.0.1", ok)); conf({}); await until(() => state.cider === "error", "another program there", 12000); http.close(); http.closeAllConnections();
   assert.equal(ciderCover("https://is1-ssl.mzstatic.com/a/{w}x{h}bb.jpg"), "https://is1-ssl.mzstatic.com/a/320x320bb.jpg");
   for (const u of ["http://is1-ssl.mzstatic.com/a", "https://mzstatic.com.example.com/a", "https://example.com/a", "file:///etc/hosts", "https://u:p@is1-ssl.mzstatic.com/a", "https://is1-ssl.mzstatic.com:8443/a", "", null, 5]) assert.equal(ciderCover(u), "", "allowed " + u);
   const l = fs.readFileSync(dir + "/data/engine.log", "utf8"); for (const s of [secret, "Violet", "Lanterns", "Sample", "Band", "Golden"]) assert.ok(!l.includes(s), s + " is in the log: " + l.split("\n").find((x) => x.includes(s))); assert.match(l, /cider: token/);

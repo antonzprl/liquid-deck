@@ -40,6 +40,11 @@ async function artFile(url, dir, how) {
   require("fs").mkdirSync(dir, { recursive: true });
   const file = require("path").join(dir, require("crypto").createHash("sha1").update(url).digest("hex").slice(0, 16) + ".jpg");
   require("fs").writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+  // new covers every day: only the newest stay. The list above never knows more than 30
+  try {
+    const fs = require("fs"), path = require("path");
+    fs.readdirSync(dir).filter((f) => /^[0-9a-f]{16}\.jpg$/.test(f)).map((f) => [f, fs.statSync(path.join(dir, f)).mtimeMs]).sort((a, b) => b[1] - a[1]).slice(100).forEach(([f]) => fs.unlinkSync(path.join(dir, f)));
+  } catch (_) {}
   if (artFiles.size > 30) artFiles.clear();
   artFiles.set(url, file);
   return file;

@@ -61,6 +61,7 @@ extension Scenery {
     static let moving = ["live-sky", "live-sunset"]
     static func mover(_ n: String) -> Mover { n == "live-sunset" ? NeonSunset() : LivingSky() }
     static func moves(_ n: String) -> Bool { moving.contains(n) }
+    static func followsSun(_ n: String) -> Bool { n == "live-sky" }          // its still picture is another one every minute
     /// pictures a second it wants: slow things need few
     static func fps(_ n: String) -> Double { 12 }
 }

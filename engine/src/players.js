@@ -113,13 +113,14 @@ async function cider(route, body) {
       headers: { ...(token ? { apptoken: token } : {}), ...(post && body ? { "content-type": "application/json" } : {}) }, body: post && body ? JSON.stringify(body) : undefined });
   } catch (e) { throw fail((e.cause && /^E[A-Z_]+$/.test(e.cause.code || "") && e.cause.code) || (e.name === "TimeoutError" ? "timeout" : "failed")); }
   if (r.status === 401 || r.status === 403) throw fail("token");
-  if (r.status === 404 || r.status === 204) return {};
+  if (r.status === 204 || (r.status === 404 && route === "now-playing")) return {};          // nothing is playing. Any other 404: that is no Cider we know
   if (!r.ok) throw fail(r.status);
   return await r.json().catch(() => ({})) || {};
 }
 async function ciderRead() {
   let on;
   try { on = await cider("is-playing"); } catch (e) { if (String(e.code).startsWith("ECONN")) return { running: false }; throw e; }
+  if (typeof on.is_playing !== "boolean") throw fail("version");
   const i = (await cider("now-playing")).info || {}, name = text(i.name), artist = text(i.artistName);
   return { running: true, playing: on.is_playing === true, id: name + "\t" + artist, name, artist, art: ciderCover(i.artwork && i.artwork.url) };
 }
@@ -143,5 +144,6 @@ async function ciderFade(from, to) { for (let i = 1; i <= 5; i++) { await cider(
 const music = { read: musicRead, cmd: musicCmd, art: musicArt, open: ["-g", "-b", "com.apple.Music"],
   down: async () => { const v = parseInt(await osa(fadeDown("Music")), 10); return v > 0 ? v : null; }, up: (v) => osa(fadeUp("Music", v)) };
 const ciderApp = { read: ciderRead, cmd: ciderCmd, art: ciderArt, open: ["-g", "-a", "Cider"],
-  down: async () => { const v = await ciderVolume(); if (!(v > 0.05)) return null; await ciderFade(v, Math.max(0.04, v * 0.2)); return v; }, up: async (v) => { const now = await ciderVolume(); await ciderFade(now == null ? v : now, v); } };
+  down: async () => { const v = await ciderVolume(); if (!(v > 0.05)) return null; try { await ciderFade(v, Math.max(0.04, v * 0.2)); } catch (_) {} return v; },          // half way down is down too: it must come back up
+  up: async (v) => { try { const now = await ciderVolume(); await ciderFade(now == null ? v : now, v); } catch (_) { await cider("volume", { volume: v }); } } };
 module.exports = { music, cider: ciderApp, ciderToken, ciderCover, fadeDown, fadeUp };

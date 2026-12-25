@@ -52,7 +52,7 @@ final class Saver {
             target = device.makeTexture(descriptor: d)
         }
         let key = "\(b.id) \(scene.dir)"
-        if wall?.key != key || scene.moves && now.timeIntervalSince(wall!.at) > 60 { if let im = Saver.whole(scene, b, now), let x = texture(im, mips: true) { wall = (key, now, x) } }
+        if wall?.key != key || Scenery.followsSun(scene.id) && now.timeIntervalSince(wall!.at) > 60 { if let im = Saver.whole(scene, b, now), let x = texture(im, mips: true) { wall = (key, now, x) } }
         let time = Saver.time(now), sign = "\(b.id) \(time)"
         if kind == "clock", signs?.key != sign { if let s = shape(Saver.digits(time, b), b) { signs = (sign, signs?.key.hasPrefix(b.id + " ") == true ? signs!.new : s, s, t) } }
         let date = kind == "clock" && looks[kind]?.date != false ? Saver.date(now) : "", text = "\(b.id) \(date)"
