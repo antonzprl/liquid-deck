@@ -91,6 +91,7 @@ struct SettingsPanel: View {
                 Button("Show Data Folder") { Outside.open(URL(fileURLWithPath: BASE)) }.help("Your pages, photos and settings. Copy this folder to keep a backup")
             }.foregroundStyle(Color(hex: "#64b5ff"))
         }
+        CreditsCard()
     }
     private var news: Bool { updates.offer != nil || updates.undone != nil || p.did != nil }
     static func span(_ m: Int) -> String { m == 1 ? "a minute" : m < 60 ? "\(m) minutes" : m == 60 ? "an hour" : "\(m / 60) hours" }
@@ -102,6 +103,29 @@ struct SettingsPanel: View {
         case .hot: return "Low Power: your Mac is hot"
         case .battery: return "Low Power: your Mac is on battery"
         case .slow: return "Low Power: this Mac can’t keep up"
+        }
+    }
+}
+/// who helped, and what of others is inside. Only public user names, never real ones
+struct CreditsCard: View {
+    static let maker = URL(string: Report.home)?.pathComponents.dropFirst().first ?? ""      // the user name in the address of this repository
+    static let helpers = [("RozenKatzer", "Tried Wave Link on a real Stream\u{a0}Deck\u{a0}+ and wished for the screensavers"),
+                          ("Eastern-Vegetable780", "Tried a real Stream Deck XL and had the idea for Dictate Anywhere")]
+    var body: some View {
+        Card("Credits", "heart.fill") {
+            VStack(alignment: .leading, spacing: 2) {
+                Button(Self.maker) { if let u = URL(string: "https://github.com/" + Self.maker) { Outside.open(u) } }.font(.system(size: 17, weight: .semibold)).help("Opens GitHub")
+                Note("Made Liquid Deck")
+            }
+            Text("Helpers on Reddit")
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(Self.helpers, id: \.0) { h in
+                    VStack(alignment: .leading, spacing: 1) { Text(h.0).fontWeight(.semibold); Note(h.1) }.accessibilityElement(children: .combine)
+                }
+                Note("Thank you for testing on your own Stream Decks!")
+            }.font(.system(size: 11))
+            Text("Open Source")
+            Note("Liquid Deck runs on Node.js and uses ws, a WebSocket library.")
         }
     }
 }

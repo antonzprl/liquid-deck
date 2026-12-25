@@ -1,2 +1,2 @@
-2.30.2
-Liquid Deck has a new icon: keys of clear glass that flow into an L. It follows your Mac's icon style: Default, Dark, Clear or Tinted.
+2.31.0
+The settings have a new section, Credits. It thanks the people on Reddit who test Liquid Deck on their own Stream Decks.
