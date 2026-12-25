@@ -181,7 +181,7 @@ final class Studio: ObservableObject {
     /// opens the place where this button can be set up
     func setUp(_ i: Int) {
         guard let k = page.slots[page.top(i)] else { return }
-        if k.kind == "u5" || k.kind == "u7" || k.ofWave && !deck.connections.useWave { openSettings(.connections) } else { pick = .key(page.top(i)); tab = 0 }
+        if k.kind == "u5" || k.kind == "u7" || k.kind == "cider" && deck.connections.cider == "token" || k.ofWave && !deck.connections.useWave { openSettings(.connections) } else { pick = .key(page.top(i)); tab = 0 }
     }
     func refresh() {
         trusted = AXIsProcessTrusted()

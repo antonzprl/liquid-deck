@@ -1,0 +1,53 @@
+wait 1.5
+key 1 {"kind": "spotify"}
+key 2 {"kind": "music"}
+key 3 {"kind": "cider"}
+bar music
+wait 2.5
+players
+snap token
+window
+pick 3 0
+wait .8
+shot button
+connections
+wait .6
+shot connections
+token made-up-token
+wait 1.5
+players
+shot connected
+snap covers
+down 2
+up 2
+wait 2.2
+snap paused
+down 2
+wait .7
+up 2
+wait 2
+snap plain
+key 2 {"kind": "music", "icon": "headphones", "color": "#ff9f0a", "label": "Music"}
+wait 1
+snap worn
+down 3
+wait .7
+up 3
+wait 1
+snap moment
+songs music on
+songs cider on
+wait .5
+key 2 {"kind": "blank"}
+key 3 {"kind": "blank"}
+key 1 {"kind": "blank"}
+wait 2.5
+snap bar
+wait 2
+token
+wait 1.5
+players
+songs cider off
+songs music off
+wait .5
+players

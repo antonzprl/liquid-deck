@@ -2,7 +2,7 @@
 import json,os,re,sys,time,urllib.parse
 HOME='/'+'Users/annae'                       # never a real one; in two parts, because the search before a commit looks for such folders
 SECRET=['example-diary','Anna','Exampleton','annae','Annas-Mac','Birthday Plans','Grandma','Desk Lamp Bedroom','Secret Focus','Kitchen Speaker','Diary','PrivateApp','OtherApp','example.com','192.168.7.31','fe80','nas.local',
-        'AQBx7f3kLm92QpRt','0123456789abcdef0123456789abcdef','51.50735','12.99912','device_id','hunter2','private poem','Second line','weatherman says','session99']
+        'AQBx7f3kLm92QpRt','0123456789abcdef0123456789abcdef','51.50735','12.99912','device_id','hunter2','private poem','Second line','weatherman says','session99','madeupCiderPhrase']
 def at(n): return time.strftime('%Y-%m-%dT%H:%M:%S',time.gmtime(time.time()-7200+n))+'.123Z '
 if sys.argv[1]=='seed':
     d=sys.argv[2]; os.makedirs(d+'/crashes',exist_ok=True)
@@ -12,7 +12,7 @@ if sys.argv[1]=='seed':
     eng=['helper: mic users besides meter 812: [PrivateApp(1), OtherApp(2)] -> listening: true','spotify connect: playing on Annas Kitchen Speaker (Speaker), volume control yes','claude check: ok',
          'spotify token: 400 {"error":"invalid_grant","refresh_token":"AQBx7f3kLm92QpRt-session99"}','spotify api PUT /me/player/play?device_id=0123456789abcdef0123456789abcdef: 404','lamp: Command failed: /usr/bin/shortcuts run Desk Lamp Bedroom',
          'osascript: 12:34: execution error: Can’t get shortcut "Secret Focus". (-1728)','lamp status: getaddrinfo ENOTFOUND nas.local','lamp: connect ECONNREFUSED 192.168.7.31:8123','lamp: connect to fe80::1c2a:44ff:fe11:2%en0 failed',
-         'cc listener: bind EADDRINUSE 127.0.0.1:47812','spotify: mail anna@example.com about it','redraw: sun at 51.50735, 12.99912','volume read: Command failed: /usr/bin/osascript -e set s\nSecond line, no time in front']
+         'cider: refused madeupCiderPhrase here','cider: token','cc listener: bind EADDRINUSE 127.0.0.1:47812','spotify: mail anna@example.com about it','redraw: sun at 51.50735, 12.99912','volume read: Command failed: /usr/bin/osascript -e set s\nSecond line, no time in front']
     open(d+'/app.log','w').write(''.join(at(i)+l+'\n' for i,l in enumerate(['glass room: live again']*40+app)))
     open(d+'/engine.log','w').write(''.join(at(100+i)+l+'\n' for i,l in enumerate(eng)))
     app=lambda n:{'kind':'app','press':{'kind':'app','value':'/Applications/PrivateApp.app','name':n,'code':0,'mods':0}}
@@ -21,6 +21,7 @@ if sys.argv[1]=='seed':
     page=lambda i,n,s:{'id':i,'name':n,'wall':'std-violet','slots':s,'bar':{'show':'auto','dictation':True,'volume':True},'touch':{'color':'red','rec':True}}
     json.dump({'pages':[page(1,'Birthday Plans',slots),page(2,'Spotify',[None]*8)],'place':[51.50735,12.99912]},open(d+'/layout.json','w'))
     json.dump({'spotifyId':'0123456789abcdef0123456789abcdef','focusMusic':False,'usage':False},open(d+'/connections.json','w'))
+    json.dump({'token':'madeupCiderPhrase'},open(d+'/cider-token.json','w'))
     json.dump({'crash':time.time()-86400},open(d+'/settings.json','w'))
     def ips(part,folder,**x):
         b={'procName':part,'procPath':HOME+'/Anna/'+folder+'/Contents/MacOS/'+part,'userID':501,'crashReporterKey':'session99','exception':{'type':'EXC_BREAKPOINT','signal':'SIGTRAP'},'termination':{'indicator':'Trace/BPT trap: 5','details':['read '+HOME+'/Diary']},
@@ -48,7 +49,7 @@ for s in SECRET:
 one=open(d+'/issue-first.txt').read()
 need(one.startswith('The volume button stops working after sleep.\nI expected'),'the words are not first'); need('**Log, times in UTC**' in one and '**Last crash**' in one and 'EXC_BREAKPOINT SIGTRAP' in one,'crash or log missing')
 need('Buttons: app, blank, u5, -, lamp, -, -, -' in one,'kinds of buttons: %s'%re.findall('Buttons.*',one)); need('Buttons:' not in open(d+'/issue-second.txt').read(),'kinds of buttons without asking')
-for s in ['engine started, pid 100','handoff: <app> (iphone)','spotify token: 400 invalid_grant','/me/player/play: 404','execution error: Can’t get shortcut <name>','EADDRINUSE 127.0.0.1:47812','claude check: ok','Command failed: shortcuts','playing on <device> (Speaker)','plugin com.example-test.weather: Node.js not found','(32 more before)','Stream Deck Neo lost: unplugged','$s10LiquidDeck5PowerC4lookyyF']:
+for s in ['engine started, pid 100','handoff: <app> (iphone)','spotify token: 400 invalid_grant','/me/player/play: 404','execution error: Can’t get shortcut <name>','EADDRINUSE 127.0.0.1:47812','claude check: ok','cider: refused <yours> here','cider: token','Command failed: shortcuts','playing on <device> (Speaker)','plugin com.example-test.weather: Node.js not found','(32 more before)','Stream Deck Neo lost: unplugged','$s10LiquidDeck5PowerC4lookyyF']:
     need(s in whole,'too much was taken out: '+s)
 need(r.get('first',(0,'',0))[1]=='Liquid Deck Report.txt' and r.get('second',(0,'',0))[1]=='Liquid Deck Report.txt|Liquid Deck Window.png','files: %s'%r); need(os.path.getsize(d+'/report/Liquid Deck Window.png')>50000,'no picture of the window')
 for n in ('panel','sent','again','settings'): need('SHOT %s 0'%n in t,'no picture: '+n)

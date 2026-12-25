@@ -23,7 +23,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Liquid Deck controls Spotify, the volume and your Shortcuts from the keys.</string>
+	<string>Liquid Deck controls Spotify, Apple Music, the volume and your Shortcuts from the keys.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Liquid Deck shows when your headphones or speaker connect.</string>
 	<key>NSHumanReadableCopyright</key>

@@ -91,6 +91,14 @@ function spotify({ running, art, size, dim, slide, remote }) {
   return L.concat(badge);
 }
 
+// Apple Music and Cider without a cover: their symbol, faint while the app is closed. A song that is paused says so, and Cider asks for its token
+function player({ running, sym, paused, token }) {
+  const up = token || (running && paused), L = [{ t: "sym", n: sym, s: up ? 40 : 48, w: "semibold", c: running && !paused ? W : a(W, running || token ? 0.7 : 0.35), x: 72, y: up ? 62 : 72, own: 1 }];
+  if (token) L.push({ t: "text", s: "Token", z: 18, w: "semibold", c: W, x: 72, y: 102, mw: 108 });
+  else if (up) L.push({ t: "sym", n: "pause.fill", s: 13, w: "semibold", c: DIM, x: 72, y: 102 });
+  return L;
+}
+
 const flashSym = (flash) => ({ "cc-done": ["checkmark.circle.fill", GREEN], "cc-wait": ["exclamationmark.bubble.fill", ORANGE],
   limit: ["gauge.with.dots.needle.67percent", flash.severe ? RED : ORANGE], reset: ["arrow.clockwise.circle.fill", GREEN],
   airpods: [flash.icon || "airpodspro", W], charge: ["bolt.fill", GREEN], lowbatt: ["battery.25percent", RED],
@@ -231,4 +239,4 @@ function infobar({ time, five, week, listening, err, levels, timer, song, limits
 
 // fixed points the engine needs for transitions, scrolling titles and the camera / microphone dot
 const BAR = { w: 232, h: 50, cx: 116, cy: 25, titleW: 128, titleZ: 13, dotX: 213, dotY: 12 };
-module.exports = { deviceSym, dictateIdle, dictateMorph, lamp, wave, waveApp, newChat, claude, focus, usageKey, spotify, infobar, BAR };
+module.exports = { deviceSym, dictateIdle, dictateMorph, lamp, wave, waveApp, newChat, claude, focus, usageKey, spotify, player, infobar, BAR };

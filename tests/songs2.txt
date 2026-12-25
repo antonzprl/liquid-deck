@@ -1,0 +1,33 @@
+wait 1.5
+knob 1 spotify
+token made-up-token
+songs music on
+wait 3
+strip
+snap spotify
+push 1
+pull 1
+wait 1.5
+strip
+snap music
+turn 1 2
+wait 1.5
+strip
+snap plain
+turn 1 2
+wait 4
+strip
+snap late
+turn 1 2
+wait .3
+snap big
+push 1
+pull 1
+wait 3
+strip
+connections
+wait .6
+shot switched
+songs music off
+wait 1
+strip

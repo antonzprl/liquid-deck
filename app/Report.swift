@@ -49,15 +49,15 @@ struct Tidy {
         if let names { s = Self.swap(s, names, "<name>") }
         return s.count > 220 ? s.prefix(220) + "…" : s
     }
-    /// everything someone typed into the app, from the layouts of all models and the connections
+    /// everything someone typed into the app, from the layouts of all models, the connections and the token for Cider
     static func typed(in dir: String) -> [String] {
         var out: [String] = []
         func walk(_ v: Any, _ mine: Bool) {
-            if let d = v as? [String: Any] { for (k, x) in d { walk(x, mine || ["name", "label", "value", "text", "body", "app", "appName", "opts", "spotifyId"].contains(k)) } }
+            if let d = v as? [String: Any] { for (k, x) in d { walk(x, mine || ["name", "label", "value", "text", "body", "app", "appName", "opts", "spotifyId", "token"].contains(k)) } }
             else if let a = v as? [Any] { for x in a { walk(x, mine) } }
             else if mine, let s = v as? String { out.append(s) }
         }
-        for f in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where f.hasSuffix(".json") && (f.hasPrefix("layout") || f == "connections.json") {
+        for f in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where f.hasSuffix(".json") && (f.hasPrefix("layout") || f == "connections.json" || f == "cider-token.json") {
             if let d = FileManager.default.contents(atPath: dir + "/" + f), let j = try? JSONSerialization.jsonObject(with: d) { walk(j, false) }
         }
         return out

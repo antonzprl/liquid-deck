@@ -9,7 +9,7 @@
 - **Copy, paste, duplicate, delete** with the keyboard or a right-click. Drag a button onto a page below to move it there.
 - **Pages.** Drag them into another order, double-click one to rename it, right-click New Page for ready-made ones. ⌥⌘ with the arrows goes through them.
 - **Your own buttons.** Open apps and websites, run Apple Shortcuts, press hotkeys, type text, or do several things in a row. Each with its own icon, color and name, and different actions for press, hold and double press. A button that opens an app is the app's real icon, or a symbol on glass if you prefer. Under Style the icon can also be Dark, Clear or Tinted in any color, as on the home screen of an iPhone.
-- **Dials and touch strip.** On the + models every dial has its own piece of glass on the strip. Turn it and the glass grows into a big slider: volume, Spotify, focus timer, pages, brightness, and the channels of Elgato Wave Link.
+- **Dials and touch strip.** On the + models every dial has its own piece of glass on the strip. Turn it and the glass grows into a big slider: volume, music, focus timer, pages, brightness, and the channels of Elgato Wave Link.
 
 ![Close-up of the glass on the keys](neo-black-close.jpg)
 

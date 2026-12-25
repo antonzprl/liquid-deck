@@ -499,7 +499,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
         var l = ["Liquid Deck \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "test") (\(FileManager.default.fileExists(atPath: Bundle.main.bundlePath + "/Contents/Helpers/node") ? "download" : "own build")), macOS \(i.operatingSystemVersionString.replacingOccurrences(of: "Version ", with: "")), \(sys("hw.model")), \(sys("machdep.cpu.brand_string")), \(i.physicalMemory >> 30) GB",
                  "\(Board.now.name): \(status)\(sleeping || resting ? " (dark)" : saving ? " (screensaver)" : ""), \(layout.layout.pages.count) pages, \(plugins.installed.count) plugins",
                  "Accessibility \(yes(AXIsProcessTrusted())), Input Monitoring \(yes(IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted))",
-                 "Spotify login \(c.spotify), usage \(yes(c.usage)), usage check \(yes(c.check)), Claude messages \(yes(c.messages)), Wave Link \(c.wave)",
+                 "Spotify login \(c.spotify), usage \(yes(c.usage)), usage check \(yes(c.check)), Claude messages \(yes(c.messages)), Wave Link \(c.wave), Apple Music \(c.music), Cider \(c.cider)",
                  "Performance \(Prefs.shared.power.rawValue), low power \(Power.shared.why?.rawValue ?? "no"), 3D \(yes(Tilt.works)), live glass \(yes(room?.live == true)), wallpaper \(Walls.builtIn.contains { $0.0 == w } ? w : "own")"]
         if kinds { l.append("Buttons: " + deck.now.slots.prefix(Board.now.keys).map { $0.map { all.contains($0.kind) ? $0.kind : "other" } ?? "-" }.joined(separator: ", ") + ", Infobar " + (BarKind.all.contains { $0.id == deck.now.bar.show } ? deck.now.bar.show : "other")) }
         return l.joined(separator: "\n")
@@ -858,6 +858,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelega
                     case "claude": deck.connections.claude(w[1], w[2] == "on")
                     case "check": deck.connections.check = w[1] == "on"
                     case "wave": deck.connections.useWave = w[1] == "on"
+                    case "songs": if w[1] == "music" { deck.connections.useMusic = w[2] == "on" } else { deck.connections.useCider = w[2] == "on" }
+                    case "token": deck.connections.ciderToken = w.count > 1 ? w[1] : ""
+                    case "players": let c = deck.connections; print("PLAYERS music=\(c.music) cider=\(c.cider)")
                     case "levels": deck.connections.levels = w[1] == "on"
                     case "channels": let c = deck.connections; print("CHANNELS \(c.wave) " + c.channels.map(\.name).joined(separator: ","))
                     case "knob": if w[2] == "wave" { studio.setWaveDial(Int(w[1])!) } else { studio.setDial(Int(w[1])!, w[2], name: w.count > 3 ? w[3...].joined(separator: " ") : nil) }

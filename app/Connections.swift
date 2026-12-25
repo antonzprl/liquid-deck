@@ -1,10 +1,10 @@
-// Connections: Spotify, Claude and Wave Link. Everything is off until you switch it on here.
-// The engine does the work (engine/src/claude.js and the Spotify part of engine.js); this is the switchboard.
+// Connections: Spotify, Apple Music, Cider, Claude and Wave Link. Everything is off until you switch it on here.
+// The engine does the work (engine/src/claude.js, players.js and the Spotify part of engine.js); this is the switchboard.
 import ApplicationServices
 import SwiftUI
 
 final class Connections: ObservableObject {
-    private struct File: Codable { var spotifyId = "", focusMusic = false, usage = false, check: Bool?, wave: Bool?, levels: Bool? }
+    private struct File: Codable { var spotifyId = "", focusMusic = false, usage = false, check: Bool?, wave: Bool?, levels: Bool?, music: Bool?, cider: Bool? }
     struct Channel: Equatable { let id, name: String }
     static let redirect = "http://127.0.0.1:47812/callback"
     private static func template(_ t: String) -> String { DateFormatter.dateFormat(fromTemplate: t, options: 0, locale: .current) ?? "" }
@@ -19,6 +19,8 @@ final class Connections: ObservableObject {
     @Published private(set) var checkNote = ""
     @Published private(set) var wave = "off"             // Wave Link: off, closed, on
     @Published private(set) var channels: [Channel] = []
+    @Published private(set) var music = "off"            // off, closed, on, denied, error
+    @Published private(set) var cider = "off"            // off, closed, on, token, error
     var timer = false                                    // the focus timer runs
     var send: (String, [String: Any]) -> Void = { _, _ in }
     var onChange: () -> Void = {}
@@ -40,7 +42,26 @@ final class Connections: ObservableObject {
     var useWave: Bool { get { file.wave == true } set { change { $0.wave = newValue }; tellEngine(); onChange() } }
     var levels: Bool { get { file.levels != false } set { change { $0.levels = newValue ? nil : false }; tellEngine() } }       // how loud its channels are
     var dark = false { didSet { if dark != oldValue { tellEngine() } } }                                                      // nobody sees the deck
-    func tellEngine() { send("neoConfig", ["levels": levels, "dark": dark, "h12": Connections.h12, "monthFirst": Connections.monthFirst, "spotifyId": file.spotifyId, "focusMusic": file.focusMusic, "check": check, "wave": useWave, "calm": Power.low]) }
+    /// their songs also on the Infobar and the song dial. Their buttons work without it
+    var useMusic: Bool { get { file.music == true } set { change { $0.music = newValue ? true : nil }; tellEngine() } }
+    var useCider: Bool { get { file.cider == true } set { change { $0.cider = newValue ? true : nil }; tellEngine() } }
+    /// the token somebody made in Cider's settings. It is a login: a file of its own that only this user can read, never in a backup, a log or a report. The engine reads it there
+    private var tokenFile: String { (path as NSString).deletingLastPathComponent + "/cider-token.json" }
+    var ciderToken: String {
+        get { FileManager.default.contents(atPath: tokenFile).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }?["token"] ?? "" }
+        set {
+            let t = newValue.trimmingCharacters(in: .whitespacesAndNewlines); guard t != ciderToken else { return }
+            let new = tokenFile + ".new"; unlink(new)
+            if t.isEmpty { unlink(tokenFile) } else if let d = try? JSONEncoder().encode(["token": t]) {
+                let f = open(new, O_WRONLY | O_CREAT | O_EXCL, 0o600); guard f >= 0 else { log("cider-token.json: error \(errno)"); return }
+                let n = d.withUnsafeBytes { write(f, $0.baseAddress, d.count) }; close(f)
+                if n != d.count || rename(new, tokenFile) != 0 { log("cider-token.json: error \(errno)"); unlink(new) }
+            }
+            tellEngine()
+        }
+    }
+    static func allowMusic() { Outside.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!) }
+    func tellEngine() { send("neoConfig", ["levels": levels, "dark": dark, "h12": Connections.h12, "monthFirst": Connections.monthFirst, "spotifyId": file.spotifyId, "focusMusic": file.focusMusic, "check": check, "wave": useWave, "music": useMusic, "cider": useCider, "calm": Power.low]) }
     func login(_ on: Bool) { send("neoSpotify", ["do": on ? "login" : "logout"]) }
     func claude(_ what: String, _ on: Bool) { send("neoClaude", [what: on]) }
 
@@ -53,6 +74,8 @@ final class Connections: ObservableObject {
         let w = p["wave"] as? [String: Any] ?? [:]
         wave = w["state"] as? String ?? "off"
         channels = (w["channels"] as? [[String: Any]] ?? []).compactMap { c in (c["id"] as? String).map { Channel(id: $0, name: c["name"] as? String ?? $0) } }
+        let m = p["music"] as? String ?? "off", d = p["cider"] as? String ?? "off", news = m != music || d != cider
+        if news { music = m; cider = d; onChange() }          // a button may miss something now
         let u = c["usage"] as? Bool ?? false
         if u != file.usage { change { $0.usage = u }; onChange() }
     }
@@ -83,6 +106,7 @@ struct ConnectionsPanel: View {
                 Button("Log In with Spotify…") { c.login(true) }.foregroundStyle(blue).disabled(c.spotifyId.isEmpty).opacity(c.spotifyId.isEmpty ? 0.4 : 1)
             }
         }
+        PlayersCard(c: c)
         Card("Claude", "sparkles") {
             if c.found || c.usage || c.messages {
                 Switch("Usage Limits", c.usage) { c.claude("usage", $0) }
@@ -109,6 +133,32 @@ struct ConnectionsPanel: View {
                 Note("Uses some power while something plays. Low Power slows them down.")
             }
             Note("Elgato offers this connection only to its own app. It stays on this Mac, and an update of Wave Link can break it.")
+        }
+    }
+}
+/// Apple Music and Cider: nothing to connect for their buttons, only Cider may want a token
+struct PlayersCard: View {
+    @ObservedObject var c: Connections
+    @State private var token = ""
+    @State private var was = ""                          // as it was when the page opened: only a change is written
+    private func keep() { if token != was { was = token; c.ciderToken = token } }
+    var body: some View {
+        Card("Apple Music and Cider", "music.quarternote.3") {
+            Note("Their buttons show the cover, play and skip without any login. macOS asks once if Liquid Deck may control Music.")
+            Switch("Apple Music on Infobar and Dial", c.useMusic) { c.useMusic = $0 }
+            if c.music == "denied" {
+                Dot("macOS doesn’t allow this yet", "#ff9f0a")
+                Button("Open System Settings…") { Connections.allowMusic() }.foregroundStyle(Color(hex: "#64b5ff"))
+            }
+            Switch("Cider on Infobar and Dial", c.useCider) { c.useCider = $0 }
+            Note("Shows their songs there too, on every page with an Infobar or the Spotify dial. If several apps play, Spotify comes first.")
+            Text("Token for Cider")
+            SecureField("Token", text: $token).textFieldStyle(.plain).padding(.horizontal, 10).frame(height: 28).background(.white.opacity(0.12), in: .rect(cornerRadius: 9, style: .continuous))      // dots: a report can hold a picture of a window
+                .onAppear { was = c.ciderToken; token = was }.onDisappear(perform: keep).onSubmit(keep)
+                .task(id: token) { try? await Task.sleep(for: .milliseconds(700)); if !Task.isCancelled { keep() } }          // not with every letter
+            if c.cider == "on" { Dot("Connected to Cider", "#30d158") }
+            if c.cider == "token" { Dot(token.isEmpty ? "Cider asks for a token" : "Cider refused this token", "#ff9f0a") }
+            Note("Make one in Cider’s settings under Connectivity, Manage External Application Access. It stays on this Mac. You don’t need one if you switched that off in Cider.")
         }
     }
 }

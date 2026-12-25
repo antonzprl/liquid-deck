@@ -135,8 +135,8 @@ final class Knobs: ObservableObject {
             case "spotify":
                 let d = info["spotify"], name = d?["name"] as? String ?? ""
                 f.art = d?["art"] as? String ?? ""
-                f.title = name.isEmpty ? "Spotify" : name
-                f.sub = name.isEmpty ? (yes("spotify", "running") ? "Nothing playing" : "Not open") : yes("spotify", "playing") ? d?["artist"] as? String ?? "" : "Paused"
+                f.title = name.isEmpty ? d?["app"] as? String ?? "Spotify" : name          // app: Apple Music or Cider, if it plays there
+                f.sub = name.isEmpty ? (d?["app"] != nil && yes("spotify", "playing") ? "Playing" : yes("spotify", "running") ? "Nothing playing" : "Not open") : yes("spotify", "playing") ? d?["artist"] as? String ?? "" : "Paused"
             case "focus":
                 let on = yes("focus", "running"), s = Int(num("focus", "left")), done = yes("focus", "done"), rest = yes("focus", "idle")
                 f.tint = "#ff9f0a"

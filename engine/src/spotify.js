@@ -32,10 +32,10 @@ const spotifyCmd = (cmd) => osa(['if application "Spotify" is running then tell 
 
 // album art saved as a file for the Swift renderer
 const artFiles = new Map();
-async function artFile(url, dir) {
+async function artFile(url, dir, how) {
   if (!url) return null;
   if (artFiles.has(url)) return artFiles.get(url);
-  const r = await fetch(url);
+  const r = await fetch(url, how);
   if (!r.ok) throw new Error("art " + r.status);
   require("fs").mkdirSync(dir, { recursive: true });
   const file = require("path").join(dir, require("crypto").createHash("sha1").update(url).digest("hex").slice(0, 16) + ".jpg");

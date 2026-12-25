@@ -161,7 +161,7 @@ struct KeyPanel: View {
                     Button { s.openIcon(nil, slot: i) } label: { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.09)).frame(height: 37).overlay(Image(systemName: "plus").fontWeight(.medium)) }.buttonStyle(.plain).help("Make a new icon with layers of Liquid Glass").accessibilityLabel("New icon")
                 }
             }
-            if kind.id == "spotify" { Note("While music plays, the album cover takes the place of icon and name.") }
+            if ["spotify", "music", "cider"].contains(kind.id) { Note("While music plays, the album cover takes the place of icon and name.") }
         }
     }
     /// the first ones, and always the one it wears

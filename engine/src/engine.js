@@ -28,10 +28,12 @@ let keysOf = null, heldAt = 0, talking = null;      // the button whose keys are
 const talks = (c) => talking ? c === talking : !holds.has(c);
 const idleFace = (c) => LOOK.dictateIdle((holds.get(c) || {}).icon);
 function disarm() { armed = false; sawMic = false; clearTimeout(armTimer); contexts.forEach(sync); unduckSpotify(); }
+const players = require("./players");
 // ---- duck Spotify while dictating: down to ~20 % of its own volume, faded; back up afterwards ----
 let duckedFrom = null, duckBusy = false;
 let duckRemote = null, duckPausedRemote = false;
 async function duckSpotify() {
+  duckOther();
   // music on a device whose volume can't be set (iPhone): pause it there while you talk, resume afterwards
   if (spRemote && !spRemote.supportsVol && !duckPausedRemote && spotTok) {
     duckPausedRemote = true;
@@ -52,26 +54,14 @@ async function duckSpotify() {
   }
   if (duckedFrom !== null || duckBusy) return;
   duckBusy = true;
-  const script = `if application "Spotify" is not running then return "-1"
-tell application "Spotify"
-  if player state is not playing then return "-1"
-  set v to sound volume
-  set t to round (v * 0.2)
-  if t < 4 then set t to 4
-  if t >= v then return "-1"
-  repeat with i from 1 to 5
-    set sound volume to (v - ((v - t) * i / 5)) as integer
-    delay 0.05
-  end repeat
-  return v as text
-end tell`;
-  execFile("/usr/bin/osascript", ["-e", script], (e, out) => {
+  execFile("/usr/bin/osascript", ["-e", players.fadeDown("Spotify")], (e, out) => {
     duckBusy = false;
     const v = parseInt(String(out || "").trim(), 10);
     if (!e && v > 0) { duckedFrom = v; if (!armed) unduckSpotify(); }   // dictation may already be over
   });
 }
 function unduckSpotify() {
+  unduckOther();
   if (duckPausedRemote) {
     duckPausedRemote = false;
     setTimeout(() => spotApi("PUT", "/me/player/play"), 400);   // after Claude has the text
@@ -84,15 +74,21 @@ function unduckSpotify() {
   }
   if (duckedFrom === null) return;
   const to = duckedFrom; duckedFrom = null;
-  const script = `if application "Spotify" is not running then return
-tell application "Spotify"
-  set v to sound volume
-  repeat with i from 1 to 8
-    set sound volume to (v + ((${to} - v) * i / 8)) as integer
-    delay 0.06
-  end repeat
-end tell`;
-  execFile("/usr/bin/osascript", ["-e", script], () => {});
+  execFile("/usr/bin/osascript", ["-e", players.fadeUp("Spotify", to)], () => {});
+}
+
+// Apple Music or Cider, if one of them plays for a button, a dial or the Infobar
+let duckedOther = null;
+function duckOther() {
+  const p = duckedOther ? null : others.find((p) => fresh(p) && p.now.playing);
+  if (!p) return;
+  const d = duckedOther = { p, from: null };
+  p.app.down().then((v) => { d.from = v; if (v === null) duckedOther = null; else if (!armed) unduckOther(); }).catch(() => { duckedOther = null; });
+}
+function unduckOther() {
+  if (!duckedOther || duckedOther.from === null) return;
+  const { p, from } = duckedOther; duckedOther = null;
+  p.app.up(from).catch(() => {});
 }
 
 const ws = new WebSocket("ws://127.0.0.1:" + args.port);
@@ -454,7 +450,7 @@ function drawUsage(ctx) {
 let battAC = null, battPct = null;
 const ACTION_BAR = "infobar";
 const barCtx = new Set();
-const conf = { h12: false, monthFirst: false, spotifyId: "", focusMusic: false, check: false, calm: false, levels: false, dark: false };      // from the app
+const conf = { h12: false, monthFirst: false, spotifyId: "", focusMusic: false, check: false, calm: false, levels: false, dark: false, music: false, cider: false };      // from the app
 const clock = (d) => { const s = d.toLocaleTimeString(conf.h12 ? "en-US" : "de-DE", { hour: conf.h12 ? "numeric" : "2-digit", minute: "2-digit", hour12: conf.h12 }); return s.replace(/\s?[AP]M$/i, ""); };
 function drawBar(ctx) {
   const now = new Date();
@@ -929,72 +925,147 @@ setInterval(volPoll, 1000);
 
 // ---------- Spotify + Focus ----------
 const { spotifyRead, spotifyCmd, artFile } = require("./spotify");
-const ACTION_SPOTIFY = "spotify";
 const ACTION_FOCUS = "focus";
-const spCtx = new Set();
 const focusCtx = new Set();
 const downAt = new Map();
 const holdTimers = new Map(), longDone = new Set();
 // hold: next song / cancel the timer, fired at 0.45 s while the key is still down
 function longPress(ctx) {
-  if (spCtx.has(ctx)) {
-    if (helper && typeof spArt === "string") { spSkip = { t0: Date.now(), old: spArt, phase: "out" }; spKick(); }
-    spotifyCmd("next track").then(() => setTimeout(spotifyTick, 300)).catch((e) => { log("spotify: " + e.message); showError(ctx); });
-  } else if (focusCtx.has(ctx)) focusHold(ctx);
+  const p = playerOf(ctx);
+  if (p) p.skip(ctx);
+  else if (focusCtx.has(ctx)) focusHold(ctx);
 }
 
-// ---- Apple Music style motion ----
+// ---- Spotify, Apple Music and Cider: what one plays, its buttons, and how the cover moves on them ----
 const SP_PLAY = 92, SP_PAUSE = 76, SP_DIM = 0.22;   // leaves the glass tile rim visible around the cover
-let spHoldUntil = 0;
-let spShownPaused = null, spSize = SP_PLAY, spDim = 0, spAnimS = null, spSkip = null, spLastTrack = null;
-let spBanner = null, bannerTimer = null, spTimer = null, lastMusicSig = "";
+function player(id, name, o) {
+  const P = { id, name, app: o.app, ctx: new Set(), now: null, art: null, paused: null, holdUntil: 0, playedAt: 0, last: null, state: "off", tick, tap, skip, step, settle, known: false };
+  let size = SP_PLAY, dim = 0, anim = null, skipping = null, lastTrack = null, timer = null, busy = false, again = false, nextAt = 0;
+  function spring(paused) {
+    P.paused = paused;
+    anim = { from: size, to: paused ? SP_PAUSE : SP_PLAY, dFrom: dim, dTo: paused ? SP_DIM : 0, t0: Date.now() };
+    kick();
+  }
+  function state(now) {
+    if (anim) {
+      const t = (now - anim.t0) / 1000;
+      if (t > 0.6) { size = anim.to; dim = anim.dTo; anim = null; }
+      else {
+        const e = Math.exp(-t / 0.075) * (1 + t / 0.075);                     // critically damped: smooth, no bounce
+        size = anim.to + (anim.from - anim.to) * e;
+        dim = anim.dTo + (anim.dFrom - anim.dTo) * Math.exp(-t / 0.08);
+      }
+    }
+    let slide = null;
+    if (skipping) {
+      const t = (now - skipping.t0) / 1000;
+      const kOut = Math.min(1, t / 0.22), eOut = 1 - Math.pow(1 - kOut, 3);
+      if (skipping.phase === "out" && (P.art !== skipping.old || t > 2.5)) { skipping.phase = "in"; skipping.tIn = now; }
+      if (skipping.phase === "out") slide = { old: skipping.old, oldDx: -90 * eOut, oldOp: 1 - eOut, dx: 0, op: 0 };
+      else {
+        const ti = (now - skipping.tIn) / 1000, kIn = Math.min(1, ti / 0.3), eIn = 1 - Math.pow(1 - kIn, 3);
+        slide = { old: skipping.old !== P.art ? skipping.old : null, oldDx: -90 * eOut, oldOp: 1 - eOut, dx: 90 * (1 - eIn), op: Math.min(1, ti / 0.15) };
+        if (ti > 0.32 && kOut >= 1) { skipping = null; slide = null; }
+      }
+    }
+    return { size, dim, slide };
+  }
+  function draw() {
+    const running = P.now && P.now.running;
+    if (!P.art || typeof P.art !== "string") { P.ctx.forEach((c) => face(c, o.plain ? LOOK.player({ running, sym: o.plain, paused: P.paused && !!P.now && !!P.now.name, token: P.state === "token" }) : LOOK.spotify({ running, art: null }))); return; }
+    const st = state(Date.now());
+    const animating = anim || skipping;
+    P.ctx.forEach((c) => { if (!animating || canFrame(c)) face(c, LOOK.spotify({ running, art: P.art, size: st.size, dim: st.dim, slide: st.slide, remote: o.remote ? o.remote() : null })); });
+  }
+  function kick() {
+    if (timer) return;
+    timer = setInterval(() => {
+      if (!P.art) { state(Date.now()); skipping = null; }          // no cover, nothing slides
+      draw();
+      if (!anim && !skipping) { clearInterval(timer); timer = null; draw(); }
+    }, frameMs());
+  }
+  /// asks the app. now: don't wait until it is due. look: also if nothing on the page shows it, after a change under Connections
+  async function tick(now, look) {
+    if (busy) { again = again || now === true; return; }
+    if ((!o.wanted() && !look) || (now !== true && Date.now() < nextAt - 100)) return;
+    busy = true;
+    try {
+      P.now = await o.app.read();
+      P.art = P.now.running && (o.plain || P.now.art) ? await o.app.art(P.now, path.join(DATA, "art")).catch((e) => { log("art: " + e.message); return null; }) : null;
+      mood(P.now.running ? "on" : "closed");
+    } catch (e) {
+      if (!o.plain) log(id + ": " + e.message);
+      else { P.now = null; P.art = null; mood(e.code === "token" ? "token" : e.code === "-1743" ? "denied" : "error", e.code); }
+    }
+    busy = false; P.seen = Date.now(); P.known = true;
+    if (P.now && P.now.playing) P.playedAt = P.seen;
+    if (o.plain) nextAt = P.seen + (P.state !== "on" ? 10000 : P.seen - P.playedAt > 60000 ? 6000 : 2000) * (conf.calm ? 1.5 : 1);       // hardly anything while nothing plays
+    settle();
+    if (again) { again = false; tick(true); }
+  }
+  /// what the app says about the connection, and one line in the log when that changes
+  function mood(s, code) {
+    if (s === P.state) return;
+    P.state = s; P.last = null;
+    if (o.plain) { if (code) log(`${id}: ${code}`); tellApp(); }
+  }
+  function settle() {
+    const album = (lead().art) || "";
+    if (GLASS && albumSent !== album) { albumSent = album; send({ event: "neoAlbum", payload: { art: albumSent } }); }
+    if (!helper || (P.art && typeof P.art !== "string")) return;
+    const pausedNow = !!(P.now && !P.now.playing);
+    if (P.paused === null) { P.paused = pausedNow; size = pausedNow ? SP_PAUSE : SP_PLAY; dim = pausedNow ? SP_DIM : 0; }
+    // right after a press, the app still reports the old state for a moment: don't spring back and forth
+    else if (pausedNow !== P.paused && Date.now() > P.holdUntil) spring(pausedNow);
+    // new song: Dynamic Island moment on the Infobar
+    const track = P.now && P.now.running ? `${P.now.name}\u0000${P.now.artist}` : null;
+    if (track && lastTrack !== null && track !== lastTrack && lead() === P) showBanner(P);
+    if (track) lastTrack = track;
+    const np = nowPlaying();
+    const musicSig = JSON.stringify(np && { ...np, mq: 0 });
+    if (musicSig !== lastMusicSig) { lastMusicSig = musicSig; barCtx.forEach(drawBar); }
+    const sig = JSON.stringify([P.now && P.now.running, P.art, P.paused, o.remote ? o.remote() : null, ...(o.plain ? [P.state, !!P.now && !!P.now.name] : [])]);
+    if (sig === P.last && !anim && !skipping) return;
+    P.last = sig;
+    draw();
+    if (skipping || anim) kick();
+  }
+  const soon = () => setTimeout(() => tick(true), 300);
+  const wrong = (e, ctx) => { log(id + ": " + e.message); if (ctx) showError(ctx); };
+  function tap(ctx) {
+    // closed: a press opens it, like the play key of a keyboard does. Only a press, asking never does
+    if (o.plain && P.now && !P.now.running) { execFile("/usr/bin/open", o.app.open, (e) => { if (e) wrong(new Error("could not be opened"), ctx); else setTimeout(() => tick(true), 3000); }); return; }
+    if (helper && (typeof P.art === "string" || (o.plain && P.now)) && P.paused !== null) { spring(!P.paused); P.holdUntil = Date.now() + 2500; }   // respond instantly, the app confirms a moment later
+    o.app.cmd("play").then(soon).catch((e) => wrong(e, ctx));
+  }
+  function skip(ctx) {
+    if (helper && typeof P.art === "string") { skipping = { t0: Date.now(), old: P.art, phase: "out" }; kick(); }
+    o.app.cmd("next").then(soon).catch((e) => wrong(e, ctx));
+  }
+  function step(n) { o.app.cmd(n > 0 ? "next" : "prev").then(soon).catch((e) => wrong(e)); }
+  return P;
+}
+const spot = player("spotify", "Spotify", { remote: () => spRemote, wanted: () => spot.ctx.size > 0 || stripHas("spotify"),
+  app: { read: spotifyRead, art: (n, dir) => artFile(n.art, dir), cmd: (c) => spotifyCmd({ play: "playpause", next: "next track", prev: "previous track" }[c]) } });
+// a button of theirs, or the song dial and an Infobar with a song if that was switched on under Connections. Nobody else makes us ask, and nobody asks in the dark
+const songBar = () => [...barCtx].some((c) => ["auto", "music"].includes((barOpt.get(c) || {}).show || "auto"));
+const other = (id, name, plain) => { const p = player(id, name, { app: players[id], plain, wanted: () => !conf.dark && (p.ctx.size > 0 || (conf[id] && (stripHas("spotify") || songBar()))) }); return p; };
+const others = [other("music", "Apple Music", "music.quarternote.3"), other("cider", "Cider", "music.note.list")];
+const CIDER_TOK = path.join(DATA, "cider-token.json");
+const playerOf = (ctx) => [spot, ...others].find((p) => p.ctx.has(ctx));
+const fresh = (p) => !!p.now && p.now.running && (p === spot ? spot.ctx.size > 0 || stripHas("spotify") : Date.now() - p.seen < 20000 && !conf.dark && (p.ctx.size > 0 || conf[p.id]));
+/// whose song the Infobar and the dial show: the one that plays, Spotify first. If none does, the one that played last. Always Spotify if nobody uses another
+function lead() {
+  const l = [spot, ...others].filter(fresh);
+  return l.find((p) => p.now.playing) || l.filter((p) => p.now.name).sort((a, b) => b.playedAt - a.playedAt)[0] || spot;
+}
+const showPlayer = (p) => { p.last = null; if (p !== spot && p.known) p.settle(); p.tick(true); };
+let bannerTimer = null, spBanner = null, lastMusicSig = "", albumSent = "";
 const bannerBars = new Array(6).fill(0.3), bannerTargets = new Array(6).fill(0.3);
 let bannerRetarget = 0;
-function spSpring(paused) {
-  spShownPaused = paused;
-  spAnimS = { from: spSize, to: paused ? SP_PAUSE : SP_PLAY, dFrom: spDim, dTo: paused ? SP_DIM : 0, t0: Date.now() };
-  spKick();
-}
-function spState(now) {
-  if (spAnimS) {
-    const t = (now - spAnimS.t0) / 1000;
-    if (t > 0.6) { spSize = spAnimS.to; spDim = spAnimS.dTo; spAnimS = null; }
-    else {
-      const e = Math.exp(-t / 0.075) * (1 + t / 0.075);                     // critically damped: smooth, no bounce
-      spSize = spAnimS.to + (spAnimS.from - spAnimS.to) * e;
-      spDim = spAnimS.dTo + (spAnimS.dFrom - spAnimS.dTo) * Math.exp(-t / 0.08);
-    }
-  }
-  let slide = null;
-  if (spSkip) {
-    const t = (now - spSkip.t0) / 1000;
-    const kOut = Math.min(1, t / 0.22), eOut = 1 - Math.pow(1 - kOut, 3);
-    if (spSkip.phase === "out" && (spArt !== spSkip.old || t > 2.5)) { spSkip.phase = "in"; spSkip.tIn = now; }
-    if (spSkip.phase === "out") slide = { old: spSkip.old, oldDx: -90 * eOut, oldOp: 1 - eOut, dx: 0, op: 0 };
-    else {
-      const ti = (now - spSkip.tIn) / 1000, kIn = Math.min(1, ti / 0.3), eIn = 1 - Math.pow(1 - kIn, 3);
-      slide = { old: spSkip.old !== spArt ? spSkip.old : null, oldDx: -90 * eOut, oldOp: 1 - eOut, dx: 90 * (1 - eIn), op: Math.min(1, ti / 0.15) };
-      if (ti > 0.32 && kOut >= 1) { spSkip = null; slide = null; }
-    }
-  }
-  return { size: spSize, dim: spDim, slide };
-}
-function spDraw() {
-  const running = sp && sp.running;
-  if (!spArt || typeof spArt !== "string") { spCtx.forEach((c) => face(c, LOOK.spotify({ running, art: null }))); return; }
-  const st = spState(Date.now());
-  const animating = spAnimS || spSkip;
-  spCtx.forEach((c) => { if (!animating || canFrame(c)) face(c, LOOK.spotify({ running, art: spArt, size: st.size, dim: st.dim, slide: st.slide, remote: spRemote })); });
-}
-function spKick() {
-  if (spTimer) return;
-  spTimer = setInterval(() => {
-    spDraw();
-    if (!spAnimS && !spSkip) { clearInterval(spTimer); spTimer = null; spDraw(); }
-  }, frameMs());
-}
-function showBanner() {
-  spBanner = { until: Date.now() + 4000 };
+function showBanner(p) {
+  spBanner = { until: Date.now() + 4000, p };
   if (bannerTimer) return;
   bannerTimer = setInterval(() => {
     if (Date.now() - bannerRetarget > 140) { bannerRetarget = Date.now(); for (let i = 0; i < bannerBars.length; i++) bannerTargets[i] = 0.2 + Math.random() * 0.8; }
@@ -1003,7 +1074,7 @@ function showBanner() {
     barCtx.forEach(drawBar);
   }, conf.calm ? 50 : 32);
 }
-// music as a permanent Live Activity while Spotify plays
+// music as a permanent Live Activity while it plays
 // scrolling titles: phase in seconds since the title appeared; the bar redraws ~30x/s while a long title is shown
 let marqueeTitle = "", marqueeT0 = 0, marqueeTimer = null;
 function marqueePhase(title) {
@@ -1015,54 +1086,22 @@ function marqueeTick(on) {
   else if (!on && marqueeTimer) { clearInterval(marqueeTimer); marqueeTimer = null; }
 }
 const tooLong = (t, px, z) => (t || "").length * z * 0.58 > px;   // rough SF Pro width estimate
-let lastPlayingAt = 0;
 const KEEP_PAUSED_MS = 5 * 60 * 1000;   // like the Lock Screen: a paused song stays a while
+const songOf = (p) => ({ name: p.now.name, artist: p.now.artist, art: typeof p.art === "string" ? p.art : null });
 function nowPlaying() {
+  const p = lead(), sp = p.now;
   if (!sp || !sp.running || !sp.name) return null;
-  if (sp.playing) lastPlayingAt = Date.now();
-  else if (Date.now() - lastPlayingAt > KEEP_PAUSED_MS) return null;
-  return { name: sp.name, artist: sp.artist, art: typeof spArt === "string" ? spArt : null, paused: !sp.playing, mq: marqueePhase(sp.name || "") };
+  if (sp.playing) p.playedAt = Date.now();
+  else if (Date.now() - p.playedAt > KEEP_PAUSED_MS) return null;
+  return { ...songOf(p), paused: !sp.playing, mq: marqueePhase(sp.name || "") };
 }
-setInterval(() => { if (sp && !sp.playing && lastPlayingAt && Date.now() - lastPlayingAt > KEEP_PAUSED_MS && Date.now() - lastPlayingAt < KEEP_PAUSED_MS + 3000) barCtx.forEach(drawBar); }, 2000);
+setInterval(() => { const p = lead(), rest = Date.now() - p.playedAt; if (p.now && !p.now.playing && p.playedAt && rest > KEEP_PAUSED_MS && rest < KEEP_PAUSED_MS + 3000) barCtx.forEach(drawBar); }, 2000);
 function songInfo() {
-  if (!spBanner || !sp || !sp.running) return null;
-  return { name: sp.name, artist: sp.artist, art: typeof spArt === "string" ? spArt : null, bars: bannerBars.slice(), mq: marqueePhase(sp.name || "") };
+  const p = spBanner && spBanner.p;
+  if (!p || !p.now || !p.now.running) return null;
+  return { ...songOf(p), bars: bannerBars.slice(), mq: marqueePhase(p.now.name || "") };
 }
-let albumSent = "", sp = null, spArt = null, spBusy = false, lastSpImage = null, lastSpSig = "";
-async function spotifyTick() {
-  if ((spCtx.size === 0 && !stripHas("spotify")) || spBusy) return;
-  spBusy = true;
-  try {
-    sp = await spotifyRead();
-    const sig = sp.running + "|" + sp.playing + "|" + (sp.art || "");
-    if (sig !== lastSpSig) lastSpSig = sig;
-    spArt = sp.running && sp.art ? await artFile(sp.art, path.join(DATA, "art")).catch((e) => { log("art: " + e.message); return null; }) : null;
-  } catch (e) {
-    log("spotify: " + e.message);
-  }
-  spBusy = false;
-  if (GLASS && albumSent !== (spArt || "")) { albumSent = spArt || ""; send({ event: "neoAlbum", payload: { art: albumSent } }); }
-  if (helper && (!spArt || typeof spArt === "string")) {
-    const pausedNow = !!(sp && !sp.playing);
-    if (spShownPaused === null) { spShownPaused = pausedNow; spSize = pausedNow ? SP_PAUSE : SP_PLAY; spDim = pausedNow ? SP_DIM : 0; }
-    // right after a press, Spotify still reports the old state for a moment: don't spring back and forth
-    else if (pausedNow !== spShownPaused && Date.now() > spHoldUntil) spSpring(pausedNow);
-    // new song: Dynamic Island moment on the Infobar
-    const track = sp && sp.running ? `${sp.name}\u0000${sp.artist}` : null;
-    if (track && spLastTrack !== null && track !== spLastTrack) showBanner();
-    if (track) spLastTrack = track;
-    const np = nowPlaying();
-    const musicSig = JSON.stringify(np && { ...np, mq: 0 });
-    if (musicSig !== lastMusicSig) { lastMusicSig = musicSig; barCtx.forEach(drawBar); }
-    const sig = JSON.stringify([sp && sp.running, spArt, spShownPaused, spRemote]);
-    if (sig === lastSpImage && !spAnimS && !spSkip) return;
-    lastSpImage = sig;
-    spDraw();
-    if (spSkip || spAnimS) spKick();
-    return;
-  }
-}
-setInterval(spotifyTick, 2000);
+setInterval(() => { spot.tick(); others.forEach((p) => p.tick()); }, 2000);
 
 const FOCUS_PRESETS = [5, 15, 25, 50];
 const FOCUS_FILE = path.join(DATA, "focus-minutes.txt");
@@ -1203,7 +1242,7 @@ async function spotToken(params) {
     return true;
   } catch (e) { log("spotify token: " + e.message); return false; }
 }
-function spotLogout() { spotTok = null; spRemote = null; lastSpImage = null; try { fs.unlinkSync(SPOT_TOK); } catch (_) {} tellApp(); }
+function spotLogout() { spotTok = null; spRemote = null; spot.last = null; try { fs.unlinkSync(SPOT_TOK); } catch (_) {} tellApp(); }
 async function spotApi(method, p, body) {
   if (!spotTok) return null;
   if (Date.now() > spotTok.exp && !(await spotToken({ grant_type: "refresh_token", refresh_token: spotTok.refresh }))) return null;
@@ -1227,7 +1266,7 @@ async function pollSpotDevice() {
   if (remote && (!spRemote || remote.name !== spRemote.name)) log(`spotify connect: playing on another device (${remote.type}), volume control ${remote.supportsVol ? "yes" : "no"}`);
   const was = remoteVol();
   const key = (r) => JSON.stringify(r ? [r.name, r.type] : null);
-  if (key(remote) !== key(spRemote)) { spRemote = remote; lastSpImage = null; spotifyTick(); }
+  if (key(remote) !== key(spRemote)) { spRemote = remote; spot.last = null; spot.tick(); }
   else if (remote && spRemote) Object.assign(spRemote, { id: remote.id, supportsVol: remote.supportsVol, volume: Date.now() - lastUserChange > 2500 ? remote.volume : spRemote.volume });
   // volume slider follows the music: switch between the Mac's and the other device's volume
   const now = remoteVol();
@@ -1286,11 +1325,11 @@ async function focusMusic(action) {
     const r = await spotApi("PUT", "/me/player/play?device_id=" + id, { context_uri: DEEP_FOCUS });
     if (r) flash("focusmusic", { title: "Deep Focus", sub: "Playing for your focus session" }, 3000);
     else log("focus music: Spotify refused to start Deep Focus");
-    setTimeout(spotifyTick, 800);
+    setTimeout(spot.tick, 800);
   } else if (action === "stop") {
     // timer done or cancelled: back to exactly how it was before
     const b = beforeFocus; beforeFocus = null;
-    if (!b || !b.playing) { await spotApi("PUT", "/me/player/pause"); setTimeout(spotifyTick, 500); return; }
+    if (!b || !b.playing) { await spotApi("PUT", "/me/player/pause"); setTimeout(spot.tick, 500); return; }
     const dev = b.device ? "?device_id=" + b.device : "";
     await spotApi("PUT", "/me/player/shuffle?state=" + b.shuffle + (b.device ? "&device_id=" + b.device : ""));
     const body = b.context && !b.context.includes(DEEP_FOCUS.split(":").pop())
@@ -1299,9 +1338,9 @@ async function focusMusic(action) {
     let r = await spotApi("PUT", "/me/player/play" + dev, body);
     if (!r && body.context_uri) r = await spotApi("PUT", "/me/player/play" + dev, { uris: [b.track], position_ms: b.position });   // e.g. song no longer in that playlist
     if (r) flash("focusmusic", { title: "Back to your music", sub: "Focus session over" }, 2500);
-    setTimeout(spotifyTick, 800);
-  } else if (action === "pause") spotApi("PUT", "/me/player/pause").then(() => setTimeout(spotifyTick, 500));
-  else if (action === "resume") spotApi("PUT", "/me/player/play").then(() => setTimeout(spotifyTick, 500));
+    setTimeout(spot.tick, 800);
+  } else if (action === "pause") spotApi("PUT", "/me/player/pause").then(() => setTimeout(spot.tick, 500));
+  else if (action === "resume") spotApi("PUT", "/me/player/play").then(() => setTimeout(spot.tick, 500));
 }
 setInterval(pollSpotDevice, 6000);
 async function bringToMac(ctx, retried) {
@@ -1318,10 +1357,10 @@ async function bringToMac(ctx, retried) {
   const from = spRemote && spRemote.name;
   const r = await spotApi("PUT", "/me/player", { device_ids: [me.id], play: true });
   if (!r) { showError(ctx); return; }
-  spRemote = null; lastSpImage = null;
+  spRemote = null; spot.last = null;
   bounce(ctx);
   flash("spot", { title: "Playing on this Mac", sub: from ? "from " + from : "" }, 3000);
-  setTimeout(spotifyTick, 700);
+  setTimeout(spot.tick, 700);
 }
 // =============== reactive Infobar: system moments ===============
 // (os is required near the top)
@@ -1354,9 +1393,10 @@ ccSock.on("message", (m) => {
 ccSock.bind(claude.PORT, "127.0.0.1");
 // what the app's Connections page shows
 function tellApp() {
-  send({ event: "neoState", payload: { spotify: spotTok ? "on" : spotNote || "off", claude: claudeState, usageAt: usage ? usage.at : 0, checkNote, timer: fRunning, wave: { state: wave.state(), channels: wave.list() } } });
+  send({ event: "neoState", payload: { spotify: spotTok ? "on" : spotNote || "off", claude: claudeState, usageAt: usage ? usage.at : 0, checkNote, timer: fRunning, wave: { state: wave.state(), channels: wave.list() }, music: others[0].state, cider: others[1].state } });
 }
-function configure(p) { Object.assign(conf, p); wave.use(!!p.wave); waveListen(); waveDrawAll(); lastSpImage = null; drawAllUsage(); focusDraw(); checkSetup(); tellApp(); }
+function setPlayers() { players.ciderToken(CIDER_TOK); others.forEach((p) => { p.last = null; if (!p.ctx.size && !conf[p.id]) p.state = "off"; else if (!conf.dark) p.tick(true, true); }); }
+function configure(p) { Object.assign(conf, p); wave.use(!!p.wave); waveListen(); waveDrawAll(); spot.last = null; setPlayers(); drawAllUsage(); focusDraw(); checkSetup(); tellApp(); }
 function claudeSwitch(p) {
   let error = "";
   try { if ("usage" in p) claude.setUsage(!!p.usage); if ("messages" in p) claude.setMessages(!!p.messages); } catch (e) { error = e.message; log("claude: " + error); }
@@ -1458,7 +1498,8 @@ function tellStrip() {
   if (!stripCtx.size) return;
   const o = {}, rv = remoteVol();
   if (stripHas("vol") && (volKnown || rv)) o.vol = { level: +(vol / 100).toFixed(4), muted: volMuted, out: rv ? LOOK.deviceSym(rv.type) : outSym() || "" };
-  if (stripHas("spotify") && sp) o.spotify = { running: !!sp.running, playing: Date.now() < spHoldUntil ? !spShownPaused : !!sp.playing, name: sp.running && sp.name || "", artist: sp.artist || "", art: sp.running && typeof spArt === "string" ? spArt : "" };
+  const p = lead(), sp = p.now;
+  if (stripHas("spotify") && sp) o.spotify = { running: !!sp.running, playing: Date.now() < p.holdUntil ? !p.paused : !!sp.playing, name: sp.running && sp.name || "", artist: sp.artist || "", art: sp.running && typeof p.art === "string" ? p.art : "", ...(p === spot ? {} : { app: p.name }) };
   if (stripHas("focus")) {
     const f = focusInfo(), idle = !fRunning && !fDone && fPausedMs === 0;
     o.focus = { left: f.left, level: +(fDone ? 1 : idle ? FOCUS_MIN / 120 : f.frac).toFixed(3), running: fRunning, done: fDone, idle, min: FOCUS_MIN };
@@ -1490,14 +1531,14 @@ function dialMute() {
   setMuted(volMuted).catch((e) => log("mute: " + e.message));
 }
 let skipTicks = 0, skipTickAt = 0, skipAt = 0;
-function dialSkip(ctx, n) {      // two ticks a track, so a light touch does nothing and a spin doesn't run through the album
+function dialSkip(n) {      // two ticks a track, so a light touch does nothing and a spin doesn't run through the album
   const now = Date.now();
   if (now - skipAt < 450) return;
   if (now - skipTickAt > 700 || Math.sign(n) !== Math.sign(skipTicks)) skipTicks = 0;
   skipTicks += n; skipTickAt = now;
   if (Math.abs(skipTicks) < 2) return;
   skipTicks = 0; skipAt = now;
-  spotifyCmd(n > 0 ? "next track" : "previous track").then(() => setTimeout(spotifyTick, 300)).catch((e) => log("spotify: " + e.message));
+  lead().step(n);
 }
 function dialFocus(n) {
   if (fDone) { fDone = false; fLeft = fTotal; fPausedMs = 0; }
@@ -1514,7 +1555,7 @@ function dialFocus(n) {
 function dial(ctx, p) {
   const n = Math.max(-12, Math.min(12, p.ticks || 0));
   if (p.kind === "vol") { if (n) volChange(n * DIAL_STEP, DIAL_STEP); else dialMute(); }
-  else if (p.kind === "spotify") { if (n) dialSkip(ctx, n); else spTap(ctx); }
+  else if (p.kind === "spotify") { if (n) dialSkip(n); else { const p = lead(); if (p === spot) spTap(ctx); else p.tap(ctx); } }
   else if (p.kind === "focus") { if (n) dialFocus(n); else focusShort(); }
   else if (p.kind.startsWith("wave:")) { if (n) wave.step(p.kind.slice(5), n * DIAL_STEP / 100); else wave.mute(p.kind.slice(5)); }
   tellStrip();
@@ -1529,7 +1570,7 @@ function redrawAll() {
     waveDrawAll();
     focusDraw();
     blankCtx.forEach(blankFace); customCtx.forEach((_k, c) => face(c, customFace(c))); usageCtx.forEach((_k, c) => drawUsage(c));
-    lastSpImage = null; spotifyTick();
+    showPlayer(spot); others.forEach((p) => { if (p.ctx.size) showPlayer(p); });
     drawVol();
     barCtx.forEach(drawBar);
   } catch (e) { log("redraw: " + e.message); }
@@ -1540,11 +1581,11 @@ function staticOpen(ctx) {
   setBadge(0);
   execFile("/usr/bin/open", args, (e) => { if (e) { log("open: " + e.message); showError(ctx); } });
 }
+const playerTap = (ctx) => { const p = playerOf(ctx); if (p === spot) spTap(ctx); else p.tap(ctx); };
 function spTap(ctx) {
   // playing on another device (phone, speaker…): a tap brings it to this Mac
   if (spRemote && spotTok) { bringToMac(ctx); return; }
-  if (helper && typeof spArt === "string" && spShownPaused !== null) { spSpring(!spShownPaused); spHoldUntil = Date.now() + 2500; }   // respond instantly, Spotify confirms a moment later
-  spotifyCmd("playpause").then(() => setTimeout(spotifyTick, 300)).catch((e) => { log("spotify: " + e.message); showError(ctx); });
+  spot.tap(ctx);
 }
 function dictatePress(ctx, only) {          // only: dictate without sending (what holding the key does)
   if (!helper) { send({ event: "showAlert", context: ctx }); return; }
@@ -1584,7 +1625,7 @@ function letGo() {
 function defaultAction(ctx, what) {
   if (what === "hold") { if (contexts.has(ctx)) dictatePress(ctx, true); else longPress(ctx); return; }
   if (staticCtx.has(ctx)) staticOpen(ctx);
-  else if (spCtx.has(ctx)) spTap(ctx);
+  else if (playerOf(ctx)) playerTap(ctx);
   else if (focusCtx.has(ctx)) focusShort();
   else if (usageCtx.has(ctx)) readUsage();
   else if (lampCtx.has(ctx)) lampPress(ctx);
@@ -1606,7 +1647,7 @@ ws.on("message", (raw) => {
       ctxAction.set(m.context, m.action);
       if (m.payload && m.payload.coordinates) pos.set(m.context, { c: m.payload.coordinates.column, r: m.payload.coordinates.row });
       applySettings(m.context, (m.payload && m.payload.settings) || {});
-      if (m.action === ACTION_STRIP) { stripCtx.set(m.context, m.payload.settings.dials || []); stripSent = ""; volPoll(); spotifyTick(); tellStrip(); waveListen(); break; }
+      if (m.action === ACTION_STRIP) { stripCtx.set(m.context, m.payload.settings.dials || []); stripSent = ""; volPoll(); spot.tick(); others.forEach((p) => p.tick(true)); tellStrip(); waveListen(); break; }
       if (m.action === ACTION_EMPTY) { blankCtx.add(m.context); blankFace(m.context); break; }
       if (m.action === ACTION_CUSTOM) { customCtx.set(m.context, m.payload.settings.icon || "sparkles"); face(m.context, customFace(m.context)); break; }
       if (m.action === ACTION_VUP || m.action === ACTION_VDOWN) {
@@ -1620,7 +1661,7 @@ ws.on("message", (raw) => {
         face(m.context, staticLayers(kind));
         break;
       }
-      if (m.action === ACTION_SPOTIFY) { spCtx.add(m.context); lastSpImage = null; spotifyTick(); break; }
+      { const p = [spot, ...others].find((p) => p.id === m.action); if (p) { p.ctx.add(m.context); showPlayer(p); break; } }
       if (m.action === ACTION_FOCUS) { focusCtx.add(m.context); focusDraw(); break; }
       if (m.action === ACTION_LAMP) {
         const st = (m.payload && m.payload.settings) || {};
@@ -1632,7 +1673,7 @@ ws.on("message", (raw) => {
       if (m.action === ACTION_WAVE || m.action === ACTION_WAVEAPP) { if (m.action === ACTION_WAVEAPP) waveApp.add(m.context); waveSet(m.context, m); break; }
       if (m.action === ACTION_BAR) {
         barCtx.add(m.context);
-        drawBar(m.context);
+        drawBar(m.context); others.forEach((p) => p.tick());
         break;
       }
       if (m.action === ACTION_5H || m.action === ACTION_7D) {
@@ -1648,7 +1689,7 @@ ws.on("message", (raw) => {
       staticCtx.delete(m.context); bub.delete(m.context); fx.delete(m.context); baseLayers.delete(m.context);
       stripCtx.delete(m.context);
       volCtx.delete(m.context); ctxTheme.delete(m.context);
-      spCtx.delete(m.context);
+      [spot, ...others].forEach((p) => p.ctx.delete(m.context));
       focusCtx.delete(m.context);
       lampCtx.delete(m.context); waveCtx.delete(m.context); waveApp.delete(m.context); waveWas.delete(m.context); waveListen();
       barCtx.delete(m.context);
@@ -1692,7 +1733,7 @@ ws.on("message", (raw) => {
         repeatDelay = setTimeout(() => { repeatTimer = setInterval(() => { wake(); volChange(d); }, 160); }, 400); // hold to repeat
         break;
       }
-      if (spCtx.has(m.context) || focusCtx.has(m.context)) {
+      if (playerOf(m.context) || focusCtx.has(m.context)) {
         const c = m.context;
         downAt.set(c, Date.now());
         clearTimeout(holdTimers.get(c));
@@ -1706,7 +1747,7 @@ ws.on("message", (raw) => {
       break;
     case "didReceiveSettings":
       applySettings(m.context, (m.payload && m.payload.settings) || {});
-      if (stripCtx.has(m.context)) { stripCtx.set(m.context, m.payload.settings.dials || []); stripSent = ""; volPoll(); spotifyTick(); tellStrip(); waveListen(); break; }
+      if (stripCtx.has(m.context)) { stripCtx.set(m.context, m.payload.settings.dials || []); stripSent = ""; volPoll(); spot.tick(); others.forEach((p) => p.tick(true)); tellStrip(); waveListen(); break; }
       lastSpec.delete(m.context); framePending.delete(m.context);
       if (barCtx.has(m.context)) { drawBar(m.context); break; }
       if (volCtx.has(m.context)) { drawVol(); break; }
@@ -1730,12 +1771,12 @@ ws.on("message", (raw) => {
       }
     }
       if (volCtx.has(m.context)) { volStopRepeat(); break; }
-      if (spCtx.has(m.context) || focusCtx.has(m.context)) {
+      if (playerOf(m.context) || focusCtx.has(m.context)) {
         clearTimeout(holdTimers.get(m.context)); holdTimers.delete(m.context);
         downAt.delete(m.context);
         if (longDone.delete(m.context)) break;          // the long press already happened while holding
-        if (spCtx.has(m.context)) {
-          spTap(m.context);
+        if (playerOf(m.context)) {
+          playerTap(m.context);
         } else focusShort();
         break;
       }
